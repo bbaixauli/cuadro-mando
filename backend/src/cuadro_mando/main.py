@@ -19,6 +19,7 @@ from cuadro_mando.api import health, v1
 from cuadro_mando.api.errors import ErrorResponse, register_error_handlers
 from cuadro_mando.api.health import HealthCheck
 from cuadro_mando.api.middleware import RequestContextMiddleware
+from cuadro_mando.auth.service import ensure_initial_admin
 from cuadro_mando.config import Environment, Settings, get_settings
 from cuadro_mando.db.engine import engine_from_settings, session_factory
 from cuadro_mando.logging_config import configure_logging
@@ -38,6 +39,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         app.state.engine = engine
         app.state.session_factory = session_factory(engine)
+        if settings.auth.initial_admin_password is not None:
+            ensure_initial_admin(app.state.session_factory, settings.auth)
         app.state.redis = redis_client
 
         def check_database() -> None:

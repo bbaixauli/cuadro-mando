@@ -19,16 +19,35 @@ declare module '@tanstack/react-query' {
   }
 }
 
+/**
+ * Sesión caducada o cambio de contraseña pendiente: se actualiza el usuario actual para que las
+ * rutas protegidas redirijan (login o cambio de contraseña). Devuelve si el error era de este tipo.
+ */
+function handleSessionError(client: QueryClient, error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  if (error.status === 401 && error.code === 'not_authenticated') {
+    client.setQueryData(['me'], null)
+    return true
+  }
+  if (error.code === 'password_change_required') {
+    void client.invalidateQueries({ queryKey: ['me'] })
+    return true
+  }
+  return false
+}
+
 /** Cliente de TanStack Query: notifica los errores salvo que la consulta use `meta.silent`. */
 export function createQueryClient() {
-  return new QueryClient({
+  const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({
       onError: (error, query) => {
+        if (handleSessionError(client, error)) return
         if (!query.meta?.silent) notifyError(error)
       },
     }),
     mutationCache: new MutationCache({
       onError: (error, _vars, _ctx, mutation) => {
+        if (handleSessionError(client, error)) return
         if (!mutation.meta?.silent) notifyError(error)
       },
     }),
@@ -41,4 +60,5 @@ export function createQueryClient() {
       },
     },
   })
+  return client
 }

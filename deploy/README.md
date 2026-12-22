@@ -5,7 +5,7 @@
 | Imagen | Dockerfile | Contenido |
 |---|---|---|
 | `cuadro-mando-backend` | [docker/backend.Dockerfile](docker/backend.Dockerfile) | API (`api`), migraciones (`migrate`), CLI de BBDD (`db …`). En el futuro, workers y scheduler |
-| `cuadro-mando-frontend` | [docker/frontend.Dockerfile](docker/frontend.Dockerfile) | SPA servida por nginx sin privilegios (puerto 8080), que hace de proxy de `/api` y `/health` hacia `API_UPSTREAM` |
+| `cuadro-mando-frontend` | [docker/frontend.Dockerfile](docker/frontend.Dockerfile) | SPA servida por nginx sin privilegios (puerto 8080), que hace de proxy de `/api` y `/health` hacia `API_UPSTREAM` (por defecto `http://api:8000`). El nombre se resuelve con los DNS del contenedor en cada petición; en Kubernetes usa el nombre completo del servicio (`http://api.<namespace>.svc.cluster.local:8000`), porque nginx no aplica los dominios de búsqueda |
 
 Ambas se construyen desde la **raíz del repositorio** y se ejecutan sin root (UID 10001 en el backend), con
 healthcheck. El backend funciona con sistema de ficheros de solo lectura si se le da un `tmpfs` en `/tmp`.

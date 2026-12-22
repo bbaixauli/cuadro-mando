@@ -2,6 +2,27 @@ import createClient, { type Middleware } from 'openapi-fetch'
 import { ApiError, isErrorEnvelope, NetworkError } from './errors'
 import type { paths } from './schema'
 
+const CSRF_COOKIE = 'cm_csrf'
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+export function readCookie(name: string): string | undefined {
+  const prefix = `${name}=`
+  return document.cookie
+    .split('; ')
+    .find((c) => c.startsWith(prefix))
+    ?.slice(prefix.length)
+}
+
+/** Añade la cabecera CSRF (doble envío) en los métodos que modifican datos. */
+const csrfMiddleware: Middleware = {
+  onRequest({ request }) {
+    if (SAFE_METHODS.has(request.method)) return undefined
+    const token = readCookie(CSRF_COOKIE)
+    if (token) request.headers.set('X-CSRF-Token', decodeURIComponent(token))
+    return request
+  },
+}
+
 /** Convierte cualquier respuesta no 2xx en `ApiError` y los fallos de red en `NetworkError`. */
 const errorMiddleware: Middleware = {
   async onResponse({ response }) {
@@ -32,7 +53,7 @@ export const api = createClient<paths>({
   // Resuelve fetch en cada llamada (permite sustituirlo en pruebas).
   fetch: (request) => globalThis.fetch(request),
 })
-api.use(errorMiddleware)
+api.use(csrfMiddleware, errorMiddleware)
 
 /** Devuelve `data` o lanza el error; para usar en `queryFn` de TanStack Query. */
 export function unwrap<T>(result: { data?: T; error?: unknown }): T {

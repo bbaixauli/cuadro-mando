@@ -1,0 +1,169 @@
+import {
+  ActionIcon,
+  Badge,
+  Button,
+  Group,
+  Menu,
+  Pagination,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core'
+import { useDebouncedValue, useDisclosure } from '@mantine/hooks'
+import { notifications } from '@mantine/notifications'
+import {
+  IconDots,
+  IconKey,
+  IconLockOpen,
+  IconPencil,
+  IconPlus,
+  IconSearch,
+} from '@tabler/icons-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { User } from '../../api/auth'
+import { useUnlockUser, useUsers } from '../../api/users'
+import { CreateUserModal, EditUserModal, SetPasswordModal } from './UserModals'
+
+const PAGE_SIZE = 25
+
+export function UsersPage() {
+  const { t } = useTranslation()
+  const [search, setSearch] = useState('')
+  const [q] = useDebouncedValue(search, 300)
+  const [page, setPage] = useState(1)
+  const users = useUsers({ q, offset: (page - 1) * PAGE_SIZE, limit: PAGE_SIZE })
+  const unlock = useUnlockUser()
+  const [createOpened, createModal] = useDisclosure()
+  const [editing, setEditing] = useState<User | null>(null)
+  const [passwordFor, setPasswordFor] = useState<User | null>(null)
+  const totalPages = Math.max(1, Math.ceil((users.data?.total ?? 0) / PAGE_SIZE))
+
+  return (
+    <Stack>
+      <Group justify="space-between">
+        <Title order={2}>{t('users.title')}</Title>
+        <Button leftSection={<IconPlus size={16} />} onClick={createModal.open}>
+          {t('users.create')}
+        </Button>
+      </Group>
+
+      <TextInput
+        aria-label={t('users.search')}
+        placeholder={t('users.search')}
+        leftSection={<IconSearch size={16} />}
+        value={search}
+        onChange={(e) => {
+          setSearch(e.currentTarget.value)
+          setPage(1)
+        }}
+        maw={400}
+      />
+
+      <Table.ScrollContainer minWidth={760}>
+        <Table striped highlightOnHover>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t('users.username')}</Table.Th>
+              <Table.Th>{t('users.displayName')}</Table.Th>
+              <Table.Th>{t('users.source')}</Table.Th>
+              <Table.Th>{t('users.status')}</Table.Th>
+              <Table.Th>{t('users.lastLogin')}</Table.Th>
+              <Table.Th aria-label={t('users.actions')} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {users.data?.items.map((user) => (
+              <Table.Tr key={user.id}>
+                <Table.Td>{user.username}</Table.Td>
+                <Table.Td>
+                  <Text size="sm">{user.display_name}</Text>
+                  {user.email && (
+                    <Text size="xs" c="dimmed">
+                      {user.email}
+                    </Text>
+                  )}
+                </Table.Td>
+                <Table.Td>{t(`users.sources.${user.auth_source as 'local' | 'ldap'}`)}</Table.Td>
+                <Table.Td>
+                  <Group gap={4}>
+                    <Badge color={user.is_active ? 'green' : 'gray'} variant="light">
+                      {user.is_active ? t('users.active') : t('users.inactive')}
+                    </Badge>
+                    {user.locked && (
+                      <Badge color="red" variant="light">
+                        {t('users.locked')}
+                      </Badge>
+                    )}
+                    {user.is_superuser && (
+                      <Badge color="violet" variant="light">
+                        {t('users.superuser')}
+                      </Badge>
+                    )}
+                  </Group>
+                </Table.Td>
+                <Table.Td>
+                  {user.last_login_at
+                    ? new Date(user.last_login_at).toLocaleString('es-ES')
+                    : t('users.never')}
+                </Table.Td>
+                <Table.Td>
+                  <Menu position="bottom-end" withinPortal>
+                    <Menu.Target>
+                      <ActionIcon
+                        variant="subtle"
+                        aria-label={`${t('users.actions')}: ${user.username}`}
+                      >
+                        <IconDots size={16} />
+                      </ActionIcon>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      <Menu.Item
+                        leftSection={<IconPencil size={16} />}
+                        onClick={() => setEditing(user)}
+                      >
+                        {t('users.edit')}
+                      </Menu.Item>
+                      {user.auth_source === 'local' && (
+                        <Menu.Item
+                          leftSection={<IconKey size={16} />}
+                          onClick={() => setPasswordFor(user)}
+                        >
+                          {t('users.setPassword')}
+                        </Menu.Item>
+                      )}
+                      {user.locked && (
+                        <Menu.Item
+                          leftSection={<IconLockOpen size={16} />}
+                          onClick={() =>
+                            unlock.mutate(user.id, {
+                              onSuccess: () =>
+                                notifications.show({
+                                  color: 'green',
+                                  message: t('users.unlocked'),
+                                }),
+                            })
+                          }
+                        >
+                          {t('users.unlock')}
+                        </Menu.Item>
+                      )}
+                    </Menu.Dropdown>
+                  </Menu>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      {users.data?.items.length === 0 && <Text c="dimmed">{t('users.empty')}</Text>}
+      {totalPages > 1 && <Pagination total={totalPages} value={page} onChange={setPage} />}
+
+      <CreateUserModal opened={createOpened} onClose={createModal.close} />
+      <EditUserModal user={editing} onClose={() => setEditing(null)} />
+      <SetPasswordModal user={passwordFor} onClose={() => setPasswordFor(null)} />
+    </Stack>
+  )
+}

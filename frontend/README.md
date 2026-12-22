@@ -44,6 +44,10 @@ src/
   referencia de la petición. Usa `meta: { silent: true }` para gestionarlos a mano.
 - **Textos** en `src/i18n/es.ts`, nunca literales en los componentes. Las claves están tipadas.
 - **Menú**: añade las entradas en `src/app/nav.tsx` y las rutas en `src/app/routes.tsx`.
+- **Sesión**: `useMe()` (`src/api/auth.ts`) es el usuario actual (`null` sin sesión). Las rutas se
+  protegen con `<RequireAuth>`, que redirige al login o al cambio de contraseña obligatorio
+  (`superuser` exige además superusuario). El cliente añade solo la cabecera CSRF, y un 401 en
+  cualquier consulta lleva al login.
 - **Pruebas**: `renderApp({ path })` monta la aplicación en memoria con todos los proveedores y
   `mockFetch({ '/ruta': () => jsonResponse(...) })` simula la API. Usa localizadores accesibles
   (`getByRole`, `getByLabelText`).

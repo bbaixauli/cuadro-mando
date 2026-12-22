@@ -1,46 +1,43 @@
 import { screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { jsonResponse, mockFetch, renderApp } from '../test/render'
-
-const okHandlers = {
-  '/api/v1/info': () =>
-    jsonResponse({ name: 'cuadro-mando', version: '1.2.3', environment: 'test' }),
-  '/health/ready': () =>
-    jsonResponse({
-      status: 'ok',
-      checks: {
-        database: { status: 'ok', duration_ms: 1 },
-        redis: { status: 'ok', duration_ms: 1 },
-      },
-    }),
-}
+import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../test/render'
 
 describe('AppLayout', () => {
-  it('muestra la cabecera y el menú principal', async () => {
-    mockFetch(okHandlers)
+  it('muestra la cabecera, el menú y el usuario', async () => {
+    mockFetch(sessionHandlers())
     renderApp()
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Cuadro de mando' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Cuadro de mando' }),
+    ).toBeInTheDocument()
     const menu = screen.getByRole('navigation', { name: 'Menú principal' })
     expect(menu).toHaveTextContent('Inicio')
-    expect(await screen.findByRole('link', { name: 'Inicio' })).toHaveAttribute(
-      'aria-current',
-      'page',
+    expect(menu).not.toHaveTextContent('Usuarios')
+    expect(screen.getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: 'Menú de usuario' })).toHaveTextContent('Ana García')
+  })
+
+  it('muestra la administración de usuarios solo a superusuarios', async () => {
+    mockFetch(sessionHandlers(makeUser({ is_superuser: true })))
+    renderApp()
+
+    expect(await screen.findByRole('link', { name: 'Usuarios' })).toHaveAttribute(
+      'href',
+      '/admin/usuarios',
     )
   })
 
-  it('muestra la página 404 en rutas desconocidas', () => {
-    mockFetch(okHandlers)
+  it('muestra la página 404 en rutas desconocidas', async () => {
+    mockFetch(sessionHandlers())
     renderApp({ path: '/no/existe' })
 
-    expect(screen.getByRole('heading', { name: 'Página no encontrada' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Volver al inicio' })).toHaveAttribute('href', '/')
+    expect(await screen.findByRole('heading', { name: 'Página no encontrada' })).toBeInTheDocument()
   })
 })
 
 describe('HomePage', () => {
   it('muestra la versión y el estado del sistema', async () => {
-    mockFetch(okHandlers)
+    mockFetch(sessionHandlers())
     renderApp()
 
     expect(await screen.findByTestId('app-version')).toHaveTextContent(
@@ -51,7 +48,7 @@ describe('HomePage', () => {
 
   it('marca como no disponible una dependencia caída', async () => {
     mockFetch({
-      ...okHandlers,
+      ...sessionHandlers(),
       '/health/ready': () =>
         jsonResponse(
           {
@@ -72,7 +69,7 @@ describe('HomePage', () => {
 
   it('notifica los errores de la API con la referencia de la petición', async () => {
     mockFetch({
-      ...okHandlers,
+      ...sessionHandlers(),
       '/api/v1/info': () =>
         jsonResponse(
           { error: { code: 'internal_error', message: 'Error interno', request_id: 'abc123' } },

@@ -1,16 +1,21 @@
 import { expect, test } from '@playwright/test'
 
-/** Las pruebas que necesitan la API solo se ejecutan contra el stack completo (E2E_BASE_URL). */
-const withBackend = !!process.env.E2E_BASE_URL
-
-test('la página de inicio muestra la cabecera y el menú', async ({ page }) => {
+test('la página de inicio muestra la cabecera, el menú y el usuario', async ({ page }) => {
   await page.goto('/')
 
   await expect(page).toHaveTitle('Cuadro de mando')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cuadro de mando')
-  await expect(
-    page.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: 'Inicio' }),
-  ).toBeVisible()
+  const menu = page.getByRole('navigation', { name: 'Menú principal' })
+  await expect(menu.getByRole('link', { name: 'Inicio' })).toBeVisible()
+  await expect(menu.getByRole('link', { name: 'Usuarios' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Menú de usuario' })).toBeVisible()
+})
+
+test('muestra la versión y el estado del sistema', async ({ page }) => {
+  await page.goto('/')
+
+  await expect(page.getByTestId('app-version')).toContainText('Versión')
+  await expect(page.getByText('Disponible')).toHaveCount(2)
 })
 
 test('las rutas desconocidas muestran la página 404', async ({ page }) => {
@@ -19,14 +24,6 @@ test('las rutas desconocidas muestran la página 404', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Página no encontrada' })).toBeVisible()
   await page.getByRole('link', { name: 'Volver al inicio' }).click()
   await expect(page).toHaveURL('/')
-})
-
-test('muestra la versión y el estado del sistema', async ({ page }) => {
-  test.skip(!withBackend, 'requiere el backend (E2E_BASE_URL)')
-  await page.goto('/')
-
-  await expect(page.getByTestId('app-version')).toContainText('Versión')
-  await expect(page.getByText('Disponible')).toHaveCount(2)
 })
 
 test('el menú se despliega en móvil', async ({ page }) => {

@@ -55,6 +55,25 @@ Variables de entorno con prefijo `CM_` (anidadas con `__`); también se lee un f
 | `CM_API__ROOT_PATH` | | Subruta si se publica tras un proxy inverso |
 | `CM_REDIS__URL` | `redis://localhost:6379/0` | Redis |
 | `CM_DATABASE__*` | | BBDD interna, ver [docs/bbdd-interna.md](../docs/bbdd-interna.md) |
+| `CM_AUTH__INITIAL_ADMIN_USERNAME` | `admin` | Superusuario local que se crea al arrancar si no existe |
+| `CM_AUTH__INITIAL_ADMIN_PASSWORD` | | Su contraseña inicial; tendrá que cambiarla en el primer acceso. Sin valor no se crea |
+| `CM_AUTH__SESSION_IDLE_MINUTES` | `120` | La sesión caduca tras este tiempo sin actividad |
+| `CM_AUTH__SESSION_MAX_HOURS` | `12` | Duración máxima de una sesión |
+| `CM_AUTH__COOKIE_SECURE` | sí en `production` | Cookies solo por HTTPS |
+| `CM_AUTH__PASSWORD_MIN_LENGTH` | `12` | Longitud mínima de las contraseñas locales |
+| `CM_AUTH__PASSWORD_MIN_CLASSES` | `3` | Tipos de carácter exigidos (minúsculas, mayúsculas, dígitos, otros) |
+| `CM_AUTH__MAX_FAILED_LOGINS` | `5` | Intentos fallidos seguidos antes de bloquear la cuenta |
+| `CM_AUTH__LOCKOUT_MINUTES` | `15` | Duración del bloqueo; un superusuario puede desbloquearla antes |
+
+## Autenticación
+
+- Sesiones guardadas en la BBDD interna. La cookie `cm_session` (httpOnly, SameSite=Lax) lleva un
+  token aleatorio, del que solo se guarda el hash SHA-256.
+- Protección CSRF por doble envío: las peticiones que modifican datos deben llevar en la cabecera
+  `X-CSRF-Token` el valor de la cookie `cm_csrf`, que también devuelven `/api/v1/auth/login` y `/me`.
+- Contraseñas con Argon2id. Al cambiar la propia contraseña se cierran las demás sesiones; al
+  restablecerla un administrador se cierran todas y el usuario debe cambiarla al entrar.
+- Endpoints en `/api/v1/auth` (login, logout, me, password) y `/api/v1/users` (solo superusuarios).
 
 ## BBDD interna
 
