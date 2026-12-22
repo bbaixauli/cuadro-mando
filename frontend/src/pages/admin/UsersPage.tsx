@@ -23,7 +23,7 @@ import {
 } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { User } from '../../api/auth'
+import { type User, useMe } from '../../api/auth'
 import { useUnlockUser, useUsers } from '../../api/users'
 import { CreateUserModal, EditUserModal, SetPasswordModal } from './UserModals'
 
@@ -36,6 +36,7 @@ export function UsersPage() {
   const [page, setPage] = useState(1)
   const users = useUsers({ q, offset: (page - 1) * PAGE_SIZE, limit: PAGE_SIZE })
   const unlock = useUnlockUser()
+  const isSuperuser = useMe().data?.user.is_superuser ?? false
   const [createOpened, createModal] = useDisclosure()
   const [editing, setEditing] = useState<User | null>(null)
   const [passwordFor, setPasswordFor] = useState<User | null>(null)
@@ -62,13 +63,14 @@ export function UsersPage() {
         maw={400}
       />
 
-      <Table.ScrollContainer minWidth={760}>
+      <Table.ScrollContainer minWidth={900}>
         <Table striped highlightOnHover>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>{t('users.username')}</Table.Th>
               <Table.Th>{t('users.displayName')}</Table.Th>
               <Table.Th>{t('users.source')}</Table.Th>
+              <Table.Th>{t('users.roles')}</Table.Th>
               <Table.Th>{t('users.status')}</Table.Th>
               <Table.Th>{t('users.lastLogin')}</Table.Th>
               <Table.Th aria-label={t('users.actions')} />
@@ -87,6 +89,21 @@ export function UsersPage() {
                   )}
                 </Table.Td>
                 <Table.Td>{t(`users.sources.${user.auth_source as 'local' | 'ldap'}`)}</Table.Td>
+                <Table.Td>
+                  {user.roles.length ? (
+                    <Group gap={4}>
+                      {user.roles.map((role) => (
+                        <Badge key={role.id} variant="outline">
+                          {role.name}
+                        </Badge>
+                      ))}
+                    </Group>
+                  ) : (
+                    <Text size="sm" c="dimmed">
+                      {t('users.noRoles')}
+                    </Text>
+                  )}
+                </Table.Td>
                 <Table.Td>
                   <Group gap={4}>
                     <Badge color={user.is_active ? 'green' : 'gray'} variant="light">
@@ -110,48 +127,51 @@ export function UsersPage() {
                     : t('users.never')}
                 </Table.Td>
                 <Table.Td>
-                  <Menu position="bottom-end" withinPortal>
-                    <Menu.Target>
-                      <ActionIcon
-                        variant="subtle"
-                        aria-label={`${t('users.actions')}: ${user.username}`}
-                      >
-                        <IconDots size={16} />
-                      </ActionIcon>
-                    </Menu.Target>
-                    <Menu.Dropdown>
-                      <Menu.Item
-                        leftSection={<IconPencil size={16} />}
-                        onClick={() => setEditing(user)}
-                      >
-                        {t('users.edit')}
-                      </Menu.Item>
-                      {user.auth_source === 'local' && (
-                        <Menu.Item
-                          leftSection={<IconKey size={16} />}
-                          onClick={() => setPasswordFor(user)}
+                  {/* Los superusuarios solo los modifica otro superusuario */}
+                  {(isSuperuser || !user.is_superuser) && (
+                    <Menu position="bottom-end" withinPortal>
+                      <Menu.Target>
+                        <ActionIcon
+                          variant="subtle"
+                          aria-label={`${t('users.actions')}: ${user.username}`}
                         >
-                          {t('users.setPassword')}
-                        </Menu.Item>
-                      )}
-                      {user.locked && (
+                          <IconDots size={16} />
+                        </ActionIcon>
+                      </Menu.Target>
+                      <Menu.Dropdown>
                         <Menu.Item
-                          leftSection={<IconLockOpen size={16} />}
-                          onClick={() =>
-                            unlock.mutate(user.id, {
-                              onSuccess: () =>
-                                notifications.show({
-                                  color: 'green',
-                                  message: t('users.unlocked'),
-                                }),
-                            })
-                          }
+                          leftSection={<IconPencil size={16} />}
+                          onClick={() => setEditing(user)}
                         >
-                          {t('users.unlock')}
+                          {t('users.edit')}
                         </Menu.Item>
-                      )}
-                    </Menu.Dropdown>
-                  </Menu>
+                        {user.auth_source === 'local' && (
+                          <Menu.Item
+                            leftSection={<IconKey size={16} />}
+                            onClick={() => setPasswordFor(user)}
+                          >
+                            {t('users.setPassword')}
+                          </Menu.Item>
+                        )}
+                        {user.locked && (
+                          <Menu.Item
+                            leftSection={<IconLockOpen size={16} />}
+                            onClick={() =>
+                              unlock.mutate(user.id, {
+                                onSuccess: () =>
+                                  notifications.show({
+                                    color: 'green',
+                                    message: t('users.unlocked'),
+                                  }),
+                              })
+                            }
+                          >
+                            {t('users.unlock')}
+                          </Menu.Item>
+                        )}
+                      </Menu.Dropdown>
+                    </Menu>
+                  )}
                 </Table.Td>
               </Table.Tr>
             ))}

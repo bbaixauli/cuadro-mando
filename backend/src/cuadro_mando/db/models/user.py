@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import datetime as dt
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from cuadro_mando.db.base import Base, IdMixin, TimestampMixin
 from cuadro_mando.db.types import UTCDateTime
+
+if TYPE_CHECKING:
+    from cuadro_mando.db.models.role import Role
 
 
 class AuthSource(StrEnum):
@@ -36,6 +40,9 @@ class User(IdMixin, TimestampMixin, Base):
 
     sessions: Mapped[list[UserSession]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+    roles: Mapped[list[Role]] = relationship(
+        secondary="user_role", back_populates="users", lazy="selectin", order_by="Role.name"
     )
 
 

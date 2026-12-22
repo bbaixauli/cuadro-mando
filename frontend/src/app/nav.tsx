@@ -1,17 +1,29 @@
-import { IconHome, IconUsers } from '@tabler/icons-react'
+import { IconHome, IconShieldLock, IconUsers } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
+import type { Permission } from '../api/auth'
 
 export interface NavItem {
   /** Clave de traducción del texto. */
-  label: 'nav.home' | 'nav.users'
+  label: 'nav.home' | 'nav.users' | 'nav.roles'
   to: string
   icon: ReactNode
-  /** Solo visible para superusuarios. */
-  superuser?: boolean
+  /** Permiso global necesario para ver la entrada. */
+  permission?: Permission
 }
 
 /** Entradas del menú lateral. Se irán añadiendo con cada funcionalidad. */
 export const navItems: NavItem[] = [
   { label: 'nav.home', to: '/', icon: <IconHome size={18} /> },
-  { label: 'nav.users', to: '/admin/usuarios', icon: <IconUsers size={18} />, superuser: true },
+  {
+    label: 'nav.users',
+    to: '/admin/usuarios',
+    icon: <IconUsers size={18} />,
+    permission: 'users.manage',
+  },
+  {
+    label: 'nav.roles',
+    to: '/admin/roles',
+    icon: <IconShieldLock size={18} />,
+    permission: 'roles.manage',
+  },
 ]

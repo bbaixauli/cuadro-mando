@@ -20,8 +20,10 @@ from cuadro_mando.auth.deps import (
     UserSessionDep,
 )
 from cuadro_mando.auth.errors import AuthError
+from cuadro_mando.auth.permissions import Permission, Principal
 from cuadro_mando.auth.service import authenticate, change_password, create_session, delete_session
 from cuadro_mando.config import Settings
+from cuadro_mando.db.models import User
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/auth", tags=["autenticación"])
@@ -36,6 +38,16 @@ class LoginRequest(BaseModel):
 class MeResponse(BaseModel):
     user: UserOut
     csrf_token: str
+    permissions: list[Permission]
+    """Permisos globales efectivos (todos si es superusuario)."""
+
+    @classmethod
+    def of(cls, user: User, csrf_token: str) -> MeResponse:
+        return cls(
+            user=UserOut.of(user),
+            csrf_token=csrf_token,
+            permissions=sorted(Principal.of(user).permissions),
+        )
 
 
 class ChangePasswordRequest(BaseModel):
@@ -83,7 +95,7 @@ def login(
             raise
         log.info("login", username=user.username)
         _set_cookies(response, settings, new.token, new.session.csrf_token)
-        return MeResponse(user=UserOut.of(user), csrf_token=new.session.csrf_token)
+        return MeResponse.of(user, new.session.csrf_token)
 
 
 @router.post("/logout", status_code=HTTPStatus.NO_CONTENT, summary="Cerrar sesión")
@@ -100,7 +112,7 @@ def logout(request: Request, response: Response, db: SessionDep, settings: Setti
     responses={401: {"model": ErrorResponse}},
 )
 def me(session: UserSessionDep) -> MeResponse:
-    return MeResponse(user=UserOut.of(session.user), csrf_token=session.csrf_token)
+    return MeResponse.of(session.user, session.csrf_token)
 
 
 @router.post(

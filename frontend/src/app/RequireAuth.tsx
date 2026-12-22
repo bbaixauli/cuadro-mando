@@ -1,19 +1,19 @@
 import { Center, Loader } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
-import { useMe } from '../api/auth'
+import { type Permission, useMe } from '../api/auth'
 
 /**
  * Protege las rutas: sin sesión redirige al login (recordando la página) y, si el usuario debe
- * cambiar la contraseña, a esa pantalla. Con `superuser` exige además superusuario.
+ * cambiar la contraseña, a esa pantalla. Con `permission` exige además ese permiso global.
  */
 export function RequireAuth({
   children,
-  superuser = false,
+  permission,
   allowPendingPassword = false,
 }: {
   children: ReactNode
-  superuser?: boolean
+  permission?: Permission
   allowPendingPassword?: boolean
 }) {
   const me = useMe()
@@ -33,7 +33,7 @@ export function RequireAuth({
   if (me.data.user.must_change_password && !allowPendingPassword) {
     return <Navigate to="/cambiar-password" replace />
   }
-  if (superuser && !me.data.user.is_superuser) {
+  if (permission && !me.data.permissions.includes(permission)) {
     return <Navigate to="/" replace />
   }
   return children

@@ -4,7 +4,7 @@ import { vi } from 'vitest'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import { Providers } from '../app/Providers'
 import { createQueryClient } from '../app/queryClient'
-import type { User } from '../api/auth'
+import type { Permission, User } from '../api/auth'
 import { routes as appRoutes } from '../app/routes'
 
 /** Renderiza la aplicación (o unas rutas concretas) en memoria con todos los proveedores. */
@@ -15,7 +15,7 @@ export function renderApp({
 }: { path?: string; routes?: RouteObject[]; queryClient?: QueryClient } = {}) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   const result = render(
-    <Providers queryClient={queryClient}>
+    <Providers queryClient={queryClient} env="test">
       <RouterProvider router={router} />
     </Providers>,
   )
@@ -66,16 +66,34 @@ export function makeUser(overrides: Partial<User> = {}): User {
     locked: false,
     last_login_at: null,
     created_at: '2026-01-01T00:00:00Z',
+    roles: [],
     ...overrides,
   }
 }
 
-/** Manejadores comunes: sesión iniciada con `user` y endpoints de la página de inicio. */
-export function sessionHandlers(user: User | null = makeUser()): Record<string, Handler> {
+export const ALL_PERMISSIONS: Permission[] = [
+  'users.manage',
+  'roles.manage',
+  'connections.manage',
+  'queries.create',
+  'dashboards.create',
+  'tables.manage',
+  'audit.view',
+]
+
+/**
+ * Manejadores comunes: sesión iniciada con `user` y endpoints de la página de inicio. Los
+ * superusuarios tienen todos los permisos; el resto, los indicados.
+ */
+export function sessionHandlers(
+  user: User | null = makeUser(),
+  permissions: Permission[] = [],
+): Record<string, Handler> {
+  const effective = user?.is_superuser ? ALL_PERMISSIONS : permissions
   return {
     'GET /api/v1/auth/me': () =>
       user
-        ? jsonResponse({ user, csrf_token: 'csrf-123' })
+        ? jsonResponse({ user, csrf_token: 'csrf-123', permissions: effective })
         : jsonResponse({ error: { code: 'not_authenticated', message: 'Inicia sesión' } }, 401),
     '/api/v1/info': () =>
       jsonResponse({ name: 'cuadro-mando', version: '1.2.3', environment: 'test' }),
