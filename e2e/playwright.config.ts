@@ -1,12 +1,14 @@
 import { defineConfig, devices } from '@playwright/test'
 
 /**
- * Pruebas de uso (E2E).
+ * Pruebas de uso (E2E) contra el stack completo (backend + frontend).
  *
- * - Con `E2E_BASE_URL` definida se prueba contra un entorno ya levantado (p. ej. `docker compose`).
- * - Sin ella, Playwright construye y sirve el frontend con `vite preview`.
+ * - `E2E_BASE_URL`: dirección del stack (por defecto http://localhost:8080, `make up`).
+ * - `make test-compose` levanta un stack limpio, ejecuta las pruebas y lo para.
+ * - El proyecto `setup` inicia sesión como administrador y guarda el estado en `.auth/admin.json`.
  */
-const externalBaseUrl = process.env.E2E_BASE_URL
+import { ADMIN_STATE } from './tests/support'
+
 const isCI = !!process.env.CI
 
 export default defineConfig({
@@ -19,21 +21,19 @@ export default defineConfig({
     ? [['github'], ['html', { open: 'never' }]]
     : [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: externalBaseUrl ?? 'http://localhost:4173',
+    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:8080',
     locale: 'es-ES',
     timezoneId: 'Europe/Madrid',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  webServer: externalBaseUrl
-    ? undefined
-    : {
-        command: 'npm run build && npm run preview -- --port 4173 --strictPort',
-        cwd: '../frontend',
-        url: 'http://localhost:4173',
-        reuseExistingServer: !isCI,
-        timeout: 120_000,
-      },
+  projects: [
+    { name: 'setup', testMatch: /.*\.setup\.ts/ },
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'], storageState: ADMIN_STATE },
+      dependencies: ['setup'],
+    },
+  ],
 })

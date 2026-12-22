@@ -1,4 +1,9 @@
-# Plantilla procesada con envsubst al arrancar (solo ${API_UPSTREAM}).
+# Plantilla procesada con envsubst al arrancar (solo ${API_UPSTREAM} y ${NGINX_LOCAL_RESOLVERS}).
+
+# El backend se resuelve en cada petición (con caché de 10 s) y no solo al arrancar: si el
+# contenedor de la API se recrea y cambia de IP, nginx no se queda apuntando a la antigua.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+
 server {
     listen 8080;
     server_name _;
@@ -18,7 +23,10 @@ server {
     }
 
     location ~ ^/(api|health)/ {
-        proxy_pass ${API_UPSTREAM};
+        # Con una variable, nginx resuelve el nombre en tiempo de ejecución. Sin URI en la
+        # variable, se reenvía la ruta original tal cual.
+        set $api_upstream ${API_UPSTREAM};
+        proxy_pass $api_upstream;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;

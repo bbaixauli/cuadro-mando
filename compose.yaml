@@ -23,6 +23,8 @@ x-backend: &backend
     CM_LOG_LEVEL: ${CM_LOG_LEVEL:-INFO}
     CM_DATABASE__URL: ${CM_DATABASE__URL:-postgresql+psycopg://cuadro_mando:cuadro_mando@postgres:5432/cuadro_mando}
     CM_REDIS__URL: ${CM_REDIS__URL:-redis://redis:6379/0}
+    # Superusuario inicial «admin» (solo si no hay usuarios). Se obliga a cambiarla al entrar.
+    CM_AUTH__INITIAL_ADMIN_PASSWORD: ${CM_AUTH__INITIAL_ADMIN_PASSWORD:-Cambiar-Esta-Clave-1}
     HTTP_PROXY: ${HTTP_PROXY:-}
     HTTPS_PROXY: ${HTTPS_PROXY:-}
     # Los servicios internos nunca van por el proxy.

@@ -38,3 +38,4 @@ data/
 !.vscode/extensions.json
 .DS_Store
 deploy/tests/.tmp/
+e2e/.auth/

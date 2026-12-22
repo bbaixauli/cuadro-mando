@@ -1,15 +1,41 @@
 import type { RouteObject } from 'react-router'
 import { RouteError } from '../components/RouteError'
+import { ChangePasswordPage } from '../pages/ChangePasswordPage'
 import { HomePage } from '../pages/HomePage'
+import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
+import { UsersPage } from '../pages/admin/UsersPage'
 import { AppLayout } from './AppLayout'
+import { RequireAuth } from './RequireAuth'
 
 export const routes: RouteObject[] = [
+  { path: '/login', element: <LoginPage />, errorElement: <RouteError /> },
   {
-    element: <AppLayout />,
+    path: '/cambiar-password',
+    errorElement: <RouteError />,
+    element: (
+      <RequireAuth allowPendingPassword>
+        <ChangePasswordPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    element: (
+      <RequireAuth>
+        <AppLayout />
+      </RequireAuth>
+    ),
     errorElement: <RouteError />,
     children: [
       { index: true, element: <HomePage /> },
+      {
+        path: 'admin/usuarios',
+        element: (
+          <RequireAuth superuser>
+            <UsersPage />
+          </RequireAuth>
+        ),
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

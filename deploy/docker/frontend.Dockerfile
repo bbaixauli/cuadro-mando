@@ -29,8 +29,11 @@ RUN npm run build
 FROM ${NGINX_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="cuadro-mando-frontend" \
       org.opencontainers.image.source="https://github.com/bbaixauli/cuadro-mando"
+# NGINX_ENTRYPOINT_LOCAL_RESOLVERS: el entrypoint exporta NGINX_LOCAL_RESOLVERS (los DNS de
+# /etc/resolv.conf) para que nginx vuelva a resolver el backend si cambia de IP.
 ENV API_UPSTREAM=http://api:8000 \
-    NGINX_ENVSUBST_FILTER=^API_UPSTREAM$
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    NGINX_ENVSUBST_FILTER=^(API_UPSTREAM|NGINX_LOCAL_RESOLVERS)$
 COPY deploy/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /src/dist /usr/share/nginx/html
 EXPOSE 8080

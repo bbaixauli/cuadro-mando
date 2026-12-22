@@ -62,6 +62,33 @@ class ApiSettings(BaseModel):
     workers: int = 1
 
 
+class AuthSettings(BaseModel):
+    """Autenticación y sesiones."""
+
+    session_idle_minutes: int = Field(default=120, description="Caducidad por inactividad.")
+    session_max_hours: int = Field(default=12, description="Duración máxima de una sesión.")
+    cookie_secure: bool | None = Field(
+        default=None, description="Cookies solo por HTTPS. Por defecto, sí en producción."
+    )
+    password_min_length: int = 12
+    password_min_classes: int = Field(
+        default=3,
+        ge=0,
+        le=4,
+        description="Tipos de carácter exigidos (minúsculas, mayúsculas, dígitos, otros).",
+    )
+    max_failed_logins: int = Field(default=5, description="Intentos fallidos antes de bloquear.")
+    lockout_minutes: int = 15
+    initial_admin_username: str = "admin"
+    initial_admin_password: SecretStr | None = Field(
+        default=None,
+        description=(
+            "Si se define y no existe ningún usuario, se crea un superusuario con esta contraseña "
+            "(deberá cambiarla en el primer acceso)."
+        ),
+    )
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="CM_",
@@ -76,6 +103,13 @@ class Settings(BaseSettings):
     api: ApiSettings = ApiSettings()
     database: DatabaseSettings = DatabaseSettings()
     redis: RedisSettings = RedisSettings()
+    auth: AuthSettings = AuthSettings()
+
+    @property
+    def cookie_secure(self) -> bool:
+        if self.auth.cookie_secure is not None:
+            return self.auth.cookie_secure
+        return self.environment is Environment.PRODUCTION
 
 
 @lru_cache
