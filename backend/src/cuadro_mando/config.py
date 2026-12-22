@@ -5,6 +5,7 @@ Los valores anidados usan ``__`` como separador, p. ej. ``CM_DATABASE__URL``.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from functools import lru_cache
 
 from pydantic import BaseModel, Field, SecretStr
@@ -35,6 +36,32 @@ class DatabaseSettings(BaseModel):
     )
 
 
+class RedisSettings(BaseModel):
+    """Redis: cola de trabajos y caché."""
+
+    url: SecretStr = SecretStr("redis://localhost:6379/0")
+
+
+class Environment(StrEnum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class LogFormat(StrEnum):
+    JSON = "json"
+    CONSOLE = "console"
+
+
+class ApiSettings(BaseModel):
+    host: str = "0.0.0.0"  # noqa: S104 (se ejecuta en contenedor)
+    port: int = 8000
+    root_path: str = Field(
+        default="", description="Prefijo si la API se publica tras un proxy inverso en una subruta."
+    )
+    workers: int = 1
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="CM_",
@@ -43,7 +70,12 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    environment: Environment = Environment.PRODUCTION
+    log_level: str = "INFO"
+    log_format: LogFormat = LogFormat.JSON
+    api: ApiSettings = ApiSettings()
     database: DatabaseSettings = DatabaseSettings()
+    redis: RedisSettings = RedisSettings()
 
 
 @lru_cache

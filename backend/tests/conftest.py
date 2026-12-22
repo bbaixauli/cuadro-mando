@@ -22,11 +22,16 @@ INTERNAL_DB_ENGINES = ("postgres", "oracle")
 _PODMAN_SOCKET = Path(f"/run/user/{os.getuid()}/podman/podman.sock")
 
 
+def _usable(socket: Path) -> bool:
+    return socket.exists() and os.access(socket, os.R_OK | os.W_OK)
+
+
 def _configure_container_runtime() -> None:
-    """Usa el socket de Podman si no hay Docker disponible (entornos de desarrollo sin Docker)."""
-    if "DOCKER_HOST" in os.environ or Path("/var/run/docker.sock").exists():
+    """Usa el socket de Podman del usuario si el de Docker no existe o no es accesible
+    (p. ej. Docker activo pero el usuario no pertenece al grupo ``docker``)."""
+    if "DOCKER_HOST" in os.environ or _usable(Path("/var/run/docker.sock")):
         return
-    if _PODMAN_SOCKET.exists():
+    if _usable(_PODMAN_SOCKET):
         os.environ["DOCKER_HOST"] = f"unix://{_PODMAN_SOCKET}"
         os.environ.setdefault("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", str(_PODMAN_SOCKET))
 

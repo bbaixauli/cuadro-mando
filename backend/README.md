@@ -18,6 +18,44 @@ uv run mypy                # tipos
 
 El código vive en `src/cuadro_mando/` y las pruebas en `tests/`.
 
+## Ejecución
+
+```bash
+CM_ENVIRONMENT=development CM_LOG_FORMAT=console uv run cuadro-mando-api
+# o con recarga automática:
+uv run uvicorn --factory cuadro_mando.main:create_app --reload
+```
+
+| Ruta | Descripción |
+|---|---|
+| `/health/live` | El proceso responde |
+| `/health/ready` | BBDD interna y Redis disponibles (503 si alguna falla) |
+| `/api/v1/…` | API pública versionada |
+| `/api/v1/openapi.json` | Esquema OpenAPI |
+| `/api/v1/docs` | Documentación interactiva (desactivada en producción) |
+
+Convenciones de la API:
+
+- Errores con formato común `{"error": {"code", "message", "detail", "request_id"}}`. Para errores de
+  negocio lanza `AppError` o sus subclases (`NotFoundError`, `ConflictError`, `ForbiddenError`).
+- Cada petición tiene un `X-Request-ID` (se respeta el recibido si es válido) que aparece en todos los logs.
+- Endpoints que usan la BBDD interna: declarados con `def` (síncronos) y la dependencia `SessionDep`.
+
+## Configuración
+
+Variables de entorno con prefijo `CM_` (anidadas con `__`); también se lee un fichero `.env`.
+
+| Variable | Por defecto | Descripción |
+|---|---|---|
+| `CM_ENVIRONMENT` | `production` | `development`, `test` o `production` |
+| `CM_LOG_LEVEL` | `INFO` | Nivel de log |
+| `CM_LOG_FORMAT` | `json` | `json` o `console` |
+| `CM_API__HOST` / `CM_API__PORT` | `0.0.0.0` / `8000` | Dirección de escucha |
+| `CM_API__WORKERS` | `1` | Procesos de uvicorn |
+| `CM_API__ROOT_PATH` | | Subruta si se publica tras un proxy inverso |
+| `CM_REDIS__URL` | `redis://localhost:6379/0` | Redis |
+| `CM_DATABASE__*` | | BBDD interna, ver [docs/bbdd-interna.md](../docs/bbdd-interna.md) |
+
 ## BBDD interna
 
 PostgreSQL u Oracle ≥ 19c, configurada con `CM_DATABASE__URL`. Las reglas de portabilidad de modelos y
