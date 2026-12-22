@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  FORCE_COLOR: "1"
+
+jobs:
+  lint:
+    name: Lint, formato y tipos
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with: { backend: "true", frontend: "true", e2e: "true" }
+      - run: make check
+
+  backend-unit:
+    name: Backend · unitarias
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with: { backend: "true" }
+      - working-directory: backend
+        run: uv run pytest -m unit --cov --cov-report=term --cov-report=xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cobertura-backend
+          path: backend/coverage.xml
+          if-no-files-found: ignore
+
+  backend-integration:
+    name: Backend · integración (BBDD interna ${{ matrix.internal-db }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        internal-db: [postgres, oracle]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with: { backend: "true" }
+      - working-directory: backend
+        run: uv run pytest -m integration --internal-db=${{ matrix.internal-db }}
+
+  frontend:
+    name: Frontend · unitarias y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with: { frontend: "true" }
+      - working-directory: frontend
+        run: npm run test:coverage
+      - working-directory: frontend
+        run: npm run build
+
+  e2e:
+    name: E2E · stack Docker + Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with: { e2e: "true" }
+      - working-directory: e2e
+        run: npm run install-browsers
+      - run: make test-compose
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: informe-playwright
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+
+  docker-proxy:
+    name: Docker · build tras proxy MITM con CA propia
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-proxy
+
+  ci-ok:
+    name: CI correcto
+    # Único check que exigir en la protección de rama: falla si cualquier job anterior falla.
+    if: always()
+    needs: [lint, backend-unit, backend-integration, frontend, e2e, docker-proxy]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "Todos los jobs han terminado correctamente"
