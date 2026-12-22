@@ -14,6 +14,8 @@ if [ "${1:-}" = "oracle" ]; then
 fi
 # Directorio LDAP de ejemplo para las pruebas E2E de login con LDAP.
 files+=(-f deploy/tests/compose.ldap.yaml)
+# Clave maestra de secretos para las pruebas de conexiones.
+files+=(-f deploy/tests/compose.e2e.yaml)
 project="cm-prueba-$$"
 base="http://localhost:$HTTP_PORT"
 

@@ -192,6 +192,50 @@ class LdapSettings(BaseModel):
         return self
 
 
+class SecretsSettings(BaseModel):
+    """Cifrado de secretos guardados en la BBDD interna (contraseñas de las fuentes de datos).
+
+    La clave maestra son 32 bytes en base64 (``openssl rand -base64 32``). Para rotarla se pone la
+    nueva en ``master_key``, la anterior en ``previous_keys`` y se ejecuta
+    ``cuadro-mando-db rotate-secrets``; después se puede quitar la anterior.
+    """
+
+    master_key: SecretStr | None = None
+    master_key_file: Path | None = Field(
+        default=None, description="Fichero con la clave maestra (p. ej. un secreto de Docker)."
+    )
+    previous_keys: Annotated[list[SecretStr], NoDecode] = Field(
+        default_factory=list,
+        description="Claves anteriores, separadas por comas: solo para descifrar.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_lists(cls, data: object) -> object:
+        if isinstance(data, dict) and "previous_keys" in data:
+            data["previous_keys"] = _split_list(data["previous_keys"])
+        return data
+
+    @model_validator(mode="after")
+    def _check(self) -> SecretsSettings:
+        if self.master_key is not None and self.master_key_file is not None:
+            raise ValueError("Usa CM_SECRETS__MASTER_KEY o CM_SECRETS__MASTER_KEY_FILE, no ambas")
+        return self
+
+    def current_key(self) -> str | None:
+        if self.master_key_file is not None:
+            return self.master_key_file.read_text(encoding="utf-8").strip()
+        return self.master_key.get_secret_value() if self.master_key else None
+
+
+class ConnectionsSettings(BaseModel):
+    """Conexiones a las fuentes de datos."""
+
+    test_timeout_seconds: int = Field(
+        default=10, ge=1, le=120, description="Tiempo máximo de «probar conexión»."
+    )
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="CM_",
@@ -208,6 +252,8 @@ class Settings(BaseSettings):
     redis: RedisSettings = RedisSettings()
     auth: AuthSettings = AuthSettings()
     ldap: LdapSettings = LdapSettings()
+    secrets: SecretsSettings = SecretsSettings()
+    connections: ConnectionsSettings = ConnectionsSettings()
 
     @property
     def cookie_secure(self) -> bool:

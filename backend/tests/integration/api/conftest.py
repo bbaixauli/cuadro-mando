@@ -10,12 +10,21 @@ from sqlalchemy.orm import Session
 
 from cuadro_mando.auth.service import create_local_user
 from cuadro_mando.config import Settings
-from cuadro_mando.db.models import AuditEvent, Role, User, UserSession
+from cuadro_mando.db.models import (
+    AuditEvent,
+    DbConnection,
+    DbCredential,
+    DbServer,
+    Role,
+    User,
+    UserSession,
+)
 from cuadro_mando.main import create_app
 from tests.support.containers import DbParams
 from tests.unit.api.conftest import make_settings
 
 ADMIN_PASSWORD = "Clave-Inicial-2026"
+MASTER_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="  # 32 bytes, solo para pruebas
 USER_PASSWORD = "Usuario-Normal-2026"
 
 
@@ -24,6 +33,7 @@ def settings(internal_db: DbParams) -> Settings:
     return make_settings(
         database={"url": internal_db.sqlalchemy_url},
         auth={"max_failed_logins": 3, "lockout_minutes": 15},
+        secrets={"master_key": MASTER_KEY},
     )
 
 
@@ -33,6 +43,9 @@ def clean_users(migrated_engine: Engine) -> None:
         db.execute(delete(Role))  # en cascada: permisos, asignaciones y permisos por objeto
         db.execute(delete(UserSession))
         db.execute(delete(User))
+        db.execute(delete(DbConnection))
+        db.execute(delete(DbServer))
+        db.execute(delete(DbCredential))
         db.execute(delete(AuditEvent))  # borrado masivo: no pasa por la protección del ORM
 
 

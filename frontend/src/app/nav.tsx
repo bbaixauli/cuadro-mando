@@ -1,10 +1,10 @@
-import { IconHistory, IconHome, IconShieldLock, IconUsers } from '@tabler/icons-react'
+import { IconDatabase, IconHistory, IconHome, IconShieldLock, IconUsers } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import type { Permission } from '../api/auth'
 
 export interface NavItem {
   /** Clave de traducción del texto. */
-  label: 'nav.home' | 'nav.users' | 'nav.roles' | 'nav.audit'
+  label: 'nav.home' | 'nav.users' | 'nav.roles' | 'nav.connections' | 'nav.audit'
   to: string
   icon: ReactNode
   /** Permiso global necesario para ver la entrada. */
@@ -25,6 +25,12 @@ export const navItems: NavItem[] = [
     to: '/admin/roles',
     icon: <IconShieldLock size={18} />,
     permission: 'roles.manage',
+  },
+  {
+    label: 'nav.connections',
+    to: '/admin/conexiones',
+    icon: <IconDatabase size={18} />,
+    permission: 'connections.manage',
   },
   {
     label: 'nav.audit',

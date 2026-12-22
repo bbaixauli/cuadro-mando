@@ -1,0 +1,72 @@
+"""Conexiones a fuentes de datos: servidor + credencial (+ esquema por defecto)."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from cuadro_mando.db.base import Base, IdMixin, TimestampMixin
+
+
+class ServerEngine(StrEnum):
+    POSTGRESQL = "postgresql"
+    ORACLE = "oracle"
+    MYSQL = "mysql"
+    """MySQL y MariaDB."""
+
+
+class TlsMode(StrEnum):
+    DISABLE = "disable"
+    REQUIRE = "require"
+    """Cifrado sin verificar el certificado: solo para pruebas (se marca y se audita)."""
+    VERIFY = "verify"
+    """Cifrado verificando la CA y el nombre del servidor."""
+
+
+class DbServer(IdMixin, TimestampMixin, Base):
+    """Servidor de BBDD (motor, host, puerto, BBDD o servicio y TLS)."""
+
+    __tablename__ = "db_server"
+
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    description: Mapped[str | None] = mapped_column(String(500))
+    engine: Mapped[str] = mapped_column(String(16))
+    host: Mapped[str] = mapped_column(String(255))
+    port: Mapped[int] = mapped_column(Integer)
+    database: Mapped[str] = mapped_column(String(128))
+    """BBDD (PostgreSQL, MySQL) o nombre de servicio (Oracle)."""
+    tls_mode: Mapped[str] = mapped_column(String(16))
+    ca_cert: Mapped[str | None] = mapped_column(Text)
+    """CA en PEM para verificar el servidor; sin ella se usan las del sistema."""
+
+
+class DbCredential(IdMixin, TimestampMixin, Base):
+    """Usuario y contraseña de BBDD, reutilizable en varios servidores."""
+
+    __tablename__ = "db_credential"
+
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    description: Mapped[str | None] = mapped_column(String(500))
+    username: Mapped[str] = mapped_column(String(128))
+    password_encrypted: Mapped[str] = mapped_column(String(1000))
+    """Contraseña cifrada (ver ``cuadro_mando.crypto``); nunca sale por la API."""
+
+
+class DbConnection(IdMixin, TimestampMixin, Base):
+    """Conexión que usan las consultas: servidor + credencial + esquema por defecto."""
+
+    __tablename__ = "db_connection"
+
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    description: Mapped[str | None] = mapped_column(String(500))
+    server_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("db_server.id"), index=True)
+    credential_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("db_credential.id"), index=True
+    )
+    default_schema: Mapped[str | None] = mapped_column(String(128))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    server: Mapped[DbServer] = relationship()
+    credential: Mapped[DbCredential] = relationship()

@@ -25,6 +25,8 @@ x-backend: &backend
     CM_REDIS__URL: ${CM_REDIS__URL:-redis://redis:6379/0}
     # Superusuario inicial «admin» (solo si no hay usuarios). Se obliga a cambiarla al entrar.
     CM_AUTH__INITIAL_ADMIN_PASSWORD: ${CM_AUTH__INITIAL_ADMIN_PASSWORD:-Cambiar-Esta-Clave-1}
+    # Clave maestra para cifrar las contraseñas de las conexiones (openssl rand -base64 32).
+    CM_SECRETS__MASTER_KEY: ${CM_SECRETS__MASTER_KEY:-}
     HTTP_PROXY: ${HTTP_PROXY:-}
     HTTPS_PROXY: ${HTTPS_PROXY:-}
     # Los servicios internos nunca van por el proxy.
