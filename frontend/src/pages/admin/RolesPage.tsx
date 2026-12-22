@@ -44,6 +44,11 @@ export function RolesPage() {
                       {role.description}
                     </Text>
                   )}
+                  {role.ldap_groups.length > 0 && (
+                    <Text size="xs" c="dimmed">
+                      {t('roles.ldapGroupsList', { groups: role.ldap_groups.join(', ') })}
+                    </Text>
+                  )}
                 </Table.Td>
                 <Table.Td>
                   {role.permissions.length ? (

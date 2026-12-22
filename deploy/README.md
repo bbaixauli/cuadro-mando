@@ -88,6 +88,13 @@ Necesita `--network host` en el build. Con buildx sobre Podman, que no lo permit
 
 `make test-compose` ([tests/prueba-compose.sh](tests/prueba-compose.sh)) levanta el stack completo,
 comprueba los endpoints, lanza las pruebas E2E contra él y lo para (`make test-compose-oracle` con Oracle).
+Incluye un directorio OpenLDAP de ejemplo ([tests/compose.ldap.yaml](tests/compose.ldap.yaml)) para
+las pruebas de login con LDAP; también sirve para probar LDAP en local:
+
+```bash
+docker compose -f compose.yaml -f deploy/tests/compose.ldap.yaml up -d --build --wait
+# usuarios: ana / ana-pass, luis / luis-pass, marta / marta-pass
+```
 
 ## Notas
 

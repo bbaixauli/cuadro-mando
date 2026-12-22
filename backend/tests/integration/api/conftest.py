@@ -84,10 +84,16 @@ def add_user(migrated_engine: Engine, settings: Settings) -> Callable[..., int]:
 def add_role(migrated_engine: Engine) -> Callable[..., int]:
     """Crea un rol con permisos globales y, opcionalmente, se lo asigna a usuarios."""
 
-    def factory(name: str, permissions: Iterable[str] = (), users: Iterable[int] = ()) -> int:
+    def factory(
+        name: str,
+        permissions: Iterable[str] = (),
+        users: Iterable[int] = (),
+        ldap_groups: Iterable[str] = (),
+    ) -> int:
         with Session(migrated_engine) as db, db.begin():
             role = Role(name=name)
             role.permissions = set(permissions)
+            role.ldap_groups = list(ldap_groups)
             role.users = [db.get_one(User, user_id) for user_id in users]
             db.add(role)
             db.flush()

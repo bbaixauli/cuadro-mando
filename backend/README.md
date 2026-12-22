@@ -64,6 +64,7 @@ Variables de entorno con prefijo `CM_` (anidadas con `__`); también se lee un f
 | `CM_AUTH__PASSWORD_MIN_CLASSES` | `3` | Tipos de carácter exigidos (minúsculas, mayúsculas, dígitos, otros) |
 | `CM_AUTH__MAX_FAILED_LOGINS` | `5` | Intentos fallidos seguidos antes de bloquear la cuenta |
 | `CM_AUTH__LOCKOUT_MINUTES` | `15` | Duración del bloqueo; un superusuario puede desbloquearla antes |
+| `CM_LDAP__*` | | LDAP / Active Directory, ver [más abajo](#ldap--active-directory) |
 
 ## Autenticación
 
@@ -74,6 +75,45 @@ Variables de entorno con prefijo `CM_` (anidadas con `__`); también se lee un f
 - Contraseñas con Argon2id. Al cambiar la propia contraseña se cierran las demás sesiones; al
   restablecerla un administrador se cierran todas y el usuario debe cambiarla al entrar.
 - Endpoints en `/api/v1/auth` (login, logout, me, password), `/api/v1/users` y `/api/v1/roles`.
+
+## LDAP / Active Directory
+
+Con `CM_LDAP__ENABLED=true`, quien no existe como usuario local se valida contra el directorio. Los
+usuarios locales se validan siempre en local, aunque existan también en el directorio, así que el
+administrador local sigue entrando si el directorio cae (en ese caso el login LDAP responde 503).
+
+| Variable | Por defecto | Descripción |
+|---|---|---|
+| `CM_LDAP__URLS` | | `ldaps://…` o `ldap://…`, separadas por comas; las siguientes son de respaldo |
+| `CM_LDAP__START_TLS` | `false` | StartTLS sobre `ldap://` |
+| `CM_LDAP__CA_FILE` | CAs del sistema | CA que firma el certificado del servidor |
+| `CM_LDAP__TLS_VERIFY` | `true` | Desactivar solo en pruebas |
+| `CM_LDAP__TIMEOUT_SECONDS` | `10` | Tiempo máximo de conexión y respuesta |
+| `CM_LDAP__BIND_MODE` | `search` | `search`: cuenta de servicio, búsqueda del usuario y bind con su DN. `direct`: bind con `USER_DN_TEMPLATE` |
+| `CM_LDAP__BIND_DN` / `CM_LDAP__BIND_PASSWORD` | | Cuenta de servicio (obligatoria en `search`; en `direct`, si se indica, se usa para leer los grupos) |
+| `CM_LDAP__USER_DN_TEMPLATE` | | Modo `direct`: `uid={username},ou=usuarios,dc=…` o, en AD, `{username}@empresa.local` |
+| `CM_LDAP__USER_SEARCH_BASE` | | Base donde están los usuarios |
+| `CM_LDAP__USER_SEARCH_FILTER` | `(uid={username})` | En AD, `(sAMAccountName={username})` |
+| `CM_LDAP__DISPLAY_NAME_ATTRIBUTE` / `CM_LDAP__EMAIL_ATTRIBUTE` | `cn` / `mail` | Atributos de nombre y correo |
+| `CM_LDAP__EXTRA_ATTRIBUTES` | | Atributos que se guardan en el usuario (p. ej. `department`), para reglas de fila |
+| `CM_LDAP__GROUP_SEARCH_BASE` | | Base de los grupos; sin valor no se leen grupos |
+| `CM_LDAP__GROUP_FILTER` | `groupOfNames`, `groupOfUniqueNames` o `group` | Filtro de los objetos grupo |
+| `CM_LDAP__GROUP_MEMBER_ATTRIBUTE` / `CM_LDAP__GROUP_NAME_ATTRIBUTE` | `member` / `cn` | Atributos de miembro y nombre del grupo |
+| `CM_LDAP__NESTED_GROUPS` | `true` | Incluye los grupos de los grupos (búsqueda recursiva, hasta 10 niveles) |
+| `CM_LDAP__AD_MATCHING_RULE_IN_CHAIN` | `false` | AD: resuelve los anidados en el servidor (`LDAP_MATCHING_RULE_IN_CHAIN`), más eficiente |
+| `CM_LDAP__REQUIRED_GROUP` | | Solo entran los miembros de este grupo (DN o nombre) |
+| `CM_LDAP__AUTO_CREATE_USERS` | `true` | Alta automática en el primer acceso; si no, un administrador debe darlos de alta antes |
+
+- **Roles**: cada rol puede tener grupos LDAP (DN o nombre, sin distinguir mayúsculas). En cada
+  acceso, los roles con grupos se conceden o quitan según la pertenencia; los roles sin grupos se
+  asignan a mano y no se tocan.
+- **Datos**: nombre, correo y atributos se copian del directorio en cada acceso (no se editan en la
+  aplicación). Las contraseñas nunca se guardan.
+- **Seguridad**: se rechazan contraseñas vacías (serían un bind anónimo), los nombres de usuario solo
+  admiten `A-Z a-z 0-9 . _ @ -` y los valores se escapan en los filtros. Los intentos fallidos
+  bloquean la cuenta igual que con los usuarios locales.
+- Librería: `ldap3`, Python puro (no necesita libldap en la imagen). No publica versiones desde
+  2021, pero es estable y suficiente; `python-ldap` o `bonsai` son alternativas si hiciera falta.
 
 ## Autorización (roles y permisos)
 

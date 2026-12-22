@@ -9,6 +9,7 @@ import {
   Modal,
   Stack,
   Table,
+  TagsInput,
   Text,
   Textarea,
   TextInput,
@@ -29,12 +30,14 @@ import {
   useSetGrant,
   useUpdateRole,
 } from '../../api/roles'
+import { useInfo } from '../../api/queries'
 import { FormActions, FormError } from '../../components/FormParts'
 
 interface RoleValues {
   name: string
   description: string
   permissions: Permission[]
+  ldap_groups: string[]
 }
 
 function useRoleForm(initialValues: RoleValues) {
@@ -50,10 +53,20 @@ function RoleFields({ form }: { form: ReturnType<typeof useRoleForm> }) {
   const { t } = useTranslation()
   const catalog = useRoleCatalog()
   const can = useCan()
+  const ldapEnabled = useInfo().data?.ldap_enabled ?? false
   return (
     <>
       <TextInput label={t('roles.name')} {...form.getInputProps('name')} />
       <Textarea label={t('roles.description')} autosize {...form.getInputProps('description')} />
+      {(ldapEnabled || form.values.ldap_groups.length > 0) && (
+        <TagsInput
+          label={t('roles.ldapGroups')}
+          description={t('roles.ldapGroupsHelp')}
+          splitChars={[',', ';']}
+          clearable
+          {...form.getInputProps('ldap_groups')}
+        />
+      )}
       <Checkbox.Group label={t('roles.permissions')} {...form.getInputProps('permissions')}>
         <Stack gap="xs" mt="xs">
           {catalog.data?.permissions.map((p) => (
@@ -76,13 +89,14 @@ function toBody(values: RoleValues) {
     name: values.name.trim(),
     description: values.description.trim() || null,
     permissions: values.permissions,
+    ldap_groups: values.ldap_groups,
   }
 }
 
 export function CreateRoleModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useTranslation()
   const create = useCreateRole()
-  const form = useRoleForm({ name: '', description: '', permissions: [] })
+  const form = useRoleForm({ name: '', description: '', permissions: [], ldap_groups: [] })
   const close = () => {
     form.reset()
     create.reset()
@@ -130,6 +144,7 @@ function EditRoleForm({ role, onClose }: { role: RoleDetail; onClose: () => void
     name: role.name,
     description: role.description ?? '',
     permissions: role.permissions,
+    ldap_groups: role.ldap_groups,
   })
 
   return (

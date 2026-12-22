@@ -1750,13 +1750,18 @@
           "environment": {
             "type": "string",
             "title": "Environment"
+          },
+          "ldap_enabled": {
+            "type": "boolean",
+            "title": "Ldap Enabled"
           }
         },
         "type": "object",
         "required": [
           "name",
           "version",
-          "environment"
+          "environment",
+          "ldap_enabled"
         ],
         "title": "InfoResponse"
       },
@@ -1943,6 +1948,17 @@
             "type": "array",
             "title": "Permissions",
             "default": []
+          },
+          "ldap_groups": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Ldap Groups",
+            "description": "Grupos LDAP (DN o nombre) cuyos miembros reciben el rol al iniciar sesión.",
+            "default": []
           }
         },
         "type": "object",
@@ -1979,6 +1995,13 @@
             "type": "array",
             "title": "Permissions"
           },
+          "ldap_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ldap Groups"
+          },
           "user_count": {
             "type": "integer",
             "title": "User Count"
@@ -1997,6 +2020,7 @@
           "name",
           "description",
           "permissions",
+          "ldap_groups",
           "user_count",
           "grants"
         ],
@@ -2030,6 +2054,13 @@
             "type": "array",
             "title": "Permissions"
           },
+          "ldap_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ldap Groups"
+          },
           "user_count": {
             "type": "integer",
             "title": "User Count"
@@ -2041,6 +2072,7 @@
           "name",
           "description",
           "permissions",
+          "ldap_groups",
           "user_count"
         ],
         "title": "RoleOut"
@@ -2103,6 +2135,23 @@
               }
             ],
             "title": "Permissions"
+          },
+          "ldap_groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "minLength": 1
+                },
+                "type": "array",
+                "description": "Grupos LDAP (DN o nombre) cuyos miembros reciben el rol al iniciar sesión."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ldap Groups"
           }
         },
         "type": "object",
@@ -2236,6 +2285,35 @@
             },
             "type": "array",
             "title": "Roles"
+          },
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "synced_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synced At"
           }
         },
         "type": "object",

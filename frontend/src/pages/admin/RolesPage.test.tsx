@@ -24,6 +24,7 @@ function role(overrides: Partial<RoleDetail> = {}): RoleDetail {
     name: 'Analistas',
     description: 'Crean consultas',
     permissions: ['queries.create'],
+    ldap_groups: [],
     user_count: 2,
     grants: [],
     ...overrides,
@@ -70,7 +71,37 @@ describe('administración de roles', () => {
       name: 'Auditores',
       description: null,
       permissions: ['audit.view'],
+      ldap_groups: [],
     })
+  })
+
+  it('con LDAP activo asigna grupos del directorio al rol', async () => {
+    const requests = mockFetch({
+      ...rolesApi([role({ ldap_groups: ['cn=ventas,ou=grupos,dc=example,dc=org'] })]),
+      '/api/v1/info': () =>
+        jsonResponse({
+          name: 'cuadro-mando',
+          version: '1',
+          environment: 'test',
+          ldap_enabled: true,
+        }),
+      'POST /api/v1/roles': () => jsonResponse(role(), 201),
+    })
+    renderApp({ path: '/admin/roles' })
+
+    expect(await screen.findByText('LDAP: cn=ventas,ou=grupos,dc=example,dc=org')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Nuevo rol' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Nuevo rol' })
+    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Dirección')
+    await userEvent.type(
+      within(dialog).getByRole('combobox', { name: 'Grupos LDAP' }),
+      'direccion,',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+
+    expect(await screen.findByText('Rol creado')).toBeInTheDocument()
+    const post = requests.find((r) => r.method === 'POST')
+    expect(await post?.json()).toMatchObject({ name: 'Dirección', ldap_groups: ['direccion'] })
   })
 
   it('solo deja marcar los permisos que uno tiene', async () => {
@@ -146,6 +177,7 @@ describe('administración de roles', () => {
       name: 'Analistas de datos',
       description: 'Crean consultas',
       permissions: ['queries.create'],
+      ldap_groups: [],
     })
   })
 

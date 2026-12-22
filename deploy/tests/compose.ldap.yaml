@@ -1,0 +1,49 @@
+# Override de pruebas: directorio OpenLDAP de ejemplo (sin TLS; el TLS con CA propia se prueba en
+# las pruebas de integración del backend) con los datos de backend/tests/fixtures/ldap.
+#   docker compose -f compose.yaml -f deploy/tests/compose.ldap.yaml up -d --build --wait
+# Usuarios: ana / ana-pass (grupos analistas, administradores, comerciales ⊂ direccion),
+# luis / luis-pass (analistas), marta / marta-pass (sin grupos).
+# Las rutas son relativas al directorio del compose.yaml principal.
+x-ldap-env: &ldap-env
+  CM_LDAP__ENABLED: "true"
+  CM_LDAP__URLS: ldap://ldap:389
+  CM_LDAP__BIND_DN: cn=admin,dc=example,dc=org
+  CM_LDAP__BIND_PASSWORD: admin
+  CM_LDAP__USER_SEARCH_BASE: ou=usuarios,dc=example,dc=org
+  CM_LDAP__GROUP_SEARCH_BASE: ou=grupos,dc=example,dc=org
+  CM_LDAP__EXTRA_ATTRIBUTES: departmentNumber
+
+services:
+  ldap:
+    image: ${LDAP_IMAGE:-docker.io/osixia/openldap:1.5.0}
+    command: ["--copy-service"]
+    environment:
+      LDAP_ORGANISATION: Pruebas
+      LDAP_DOMAIN: example.org
+      LDAP_ADMIN_PASSWORD: admin
+      LDAP_TLS: "false"
+    volumes:
+      - ./backend/tests/fixtures/ldap:/container/service/slapd/assets/config/bootstrap/ldif/custom:ro
+    healthcheck:
+      test:
+        - CMD
+        - ldapsearch
+        - -x
+        - -H
+        - ldap://localhost
+        - -D
+        - cn=admin,dc=example,dc=org
+        - -w
+        - admin
+        - -b
+        - uid=marta,ou=usuarios,dc=example,dc=org
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  api:
+    environment: *ldap-env
+    depends_on:
+      ldap:
+        condition: service_healthy

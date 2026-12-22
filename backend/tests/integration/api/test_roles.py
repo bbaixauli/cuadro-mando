@@ -122,6 +122,7 @@ def test_crud_de_roles(client: TestClient, add_user: AddUser) -> None:
         "name": "Analistas de datos",
         "description": None,
         "permissions": ["audit.view"],
+        "ldap_groups": [],
         "user_count": 1,
         "grants": [],
     }

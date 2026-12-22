@@ -5,6 +5,7 @@ import {
   type MultiSelectProps,
   PasswordInput,
   Stack,
+  Text,
   TextInput,
 } from '@mantine/core'
 import { useForm } from '@mantine/form'
@@ -122,6 +123,7 @@ function EditUserForm({ user, onClose }: { user: User; onClose: () => void }) {
   const { t } = useTranslation()
   const update = useUpdateUser()
   const isSuperuser = useIsSuperuser()
+  const isLdap = user.auth_source === 'ldap'
   const form = useForm({
     initialValues: {
       display_name: user.display_name,
@@ -138,8 +140,9 @@ function EditUserForm({ user, onClose }: { user: User; onClose: () => void }) {
         update.mutate(
           {
             id: user.id,
-            display_name: values.display_name,
-            email: values.email.trim() || null,
+            ...(isLdap
+              ? {}
+              : { display_name: values.display_name, email: values.email.trim() || null }),
             is_active: values.is_active,
             role_ids: values.role_ids.map(Number),
             // Solo un superusuario puede cambiarlo; el backend rechaza el campo de otros usuarios.
@@ -157,8 +160,20 @@ function EditUserForm({ user, onClose }: { user: User; onClose: () => void }) {
       <Stack>
         <FormError error={update.error} />
         <TextInput label={t('users.username')} value={user.username} disabled />
-        <TextInput label={t('users.displayName')} {...form.getInputProps('display_name')} />
-        <TextInput label={t('users.email')} type="email" {...form.getInputProps('email')} />
+        {/* Los datos de los usuarios LDAP se sobrescriben con los del directorio en cada acceso */}
+        <TextInput
+          label={t('users.displayName')}
+          disabled={isLdap}
+          description={isLdap ? t('users.syncedFromLdap') : undefined}
+          {...form.getInputProps('display_name')}
+        />
+        <TextInput
+          label={t('users.email')}
+          type="email"
+          disabled={isLdap}
+          {...form.getInputProps('email')}
+        />
+        {isLdap && <LdapAttributes user={user} />}
         <Checkbox
           label={t('users.active')}
           {...form.getInputProps('is_active', { type: 'checkbox' })}
@@ -173,6 +188,38 @@ function EditUserForm({ user, onClose }: { user: User; onClose: () => void }) {
         <FormActions onCancel={onClose} loading={update.isPending} />
       </Stack>
     </form>
+  )
+}
+
+/** Atributos sincronizados del directorio (solo lectura). */
+function LdapAttributes({ user }: { user: User }) {
+  const { t } = useTranslation()
+  const entries = Object.entries(user.attributes ?? {})
+  return (
+    <Stack gap={4}>
+      <Text size="sm" fw={500}>
+        {t('users.ldapAttributes')}
+      </Text>
+      {entries.length === 0 ? (
+        <Text size="sm" c="dimmed">
+          {t('users.noLdapAttributes')}
+        </Text>
+      ) : (
+        entries.map(([name, values]) => (
+          <Text key={name} size="sm">
+            <Text span c="dimmed">
+              {name}:
+            </Text>{' '}
+            {values.join(', ') || '—'}
+          </Text>
+        ))
+      )}
+      {user.synced_at && (
+        <Text size="xs" c="dimmed">
+          {t('users.syncedAt', { date: new Date(user.synced_at).toLocaleString('es-ES') })}
+        </Text>
+      )}
+    </Stack>
   )
 }
 
