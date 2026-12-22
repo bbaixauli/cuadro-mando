@@ -37,9 +37,10 @@ class RequestContextMiddleware:
         incoming = request.headers.get(REQUEST_ID_HEADER, "")
         request_id = incoming if _VALID_REQUEST_ID.match(incoming) else uuid.uuid4().hex
         request.state.request_id = request_id
+        start = time.perf_counter()
+        request.state.started_at = start
         status_code = HTTPStatus.INTERNAL_SERVER_ERROR.value
         response_started = False
-        start = time.perf_counter()
 
         async def send_wrapper(message: Message) -> None:
             nonlocal status_code, response_started

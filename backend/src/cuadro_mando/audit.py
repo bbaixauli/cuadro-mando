@@ -1,0 +1,147 @@
+"""Servicio de auditoría: registra eventos en ``audit_event``.
+
+Los eventos se añaden a la sesión de la petición, de modo que quedan en la misma transacción que
+el cambio que describen: si el cambio se deshace, el evento también.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Annotated, Any
+
+from fastapi import Depends, Request
+from sqlalchemy.orm import Session
+
+from cuadro_mando.api.deps import SessionDep
+from cuadro_mando.db.models import AuditEvent, User
+
+_USER_AGENT_MAX = 400
+
+
+class AuditAction(StrEnum):
+    LOGIN = "auth.login"
+    LOGOUT = "auth.logout"
+    PASSWORD_CHANGE = "auth.password_change"
+    USER_CREATE = "user.create"
+    USER_UPDATE = "user.update"
+    USER_PASSWORD_RESET = "user.password_reset"
+    USER_UNLOCK = "user.unlock"
+    SERVICE_ACCOUNT_CREATE = "user.service_account_create"
+    ROLE_CREATE = "role.create"
+    ROLE_UPDATE = "role.update"
+    ROLE_DELETE = "role.delete"
+    ROLE_OBJECT_GRANT = "role.object_grant"
+    TOKEN_CREATE = "token.create"
+    TOKEN_REVOKE = "token.revoke"
+
+
+class AuditResult(StrEnum):
+    SUCCESS = "success"
+    FAILURE = "failure"
+    """La operación no se completó (credenciales incorrectas, servicio caído…)."""
+    DENIED = "denied"
+    """Falta de permisos."""
+
+
+class AuditObjectType(StrEnum):
+    USER = "user"
+    ROLE = "role"
+    TOKEN = "token"
+
+
+@dataclass(frozen=True, slots=True)
+class AuditContext:
+    """Datos de la petición que se guardan con cada evento."""
+
+    client_ip: str | None = None
+    user_agent: str | None = None
+    request_id: str | None = None
+    started_at: float | None = None
+    """``time.perf_counter()`` al empezar la petición, para calcular la duración."""
+
+    @classmethod
+    def of(cls, request: Request) -> AuditContext:
+        user_agent = request.headers.get("user-agent")
+        return cls(
+            client_ip=request.client.host if request.client else None,
+            user_agent=user_agent[:_USER_AGENT_MAX] if user_agent else None,
+            request_id=getattr(request.state, "request_id", None),
+            started_at=getattr(request.state, "started_at", None),
+        )
+
+
+def record(
+    db: Session,
+    action: AuditAction,
+    context: AuditContext,
+    *,
+    user: User | None = None,
+    username: str | None = None,
+    result: AuditResult = AuditResult.SUCCESS,
+    object_type: AuditObjectType | None = None,
+    object_id: int | str | None = None,
+    object_name: str | None = None,
+    detail: dict[str, Any] | None = None,
+) -> AuditEvent:
+    """Añade un evento a la sesión (lo guarda el commit de quien llama)."""
+    duration_ms = (
+        round((time.perf_counter() - context.started_at) * 1000)
+        if context.started_at is not None
+        else None
+    )
+    audit_event = AuditEvent(
+        user_id=user.id if user else None,
+        username=user.username if user else username,
+        action=action,
+        result=result,
+        object_type=object_type,
+        object_id=str(object_id) if object_id is not None else None,
+        object_name=object_name[:200] if object_name else None,
+        client_ip=context.client_ip,
+        user_agent=context.user_agent,
+        request_id=context.request_id,
+        duration_ms=duration_ms,
+        detail=detail or None,
+    )
+    db.add(audit_event)
+    return audit_event
+
+
+class Auditor:
+    """Dependencia que registra eventos en la sesión de la petición con su contexto."""
+
+    def __init__(self, db: Session, context: AuditContext) -> None:
+        self.db = db
+        self.context = context
+
+    def __call__(
+        self,
+        action: AuditAction,
+        user: User | None,
+        *,
+        result: AuditResult = AuditResult.SUCCESS,
+        object_type: AuditObjectType | None = None,
+        object_id: int | str | None = None,
+        object_name: str | None = None,
+        detail: dict[str, Any] | None = None,
+    ) -> AuditEvent:
+        return record(
+            self.db,
+            action,
+            self.context,
+            user=user,
+            result=result,
+            object_type=object_type,
+            object_id=object_id,
+            object_name=object_name,
+            detail=detail,
+        )
+
+
+def get_auditor(request: Request, db: SessionDep) -> Auditor:
+    return Auditor(db, AuditContext.of(request))
+
+
+AuditDep = Annotated[Auditor, Depends(get_auditor)]

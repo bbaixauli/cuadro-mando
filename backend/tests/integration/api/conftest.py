@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from cuadro_mando.auth.service import create_local_user
 from cuadro_mando.config import Settings
-from cuadro_mando.db.models import Role, User, UserSession
+from cuadro_mando.db.models import AuditEvent, Role, User, UserSession
 from cuadro_mando.main import create_app
 from tests.support.containers import DbParams
 from tests.unit.api.conftest import make_settings
@@ -33,6 +33,7 @@ def clean_users(migrated_engine: Engine) -> None:
         db.execute(delete(Role))  # en cascada: permisos, asignaciones y permisos por objeto
         db.execute(delete(UserSession))
         db.execute(delete(User))
+        db.execute(delete(AuditEvent))  # borrado masivo: no pasa por la protección del ORM
 
 
 @pytest.fixture

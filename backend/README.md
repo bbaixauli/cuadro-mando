@@ -167,6 +167,23 @@ _: Annotated[Principal, require_object(ObjectType.QUERY, ObjectPermission.DOWNLO
 Para filtrar listados se usa `accessible_object_ids()`; al borrar un objeto, hay que borrar también
 sus permisos con `delete_object_grants()` (no hay clave foránea, porque apuntan a tablas distintas).
 
+## Auditoría
+
+Tabla `audit_event`, de solo inserción: fecha, usuario (id y nombre, sin clave ajena para conservar
+el histórico), acción, resultado (`success`, `failure`, `denied`), objeto (tipo, id y nombre), IP,
+user-agent, `request_id`, duración y detalle JSON.
+
+- Se registran los inicios de sesión (también los fallidos, con el motivo), los cierres de sesión,
+  los cambios de contraseña y todos los cambios de administración (usuarios, cuentas de servicio,
+  roles, permisos sobre objetos y tokens). Nunca se guardan contraseñas ni valores de tokens.
+- Los endpoints reciben `audit: AuditDep` y llaman a `audit(AuditAction.X, actor, object_type=…,
+  detail=…)`: el evento va en la misma transacción que el cambio, así que si la operación falla no
+  queda registrada. Las acciones nuevas se añaden a `cuadro_mando.audit.AuditAction`.
+- El ORM impide modificar o borrar eventos (`AuditEventImmutableError`); la purga por antigüedad
+  (#32) usará SQL directo.
+- Consulta: `GET /api/v1/audit/events` (filtros por usuario, acciones, resultado, objeto y fechas
+  con zona horaria) y página «Auditoría», ambas con el permiso `audit.view`.
+
 ## BBDD interna
 
 PostgreSQL u Oracle ≥ 19c, configurada con `CM_DATABASE__URL`. Las reglas de portabilidad de modelos y

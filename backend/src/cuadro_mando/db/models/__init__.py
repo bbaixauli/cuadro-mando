@@ -5,6 +5,7 @@ Importa aquí cada módulo de modelos para que Alembic los detecte en la autogen
 
 from cuadro_mando.db.base import Base
 from cuadro_mando.db.models.app_config import AppConfig
+from cuadro_mando.db.models.audit import AuditEvent
 from cuadro_mando.db.models.role import (
     ObjectGrant,
     Role,
@@ -18,6 +19,7 @@ from cuadro_mando.db.models.user import AuthSource, User, UserSession
 __all__ = [
     "ApiToken",
     "AppConfig",
+    "AuditEvent",
     "AuthSource",
     "Base",
     "ObjectGrant",
