@@ -26,6 +26,13 @@ jobs:
       - uses: ./.github/actions/setup
         with: { backend: "true", frontend: "true", e2e: "true" }
       - run: make check
+      - name: Cliente de la API generado al día
+        run: |
+          (cd frontend && npm run api:generate)
+          git diff --exit-code frontend/src/api || {
+            echo "::error::El cliente de la API no está actualizado: ejecuta 'make api-client' y haz commit"
+            exit 1
+          }
 
   backend-unit:
     name: Backend · unitarias
