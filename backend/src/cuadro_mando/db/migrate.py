@@ -1,0 +1,71 @@
+"""Migraciones de la BBDD interna (Alembic) y CLI ``cuadro-mando-db``."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+from collections.abc import Sequence
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy.engine import Connection
+
+SCRIPT_LOCATION = "cuadro_mando.db:migrations"
+
+
+def alembic_config(connection: Connection | None = None, url: str | None = None) -> Config:
+    cfg = Config()
+    cfg.set_main_option("script_location", SCRIPT_LOCATION)
+    cfg.set_main_option("path_separator", "os")
+    if url:
+        cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    if connection is not None:
+        cfg.attributes["connection"] = connection
+    return cfg
+
+
+def upgrade(connection: Connection | None = None, revision: str = "head") -> None:
+    command.upgrade(alembic_config(connection), revision)
+
+
+def downgrade(connection: Connection | None = None, revision: str = "-1") -> None:
+    command.downgrade(alembic_config(connection), revision)
+
+
+def check(connection: Connection | None = None) -> None:
+    """Falla si los modelos tienen cambios que no están en ninguna migración."""
+    command.check(alembic_config(connection))
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="cuadro-mando-db", description="Migraciones de la BBDD interna."
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+    up = sub.add_parser("upgrade", help="Aplica migraciones (por defecto hasta head).")
+    up.add_argument("revision", nargs="?", default="head")
+    down = sub.add_parser("downgrade", help="Revierte migraciones.")
+    down.add_argument("revision")
+    sub.add_parser("current", help="Muestra la revisión aplicada.")
+    sub.add_parser("check", help="Comprueba que los modelos coinciden con las migraciones.")
+    sub.add_parser("history", help="Muestra el historial de migraciones.")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)-5s [%(name)s] %(message)s")
+    logging.getLogger("alembic").setLevel(logging.INFO)
+
+    cfg = alembic_config()
+    match args.command:
+        case "upgrade":
+            command.upgrade(cfg, args.revision)
+        case "downgrade":
+            command.downgrade(cfg, args.revision)
+        case "current":
+            command.current(cfg, verbose=True)
+        case "check":
+            command.check(cfg)
+        case "history":
+            command.history(cfg)
+
+
+if __name__ == "__main__":
+    main()

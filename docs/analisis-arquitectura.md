@@ -88,7 +88,7 @@ resultados en cuadros de mando, descargas (CSV/Excel/JSON) y una API.
 | Capa | Elección | Motivo |
 |---|---|---|
 | Backend | **Python 3.13 + FastAPI**, Pydantic v2 | OpenAPI automática, async, ecosistema de datos |
-| ORM / migraciones | **SQLAlchemy 2 + Alembic** | Dialectos Oracle y PostgreSQL maduros |
+| ORM / migraciones | **SQLAlchemy 2 (síncrono) + Alembic** | Dialectos Oracle y PostgreSQL maduros; mismo código en API y workers |
 | Drivers fuente | `oracledb` (modo *thin*, sin Instant Client), `psycopg` 3, `PyMySQL`/`mysqlclient` | Sin dependencias nativas pesadas en Docker |
 | Motor de snapshots | **Parquet + DuckDB** | Filtrar/agrupar/paginar sin tocar la fuente; base para cruce de fuentes y GFS |
 | Cola / planificación | **Redis + Dramatiq** (workers) + **APScheduler** (proceso scheduler único con lock) | Simple, escalable, reintentos |
@@ -134,6 +134,8 @@ resultados en cuadros de mando, descargas (CSV/Excel/JSON) y una API.
   `JSON` mediante `TypeDecorator` sobre `CLOB`/`TEXT` (19c no tiene tipo JSON nativo),
   `TIMESTAMP WITH TIME ZONE` en UTC.
 - Nombres de identificadores ≤ 30 caracteres y en minúsculas sin comillas (compatibilidad máxima).
+- El dialecto de Oracle se fija en modo compatible 19c aunque el servidor sea más moderno. Detalle y reglas:
+  [bbdd-interna.md](bbdd-interna.md).
 - Cuidado con `''` = `NULL` en Oracle: no usar cadena vacía con significado.
 - Paginación y *upserts* a través del ORM, sin SQL específico.
 - Las migraciones de Alembic se prueban en CI contra ambos motores.
