@@ -8,8 +8,20 @@ dependencies = []
 
 [dependency-groups]
 dev = [
+    "cryptography>=51.0.1",
+    "faker>=40.83.0",
+    "ldap3>=2.9.1",
     "mypy>=2.5",
+    "oracledb>=26.2.0",
+    "psycopg[binary]>=3.3.10",
+    "pymysql>=1.2.4",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "redis>=8.2.1",
     "ruff>=0.17",
+    "testcontainers[mysql,oracle-free,postgres,redis]>=4.15.0",
+    "types-ldap3>=2.9.13.20261220",
+    "types-pymysql>=1.2.4.20261216",
 ]
 
 [build-system]
@@ -35,14 +47,38 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "PLR2004", "ARG001"]
+"tests/**" = ["S101", "S105", "S106", "PLR2004", "ARG001"]  # credenciales de contenedores de prueba
 
 [tool.ruff.format]
 quote-style = "double"
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+pythonpath = ["."]
+markers = [
+    "unit: prueba unitaria, sin servicios externos (automático en tests/unit)",
+    "integration: requiere contenedores o servicios externos (automático en tests/integration)",
+    "slow: prueba lenta (p. ej. arranque de Oracle)",
+]
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning:testcontainers.*",
+    "ignore::DeprecationWarning:ldap3.*",
+]
+
+[tool.coverage.run]
+source = ["cuadro_mando"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
 
 [tool.mypy]
 python_version = "3.13"
 strict = true
 warn_unreachable = true
 mypy_path = "src"
-packages = ["cuadro_mando"]
+files = ["src", "tests"]
