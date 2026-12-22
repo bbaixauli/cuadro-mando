@@ -8,7 +8,9 @@
   "paths": {
     "/health/live": {
       "get": {
-        "tags": ["salud"],
+        "tags": [
+          "salud"
+        ],
         "summary": "Live",
         "operationId": "live_health_live_get",
         "responses": {
@@ -57,7 +59,9 @@
     },
     "/health/ready": {
       "get": {
-        "tags": ["salud"],
+        "tags": [
+          "salud"
+        ],
         "summary": "Ready",
         "operationId": "ready_health_ready_get",
         "responses": {
@@ -116,7 +120,9 @@
     },
     "/api/v1/info": {
       "get": {
-        "tags": ["sistema"],
+        "tags": [
+          "sistema"
+        ],
         "summary": "Información de la aplicación",
         "operationId": "info_api_v1_info_get",
         "responses": {
@@ -170,7 +176,10 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": ["ok", "error"],
+            "enum": [
+              "ok",
+              "error"
+            ],
             "title": "Status"
           },
           "duration_ms": {
@@ -190,7 +199,10 @@
           }
         },
         "type": "object",
-        "required": ["status", "duration_ms"],
+        "required": [
+          "status",
+          "duration_ms"
+        ],
         "title": "CheckResult"
       },
       "ErrorBody": {
@@ -225,7 +237,10 @@
           }
         },
         "type": "object",
-        "required": ["code", "message"],
+        "required": [
+          "code",
+          "message"
+        ],
         "title": "ErrorBody"
       },
       "ErrorResponse": {
@@ -235,14 +250,19 @@
           }
         },
         "type": "object",
-        "required": ["error"],
+        "required": [
+          "error"
+        ],
         "title": "ErrorResponse"
       },
       "HealthResponse": {
         "properties": {
           "status": {
             "type": "string",
-            "enum": ["ok", "error"],
+            "enum": [
+              "ok",
+              "error"
+            ],
             "title": "Status"
           },
           "checks": {
@@ -255,7 +275,9 @@
           }
         },
         "type": "object",
-        "required": ["status"],
+        "required": [
+          "status"
+        ],
         "title": "HealthResponse"
       },
       "InfoResponse": {
@@ -274,7 +296,11 @@
           }
         },
         "type": "object",
-        "required": ["name", "version", "environment"],
+        "required": [
+          "name",
+          "version",
+          "environment"
+        ],
         "title": "InfoResponse"
       }
     }
