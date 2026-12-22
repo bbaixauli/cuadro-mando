@@ -18,6 +18,16 @@ uv run mypy                # tipos
 
 El código vive en `src/cuadro_mando/` y las pruebas en `tests/`.
 
+## BBDD interna
+
+PostgreSQL u Oracle ≥ 19c, configurada con `CM_DATABASE__URL`. Las reglas de portabilidad de modelos y
+migraciones están en [docs/bbdd-interna.md](../docs/bbdd-interna.md).
+
+```bash
+uv run cuadro-mando-db upgrade                          # aplica migraciones
+uv run alembic revision --autogenerate -m "descripción"   # nueva migración
+```
+
 ## Pruebas
 
 ```bash
