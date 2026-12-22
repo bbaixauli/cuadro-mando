@@ -216,6 +216,16 @@ Límites (por defecto de la instalación; cada conexión puede fijar los suyos e
 `connections.pool_for()` da el pool de una conexión (se sustituye si cambian sus parámetros y se
 descarta al modificarla) y `connections.query_limits()`, sus límites.
 
+### Explorador de esquemas
+
+`GET /api/v1/connections/{id}/schemas` y `…/schemas/{esquema}/tables` devuelven los esquemas y las
+tablas, vistas y columnas que la credencial puede leer (sin esquemas del sistema), para el editor
+SQL y el asistente. Lo usan quienes tienen `queries.create` o `connections.manage`. Se guardan en
+Redis durante `CM_CONNECTIONS__SCHEMA_CACHE_SECONDS` (3600). La clave incluye la huella de los
+parámetros, así que cambiar el servidor o la credencial no sirve datos antiguos. Con
+`?refresh=true` se vuelven a leer de la fuente. Si la fuente falla, la respuesta es 502
+`source_error`; si la conexión está desactivada, 409 `connection_inactive`.
+
 ### Clave maestra y cifrado
 
 Las contraseñas se cifran con AES-256-GCM (`cuadro_mando.crypto`) y **nunca** salen por la API ni

@@ -197,6 +197,17 @@ export const es = {
       connection: 'Conexión',
     },
   },
+  explorer: {
+    title: 'Explorar esquema',
+    schema: 'Esquema',
+    search: 'Buscar tabla o columna',
+    refresh: 'Volver a leer de la base de datos',
+    loading: 'Cargando',
+    empty: 'No hay tablas visibles en este esquema.',
+    truncated: 'El esquema tiene demasiadas tablas: solo se muestran las primeras.',
+    view: 'vista',
+    cachedAt: 'Leído el {{date}}',
+  },
   connections: {
     title: 'Conexiones',
     tabs: { connections: 'Conexiones', servers: 'Servidores', credentials: 'Credenciales' },
