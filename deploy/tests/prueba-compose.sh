@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Prueba de humo del stack de compose: construye, levanta, comprueba endpoints, lanza las pruebas
+# E2E contra él y lo para.
+#
+# Uso: deploy/tests/prueba-compose.sh [oracle]     (HTTP_PORT, por defecto 18080)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT"
+export HTTP_PORT="${HTTP_PORT:-18080}" API_PORT="${API_PORT:-127.0.0.1:18000}"
+files=(-f compose.yaml)
+if [ "${1:-}" = "oracle" ]; then
+    files+=(-f compose.oracle.yaml)
+fi
+project="cm-prueba-$$"
+base="http://localhost:$HTTP_PORT"
+
+compose() { docker compose -p "$project" "${files[@]}" "$@"; }
+
+cleanup() {
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        compose logs --tail 50 >&2 || true
+    fi
+    compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+    exit "$status"
+}
+trap cleanup EXIT
+
+echo "==> Levantando el stack (${files[*]})"
+compose up -d --build --wait --wait-timeout 600
+
+echo "==> Comprobando endpoints"
+curl -fsS "$base/health/ready" | grep -q '"status":"ok"'
+curl -fsS "$base/api/v1/info" | grep -q '"name":"cuadro-mando"'
+curl -fsS "$base/ruta/de/la/spa" | grep -q "<title>Cuadro de mando</title>"
+echo "ok"
+
+echo "==> Pruebas E2E contra $base"
+(cd e2e && E2E_BASE_URL="$base" npm test)

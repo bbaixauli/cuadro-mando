@@ -37,6 +37,8 @@ make test                                 # todas las pruebas (requiere Docker o
 | `make test-integration` | Integración del backend con contenedores, BBDD interna PostgreSQL |
 | `make test-integration-oracle` | Ídem con BBDD interna Oracle |
 | `make test-e2e` | Pruebas de uso con Playwright |
+| `make test-compose` | Stack completo en Docker + endpoints + E2E |
+| `make test-proxy` | Build y ejecución tras un proxy MITM con CA autofirmada |
 
 ## Estructura
 

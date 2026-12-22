@@ -1,0 +1,32 @@
+# Override: BBDD interna en Oracle Free (23ai, el dialecto funciona en modo compatible 19c).
+#   docker compose -f compose.yaml -f compose.oracle.yaml up -d --build --wait
+x-oracle-url: &oracle-url
+  CM_DATABASE__URL: ${CM_DATABASE__URL:-oracle+oracledb://cuadro_mando:cuadro_mando@oracle:1521/?service_name=FREEPDB1}
+
+services:
+  oracle:
+    image: ${ORACLE_IMAGE:-docker.io/gvenzl/oracle-free:23-slim-faststart}
+    environment:
+      ORACLE_PASSWORD: oracle
+      APP_USER: cuadro_mando
+      APP_USER_PASSWORD: cuadro_mando
+    volumes:
+      - oracle-data:/opt/oracle/oradata
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  migrate:
+    environment: *oracle-url
+    depends_on: !override
+      oracle:
+        condition: service_healthy
+
+  api:
+    environment: *oracle-url
+
+volumes:
+  oracle-data:
