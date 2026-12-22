@@ -1,0 +1,16 @@
+**/.git
+**/node_modules
+**/.venv
+**/__pycache__
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/dist
+**/coverage
+**/.env
+**/.env.*
+backend/tests
+e2e
+docs
+deploy/tests
+!deploy/tests/.tmp

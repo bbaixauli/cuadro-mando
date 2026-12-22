@@ -1,4 +1,5 @@
 .PHONY: install lint format typecheck check test test-unit test-integration test-integration-oracle test-frontend test-e2e
+.PHONY: docker-build up up-oracle down test-compose test-compose-oracle test-proxy
 
 install:
 	cd backend && uv sync
@@ -40,3 +41,26 @@ test-frontend:
 
 test-e2e:
 	cd e2e && npm test
+
+# --- Docker (con Podman: export DOCKER_HOST=unix:///run/user/$UID/podman/podman.sock) ---
+docker-build:
+	docker compose build
+
+up:
+	docker compose up -d --build --wait
+
+up-oracle:
+	docker compose -f compose.yaml -f compose.oracle.yaml up -d --build --wait
+
+down:
+	docker compose -f compose.yaml -f compose.oracle.yaml down
+
+test-compose:
+	deploy/tests/prueba-compose.sh
+
+test-compose-oracle:
+	deploy/tests/prueba-compose.sh oracle
+
+# CONTAINER_CLI=podman si buildx no permite --network host (p. ej. buildx sobre Podman)
+test-proxy:
+	deploy/tests/prueba-proxy-ca.sh

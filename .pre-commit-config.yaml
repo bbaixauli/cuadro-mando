@@ -6,6 +6,7 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+        args: [--unsafe] # solo sintaxis: compose usa etiquetas propias (!override)
       - id: check-json
         exclude: tsconfig.*\.json$
       - id: check-toml

@@ -1,8 +1,98 @@
 # Despliegue
 
-Dockerfiles, `docker compose` y configuración de despliegue.
+## Imágenes
 
-- `certs/`: CAs adicionales (`*.crt`, PEM) que se montan en los contenedores para confiar en proxies y servidores
-  con certificados autofirmados o de CAs no comunes. Los ficheros de esta carpeta no se versionan.
+| Imagen | Dockerfile | Contenido |
+|---|---|---|
+| `cuadro-mando-backend` | [docker/backend.Dockerfile](docker/backend.Dockerfile) | API (`api`), migraciones (`migrate`), CLI de BBDD (`db …`). En el futuro, workers y scheduler |
+| `cuadro-mando-frontend` | [docker/frontend.Dockerfile](docker/frontend.Dockerfile) | SPA servida por nginx sin privilegios (puerto 8080), que hace de proxy de `/api` y `/health` hacia `API_UPSTREAM` |
 
-Se completa en la issue #5.
+Ambas se construyen desde la **raíz del repositorio** y se ejecutan sin root (UID 10001 en el backend), con
+healthcheck. El backend funciona con sistema de ficheros de solo lectura si se le da un `tmpfs` en `/tmp`.
+
+```bash
+docker build -f deploy/docker/backend.Dockerfile -t cuadro-mando-backend .
+docker build -f deploy/docker/frontend.Dockerfile -t cuadro-mando-frontend .
+```
+
+### Órdenes del backend
+
+| Orden | Acción |
+|---|---|
+| `api` (por defecto) | Arranca la API. Con `CM_MIGRATE_ON_START=true` aplica antes las migraciones |
+| `migrate` | Aplica las migraciones pendientes y termina |
+| `db <args>` | CLI `cuadro-mando-db` (`current`, `downgrade -1`, `check`…) |
+| cualquier otra | Se ejecuta tal cual (p. ej. `python -c …`) |
+
+La configuración se hace con variables `CM_*`; ver [backend/README.md](../backend/README.md) y
+[docs/bbdd-interna.md](../docs/bbdd-interna.md).
+
+## docker compose
+
+[compose.yaml](../compose.yaml), en la raíz, levanta PostgreSQL, Redis, migraciones, API y frontend:
+
+```bash
+cp .env.example .env            # opcional
+docker compose up -d --build --wait
+# → http://localhost:8080   (API también en 127.0.0.1:8000)
+
+# BBDD interna Oracle (Oracle Free; el dialecto funciona en modo compatible 19c)
+docker compose -f compose.yaml -f compose.oracle.yaml up -d --build --wait
+```
+
+Con Podman: `export DOCKER_HOST=unix:///run/user/$UID/podman/podman.sock` y los mismos comandos.
+Atajos: `make up`, `make up-oracle`, `make down`.
+
+## Entornos corporativos: proxy y CAs propias
+
+La aplicación puede estar detrás de un proxy, incluso uno que inspecciona el tráfico TLS, y conectarse a
+servicios (LDAP, BBDD, LiteLLM, REST) con certificados de CAs internas o autofirmadas.
+
+### Al construir las imágenes
+
+```bash
+docker build \
+  --build-arg HTTP_PROXY=http://proxy:3128 --build-arg HTTPS_PROXY=http://proxy:3128 \
+  --build-arg NO_PROXY=.empresa.local \
+  -f deploy/docker/backend.Dockerfile -t cuadro-mando-backend .
+```
+
+- Los argumentos de proxy no quedan guardados en la imagen (son argumentos predefinidos de Docker).
+- **CAs adicionales**: copia los certificados (PEM, `*.crt` o `*.pem`) a [certs/](certs/), que no se versiona,
+  o indica otra carpeta del contexto con `--build-arg CA_DIR=…`.
+  - Backend: se instalan en el almacén del sistema de la imagen y uv las usa (`UV_SYSTEM_CERTS`).
+  - Frontend: se añaden al bundle que usan Node y npm (`NODE_EXTRA_CA_CERTS`) en la etapa de build.
+- Con compose: define `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` y `CA_DIR` en `.env`.
+
+### En ejecución
+
+- Monta una carpeta con las CAs en **`/certs`** del backend (en compose, `CERTS_DIR`, por defecto
+  `./deploy/certs`). Al arrancar se combinan con las del sistema en un bundle en `/tmp` y se exportan
+  `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` y `CURL_CA_BUNDLE`. No hace falta root ni reconstruir la imagen.
+  También puedes dar otra carpeta con `CM_EXTRA_CA_DIR`.
+- El proxy se configura con `HTTP_PROXY`, `HTTPS_PROXY` y `NO_PROXY`. En compose los servicios internos
+  (`postgres`, `redis`, `oracle`, `api`…) se añaden siempre a `NO_PROXY`.
+- Cada conector (LDAP, BBDD, LiteLLM, REST) podrá además indicar su propia CA (issues #10, #14, #34, #38).
+
+### Prueba automatizada
+
+`make test-proxy` ([tests/prueba-proxy-ca.sh](tests/prueba-proxy-ca.sh)) hace lo siguiente:
+
+1. Arranca **mitmproxy**, que intercepta todo el TLS con su CA autofirmada.
+2. Construye ambas imágenes a través de él y comprueba que PyPI y npm pasaron por el proxy.
+3. Verifica que una imagen sin la CA rechaza la conexión, que funciona al montar la CA en `/certs` (en solo
+   lectura) y que funciona si la CA se incluyó en el build.
+
+Necesita `--network host` en el build. Con buildx sobre Podman, que no lo permite, usa
+`CONTAINER_CLI=podman make test-proxy`.
+
+`make test-compose` ([tests/prueba-compose.sh](tests/prueba-compose.sh)) levanta el stack completo,
+comprueba los endpoints, lanza las pruebas E2E contra él y lo para (`make test-compose-oracle` con Oracle).
+
+## Notas
+
+- Podman (buildah) genera imágenes OCI y descarta `HEALTHCHECK`; por eso los healthchecks también están en
+  `compose.yaml`. En Kubernetes usa sondas sobre `/health/live` y `/health/ready` (backend) y
+  `/nginx-health` (frontend).
+- Imágenes base configurables (`PYTHON_IMAGE`, `UV_IMAGE`, `NODE_IMAGE`, `NGINX_IMAGE` como build args;
+  `POSTGRES_IMAGE`, `REDIS_IMAGE`, `ORACLE_IMAGE` en compose) para usar registros o espejos internos.

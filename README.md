@@ -23,4 +23,7 @@ docs/       Documentación
 ```bash
 make install
 make check
+make up          # stack completo en Docker → http://localhost:8080
 ```
+
+Despliegue, proxy y CAs propias: [deploy/README.md](deploy/README.md).
