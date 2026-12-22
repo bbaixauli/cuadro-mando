@@ -14,18 +14,26 @@ import {
 import { useDebouncedValue, useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import {
+  IconApi,
   IconDots,
   IconKey,
   IconLockOpen,
   IconPencil,
   IconPlus,
+  IconRobot,
   IconSearch,
 } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type User, useMe } from '../../api/auth'
 import { useUnlockUser, useUsers } from '../../api/users'
-import { CreateUserModal, EditUserModal, SetPasswordModal } from './UserModals'
+import {
+  CreateServiceAccountModal,
+  CreateUserModal,
+  EditUserModal,
+  SetPasswordModal,
+  UserTokensModal,
+} from './UserModals'
 
 const PAGE_SIZE = 25
 
@@ -38,6 +46,8 @@ export function UsersPage() {
   const unlock = useUnlockUser()
   const isSuperuser = useMe().data?.user.is_superuser ?? false
   const [createOpened, createModal] = useDisclosure()
+  const [serviceOpened, serviceModal] = useDisclosure()
+  const [tokensFor, setTokensFor] = useState<User | null>(null)
   const [editing, setEditing] = useState<User | null>(null)
   const [passwordFor, setPasswordFor] = useState<User | null>(null)
   const totalPages = Math.max(1, Math.ceil((users.data?.total ?? 0) / PAGE_SIZE))
@@ -46,9 +56,18 @@ export function UsersPage() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>{t('users.title')}</Title>
-        <Button leftSection={<IconPlus size={16} />} onClick={createModal.open}>
-          {t('users.create')}
-        </Button>
+        <Group gap="xs">
+          <Button
+            variant="default"
+            leftSection={<IconRobot size={16} />}
+            onClick={serviceModal.open}
+          >
+            {t('users.createService')}
+          </Button>
+          <Button leftSection={<IconPlus size={16} />} onClick={createModal.open}>
+            {t('users.create')}
+          </Button>
+        </Group>
       </Group>
 
       <TextInput
@@ -88,7 +107,9 @@ export function UsersPage() {
                     </Text>
                   )}
                 </Table.Td>
-                <Table.Td>{t(`users.sources.${user.auth_source as 'local' | 'ldap'}`)}</Table.Td>
+                <Table.Td>
+                  {t(`users.sources.${user.auth_source as 'local' | 'ldap' | 'service'}`)}
+                </Table.Td>
                 <Table.Td>
                   {user.roles.length ? (
                     <Group gap={4}>
@@ -153,6 +174,14 @@ export function UsersPage() {
                             {t('users.setPassword')}
                           </Menu.Item>
                         )}
+                        {user.auth_source === 'service' && (
+                          <Menu.Item
+                            leftSection={<IconApi size={16} />}
+                            onClick={() => setTokensFor(user)}
+                          >
+                            {t('tokens.title')}
+                          </Menu.Item>
+                        )}
                         {user.locked && (
                           <Menu.Item
                             leftSection={<IconLockOpen size={16} />}
@@ -182,6 +211,8 @@ export function UsersPage() {
       {totalPages > 1 && <Pagination total={totalPages} value={page} onChange={setPage} />}
 
       <CreateUserModal opened={createOpened} onClose={createModal.close} />
+      <CreateServiceAccountModal opened={serviceOpened} onClose={serviceModal.close} />
+      <UserTokensModal user={tokensFor} onClose={() => setTokensFor(null)} />
       <EditUserModal user={editing} onClose={() => setEditing(null)} />
       <SetPasswordModal user={passwordFor} onClose={() => setPasswordFor(null)} />
     </Stack>

@@ -23,16 +23,27 @@ from cuadro_mando.api.errors import (
     NotFoundError,
 )
 from cuadro_mando.api.v1.schemas import DisplayName, Page, Password, Username, UserOut
+from cuadro_mando.api.v1.tokens import (
+    TokenCreate,
+    TokenCreated,
+    TokenOut,
+    get_token_of,
+    list_tokens_of,
+    new_token_for,
+)
 from cuadro_mando.auth.authz import ensure_can_grant
 from cuadro_mando.auth.deps import require
 from cuadro_mando.auth.permissions import Permission, Principal
 from cuadro_mando.auth.service import (
     create_local_user,
     delete_user_sessions,
+    get_user_by_username,
+    normalize_username,
     reset_password,
     unlock,
 )
-from cuadro_mando.db.models import Role, User
+from cuadro_mando.auth.tokens import revoke_token
+from cuadro_mando.db.models import AuthSource, Role, User
 
 log = structlog.get_logger(__name__)
 router = APIRouter(
@@ -58,6 +69,13 @@ class UserUpdate(BaseModel):
     is_active: bool | None = None
     is_superuser: bool | None = None
     role_ids: list[int] | None = None
+
+
+class ServiceAccountCreate(BaseModel):
+    username: Annotated[str, Username]
+    display_name: Annotated[str, DisplayName]
+    email: EmailStr | None = None
+    role_ids: list[int] = []
 
 
 class PasswordReset(BaseModel):
@@ -220,3 +238,78 @@ def unlock_user(user_id: int, db: SessionDep, admin: UsersAdmin) -> UserOut:
     unlock(user)
     log.info("usuario_desbloqueado", username=user.username, por=admin.username)
     return UserOut.of(user)
+
+
+@router.post(
+    "/service-accounts",
+    response_model=UserOut,
+    status_code=HTTPStatus.CREATED,
+    summary="Crear una cuenta de servicio",
+    description="Sin contraseña ni sesiones: se usa solo con tokens de API.",
+    responses={409: {"model": ErrorResponse}},
+)
+def create_service_account(
+    body: ServiceAccountCreate, db: SessionDep, admin: UsersAdmin
+) -> UserOut:
+    username = normalize_username(body.username)
+    if get_user_by_username(db, username) is not None:
+        raise ConflictError("Ya existe un usuario con ese nombre", code="username_taken")
+    roles = _roles(db, admin, body.role_ids, [])
+    user = User(
+        username=username,
+        display_name=body.display_name.strip(),
+        email=str(body.email) if body.email else None,
+        auth_source=AuthSource.SERVICE,
+        is_active=True,
+        is_superuser=False,
+        must_change_password=False,
+        failed_logins=0,
+    )
+    user.roles = roles
+    db.add(user)
+    db.flush()
+    log.info("cuenta_de_servicio_creada", username=user.username, por=admin.username)
+    return UserOut.of(user)
+
+
+@router.get(
+    "/{user_id}/tokens",
+    response_model=list[TokenOut],
+    summary="Tokens de API de un usuario",
+)
+def list_user_tokens(user_id: int, db: SessionDep, _: UsersAdmin) -> list[TokenOut]:
+    return list_tokens_of(db, _get(db, user_id))
+
+
+@router.post(
+    "/{user_id}/tokens",
+    response_model=TokenCreated,
+    status_code=HTTPStatus.CREATED,
+    summary="Crear un token para una cuenta de servicio",
+    description="Solo para cuentas de servicio; hay que tener todos sus permisos. El valor del "
+    "token solo se devuelve en esta respuesta.",
+    responses={409: {"model": ErrorResponse}},
+)
+def create_user_token(
+    user_id: int, body: TokenCreate, db: SessionDep, settings: SettingsDep, admin: UsersAdmin
+) -> TokenCreated:
+    user = _get_manageable(db, user_id, admin)
+    if user.auth_source != AuthSource.SERVICE:
+        raise ConflictError(
+            "Solo se crean tokens para cuentas de servicio; cada usuario crea los suyos"
+        )
+    # Quien obtiene el token actúa como la cuenta: no puede tener más permisos que él.
+    ensure_can_grant(admin, Principal.of(user).permissions)
+    return new_token_for(db, settings, user, body, admin.user)
+
+
+@router.delete(
+    "/{user_id}/tokens/{token_id}",
+    status_code=HTTPStatus.NO_CONTENT,
+    summary="Revocar un token de un usuario",
+)
+def revoke_user_token(user_id: int, token_id: int, db: SessionDep, admin: UsersAdmin) -> None:
+    user = _get(db, user_id)
+    token = get_token_of(db, user, token_id)
+    revoke_token(token)
+    log.info("token_revocado", username=user.username, token=token.prefix, por=admin.username)

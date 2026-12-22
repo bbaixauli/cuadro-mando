@@ -13,7 +13,13 @@ import { notifications } from '@mantine/notifications'
 import { useTranslation } from 'react-i18next'
 import { type User, useMe } from '../../api/auth'
 import { useRoles } from '../../api/roles'
-import { useCreateUser, useSetUserPassword, useUpdateUser } from '../../api/users'
+import {
+  useCreateServiceAccount,
+  useCreateUser,
+  useSetUserPassword,
+  useUpdateUser,
+} from '../../api/users'
+import { TokensPanel } from '../../components/TokensPanel'
 import { FormActions, FormError } from '../../components/FormParts'
 
 function useIsSuperuser() {
@@ -268,6 +274,78 @@ export function SetPasswordModal({ user, onClose }: { user: User | null; onClose
           </Stack>
         </form>
       )}
+    </Modal>
+  )
+}
+
+export function CreateServiceAccountModal({
+  opened,
+  onClose,
+}: {
+  opened: boolean
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const create = useCreateServiceAccount()
+  const form = useForm({
+    initialValues: { username: '', display_name: '', email: '', role_ids: [] as string[] },
+    validate: {
+      username: (v) => (v.trim() ? null : t('auth.required')),
+      display_name: (v) => (v.trim() ? null : t('auth.required')),
+    },
+  })
+  const close = () => {
+    form.reset()
+    create.reset()
+    onClose()
+  }
+
+  return (
+    <Modal opened={opened} onClose={close} title={t('users.createService')}>
+      <form
+        onSubmit={form.onSubmit((values) =>
+          create.mutate(
+            {
+              ...values,
+              email: values.email.trim() || null,
+              role_ids: values.role_ids.map(Number),
+            },
+            {
+              onSuccess: () => {
+                notifications.show({ color: 'green', message: t('users.serviceCreated') })
+                close()
+              },
+            },
+          ),
+        )}
+      >
+        <Stack>
+          <Text size="sm" c="dimmed">
+            {t('users.serviceHelp')}
+          </Text>
+          <FormError error={create.error} />
+          <TextInput label={t('users.username')} {...form.getInputProps('username')} />
+          <TextInput label={t('users.displayName')} {...form.getInputProps('display_name')} />
+          <TextInput label={t('users.email')} type="email" {...form.getInputProps('email')} />
+          <RolesSelect {...form.getInputProps('role_ids')} />
+          <FormActions onCancel={close} loading={create.isPending} />
+        </Stack>
+      </form>
+    </Modal>
+  )
+}
+
+/** Tokens de API de un usuario (alta solo para cuentas de servicio). */
+export function UserTokensModal({ user, onClose }: { user: User | null; onClose: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <Modal
+      opened={user !== null}
+      onClose={onClose}
+      title={user ? `${t('tokens.title')}: ${user.username}` : ''}
+      size="xl"
+    >
+      {user && <TokensPanel key={user.id} owner={user.id} />}
     </Modal>
   )
 }

@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 class AuthSource(StrEnum):
     LOCAL = "local"
     LDAP = "ldap"
+    SERVICE = "service"
+    """Cuenta de servicio: sin contraseña ni sesiones, solo tokens de API."""
 
 
 class User(IdMixin, TimestampMixin, Base):

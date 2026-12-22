@@ -4,6 +4,7 @@ import { ChangePasswordPage } from '../pages/ChangePasswordPage'
 import { HomePage } from '../pages/HomePage'
 import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
+import { TokensPage } from '../pages/TokensPage'
 import { RolesPage } from '../pages/admin/RolesPage'
 import { UsersPage } from '../pages/admin/UsersPage'
 import { AppLayout } from './AppLayout'
@@ -29,6 +30,7 @@ export const routes: RouteObject[] = [
     errorElement: <RouteError />,
     children: [
       { index: true, element: <HomePage /> },
+      { path: 'tokens', element: <TokensPage /> },
       {
         path: 'admin/usuarios',
         element: (

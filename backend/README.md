@@ -64,6 +64,7 @@ Variables de entorno con prefijo `CM_` (anidadas con `__`); también se lee un f
 | `CM_AUTH__PASSWORD_MIN_CLASSES` | `3` | Tipos de carácter exigidos (minúsculas, mayúsculas, dígitos, otros) |
 | `CM_AUTH__MAX_FAILED_LOGINS` | `5` | Intentos fallidos seguidos antes de bloquear la cuenta |
 | `CM_AUTH__LOCKOUT_MINUTES` | `15` | Duración del bloqueo; un superusuario puede desbloquearla antes |
+| `CM_AUTH__API_TOKEN_MAX_DAYS` | `365` | Caducidad máxima de los tokens de API |
 | `CM_LDAP__*` | | LDAP / Active Directory, ver [más abajo](#ldap--active-directory) |
 
 ## Autenticación
@@ -75,6 +76,23 @@ Variables de entorno con prefijo `CM_` (anidadas con `__`); también se lee un f
 - Contraseñas con Argon2id. Al cambiar la propia contraseña se cierran las demás sesiones; al
   restablecerla un administrador se cierran todas y el usuario debe cambiarla al entrar.
 - Endpoints en `/api/v1/auth` (login, logout, me, password), `/api/v1/users` y `/api/v1/roles`.
+
+## Tokens de API
+
+Para integraciones (descargas y cargas de datos):
+
+- Cada usuario crea los suyos (`/api/v1/tokens`). Las **cuentas de servicio** (usuarios sin
+  contraseña ni sesiones, `POST /api/v1/users/service-accounts`) los reciben de un administrador con
+  `users.manage`, que debe tener todos los permisos de la cuenta.
+- Formato `cm_<prefijo>_<secreto>`, en la cabecera `Authorization: Bearer …`. Solo se guarda el hash
+  SHA-256; el valor se muestra una vez al crearlo. Caducidad obligatoria (máximo
+  `CM_AUTH__API_TOKEN_MAX_DAYS`), revocación y registro del último uso (fecha e IP).
+- **Ámbitos**: `read` (descargas) y `upload` (cargas). El token actúa con los permisos de su usuario,
+  limitados por los ámbitos, y deja de valer si el usuario se desactiva.
+- Solo valen en los endpoints que los aceptan, declarados con `require_scope(TokenScope.READ)`; la
+  administración exige sesión web. Con token no hace falta la cabecera CSRF.
+- `GET /api/v1/auth/whoami` devuelve el usuario, los permisos y los ámbitos de la credencial, para
+  comprobar un token.
 
 ## LDAP / Active Directory
 

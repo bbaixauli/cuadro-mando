@@ -12,9 +12,11 @@ from cuadro_mando.db.models.role import (
     RolePermission,
     user_role,
 )
+from cuadro_mando.db.models.token import ApiToken
 from cuadro_mando.db.models.user import AuthSource, User, UserSession
 
 __all__ = [
+    "ApiToken",
     "AppConfig",
     "AuthSource",
     "Base",

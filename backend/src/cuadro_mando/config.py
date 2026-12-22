@@ -81,6 +81,9 @@ class AuthSettings(BaseModel):
     )
     max_failed_logins: int = Field(default=5, description="Intentos fallidos antes de bloquear.")
     lockout_minutes: int = 15
+    api_token_max_days: int = Field(
+        default=365, ge=1, description="Caducidad máxima de los tokens de API."
+    )
     initial_admin_username: str = "admin"
     initial_admin_password: SecretStr | None = Field(
         default=None,

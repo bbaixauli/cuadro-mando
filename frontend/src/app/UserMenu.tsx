@@ -1,5 +1,5 @@
 import { Avatar, Group, Menu, Text, UnstyledButton } from '@mantine/core'
-import { IconKey, IconLogout } from '@tabler/icons-react'
+import { IconApi, IconKey, IconLogout } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useLogout, useMe } from '../api/auth'
@@ -28,11 +28,16 @@ export function UserMenu() {
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>{user.username}</Menu.Label>
-        <Menu.Item
-          leftSection={<IconKey size={16} />}
-          onClick={() => navigate('/cambiar-password')}
-        >
-          {t('auth.changePassword')}
+        {user.auth_source === 'local' && (
+          <Menu.Item
+            leftSection={<IconKey size={16} />}
+            onClick={() => navigate('/cambiar-password')}
+          >
+            {t('auth.changePassword')}
+          </Menu.Item>
+        )}
+        <Menu.Item leftSection={<IconApi size={16} />} onClick={() => navigate('/tokens')}>
+          {t('tokens.title')}
         </Menu.Item>
         <Menu.Item
           leftSection={<IconLogout size={16} />}

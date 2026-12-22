@@ -36,6 +36,21 @@ class NotAuthenticatedError(AuthError):
         super().__init__("Es necesario iniciar sesión")
 
 
+class InvalidTokenError(AuthError):
+    code = "invalid_token"
+
+    def __init__(self) -> None:
+        super().__init__("Token de API no válido, revocado o caducado")
+
+
+class InsufficientScopeError(AppError):
+    status_code = HTTPStatus.FORBIDDEN
+    code = "insufficient_scope"
+
+    def __init__(self, scope: str) -> None:
+        super().__init__(f"El token no tiene el ámbito «{scope}»", detail={"scope": scope})
+
+
 class CsrfError(AppError):
     status_code = HTTPStatus.FORBIDDEN
     code = "csrf_failed"
