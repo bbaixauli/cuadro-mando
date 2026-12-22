@@ -1,0 +1,36 @@
+name: Integración contra Oracle 19c
+
+# Ejecución manual contra un Oracle 19c real (no hay imagen ligera de 19c para CI).
+# Requiere el secreto ORACLE_19C_URL, con el formato:
+#   oracle+oracledb://usuario:clave@host:1521/?service_name=SERVICIO
+# El runner debe poder llegar a la BBDD (p. ej. un runner autoalojado en la red interna).
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Etiqueta del runner (p. ej. self-hosted)
+        default: ubuntu-latest
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  oracle-19c:
+    name: Integración con BBDD interna Oracle 19c
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with: { backend: "true" }
+      - name: Pruebas de BBDD interna
+        working-directory: backend
+        env:
+          TEST_ORACLE_URL: ${{ secrets.ORACLE_19C_URL }}
+        run: |
+          if [ -z "$TEST_ORACLE_URL" ]; then
+            echo "::error::Falta el secreto ORACLE_19C_URL"
+            exit 1
+          fi
+          uv run pytest tests/integration/db tests/integration/api/test_ready.py -m integration --internal-db=oracle
