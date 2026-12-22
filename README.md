@@ -1,2 +1,26 @@
 # cuadro-mando
-Aplicación de cuadro de mando y explotación de información
+
+Aplicación de cuadros de mando y explotación de información: conexión a BBDD Oracle, PostgreSQL y
+MariaDB/MySQL, consultas SQL gobernadas por roles con ejecución planificada, cuadros de mando con filtros
+globales, descargas CSV/Excel/JSON y API.
+
+- Análisis y arquitectura: [docs/analisis-arquitectura.md](docs/analisis-arquitectura.md)
+- Plan de proyecto: [docs/plan.md](docs/plan.md)
+- Cómo contribuir: [CONTRIBUTING.md](CONTRIBUTING.md)
+
+## Estructura
+
+```
+backend/    API FastAPI, workers y scheduler (Python)
+frontend/   Interfaz web (React + TypeScript)
+e2e/        Pruebas de uso (Playwright)
+deploy/     Docker y despliegue
+docs/       Documentación
+```
+
+## Inicio rápido
+
+```bash
+make install
+make check
+```
