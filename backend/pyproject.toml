@@ -1,0 +1,48 @@
+[project]
+name = "cuadro-mando"
+version = "0.1.0"
+description = "Backend de la aplicación de cuadros de mando y explotación de información"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5",
+    "ruff>=0.17",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cuadro_mando"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "DTZ", "T20", "SIM", "PTH",
+    "RUF", "S", "ASYNC", "PT", "RET", "ARG", "ERA", "PL", "TRY", "PERF", "FAST",
+]
+ignore = [
+    "PLR0913",  # FastAPI usa muchos parámetros por inyección de dependencias
+    "TRY003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004", "ARG001"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+mypy_path = "src"
+packages = ["cuadro_mando"]
