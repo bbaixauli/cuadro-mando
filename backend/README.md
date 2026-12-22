@@ -73,7 +73,41 @@ Variables de entorno con prefijo `CM_` (anidadas con `__`); también se lee un f
   `X-CSRF-Token` el valor de la cookie `cm_csrf`, que también devuelven `/api/v1/auth/login` y `/me`.
 - Contraseñas con Argon2id. Al cambiar la propia contraseña se cierran las demás sesiones; al
   restablecerla un administrador se cierran todas y el usuario debe cambiarla al entrar.
-- Endpoints en `/api/v1/auth` (login, logout, me, password) y `/api/v1/users` (solo superusuarios).
+- Endpoints en `/api/v1/auth` (login, logout, me, password), `/api/v1/users` y `/api/v1/roles`.
+
+## Autorización (roles y permisos)
+
+Los permisos se conceden a **roles**, y los roles se asignan a usuarios. El superusuario tiene todos.
+El catálogo está en `cuadro_mando/auth/permissions.py`:
+
+- **Globales** (`Permission`): `users.manage`, `roles.manage`, `connections.manage`,
+  `queries.create`, `dashboards.create`, `tables.manage` y `audit.view`. `/api/v1/auth/me` devuelve
+  los efectivos del usuario.
+- **Por objeto** (`ObjectPermission` sobre un `ObjectType`): `view`, `edit`, `execute` y
+  `download`. `edit` implica los demás; `execute` y `download` implican `view`.
+
+Nadie concede lo que no tiene. Quien no es superusuario solo puede:
+
+- dar a un rol permisos globales que él mismo tiene;
+- modificar o borrar un rol si tiene todos sus permisos;
+- asignar roles cuyos permisos tiene todos (quitarlos, siempre);
+- conceder permisos sobre un objeto que él tiene sobre ese objeto.
+
+Tampoco puede crear, modificar ni conceder el rol de superusuario.
+
+Para proteger endpoints, en `cuadro_mando/auth/deps.py`:
+
+```python
+# Permiso global (o alguno de varios con any_of=True)
+actor: Annotated[Principal, require(Permission.CONNECTIONS_MANAGE)]
+
+# Permiso sobre el objeto cuyo id está en el parámetro de ruta: 404 sin ningún permiso
+# (no se revela que existe), 403 con alguno pero no el pedido.
+_: Annotated[Principal, require_object(ObjectType.QUERY, ObjectPermission.DOWNLOAD, "query_id")]
+```
+
+Para filtrar listados se usa `accessible_object_ids()`; al borrar un objeto, hay que borrar también
+sus permisos con `delete_object_grants()` (no hay clave foránea, porque apuntan a tablas distintas).
 
 ## BBDD interna
 

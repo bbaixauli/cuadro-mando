@@ -5,6 +5,7 @@ import type { components } from './schema'
 
 export type User = components['schemas']['UserOut']
 export type Me = components['schemas']['MeResponse']
+export type Permission = components['schemas']['Permission']
 
 export const meKey = ['me'] as const
 
@@ -24,6 +25,13 @@ export function useMe() {
     retry: false,
     meta: { silent: true },
   })
+}
+
+/** Devuelve una función que indica si el usuario actual tiene un permiso global. */
+export function useCan() {
+  const me = useMe()
+  const permissions = me.data?.permissions
+  return (permission: Permission) => permissions?.includes(permission) ?? false
 }
 
 export function useLogin() {

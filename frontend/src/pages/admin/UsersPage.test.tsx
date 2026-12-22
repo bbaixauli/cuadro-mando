@@ -1,17 +1,23 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { User } from '../../api/auth'
+import type { Permission, User } from '../../api/auth'
 import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../../test/render'
 
 const admin = makeUser({ id: 1, username: 'jefa', display_name: 'Jefa', is_superuser: true })
 
-function usersApi(initial: User[]) {
+const roles = [
+  { id: 1, name: 'Analistas', description: null, permissions: [], user_count: 0 },
+  { id: 2, name: 'Auditores', description: null, permissions: [], user_count: 0 },
+]
+
+function usersApi(initial: User[], me: User = admin, permissions: Permission[] = []) {
   const users = [...initial]
   return {
     users,
     handlers: {
-      ...sessionHandlers(admin),
+      ...sessionHandlers(me, permissions),
+      'GET /api/v1/roles': () => jsonResponse(roles),
       'GET /api/v1/users': (req: Request) => {
         const q = new URL(req.url).searchParams.get('q')?.toLowerCase() ?? ''
         const items = users.filter(
@@ -105,6 +111,63 @@ describe('administración de usuarios', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Ya existe un usuario con ese nombre',
     )
+  })
+
+  it('muestra y asigna roles', async () => {
+    const luis = makeUser({
+      id: 2,
+      username: 'luis',
+      display_name: 'Luis',
+      roles: [{ id: 1, name: 'Analistas' }],
+    })
+    const { handlers } = usersApi([admin, luis])
+    const requests = mockFetch({
+      ...handlers,
+      'PATCH /api/v1/users/2': () => jsonResponse({ ...luis, roles }),
+    })
+    renderApp({ path: '/admin/usuarios' })
+
+    const fila = (await screen.findByText('luis')).closest('tr')!
+    expect(within(fila).getByText('Analistas')).toBeInTheDocument()
+    expect(within(screen.getByText('jefa').closest('tr')!).getByText('Sin roles')).toBeVisible()
+
+    await userEvent.click(within(fila).getByRole('button', { name: 'Acciones: luis' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Editar usuario' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Editar usuario' })
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Roles' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Auditores' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+
+    expect(await screen.findByText('Usuario actualizado')).toBeInTheDocument()
+    const patch = requests.find((r) => r.method === 'PATCH')
+    expect(await patch?.json()).toMatchObject({ role_ids: [1, 2], is_superuser: false })
+  })
+
+  it('quien no es superusuario no gestiona superusuarios', async () => {
+    const gestora = makeUser({ id: 3, username: 'eva', display_name: 'Eva' })
+    const { handlers } = usersApi([admin, gestora], gestora, ['users.manage'])
+    const requests = mockFetch({
+      ...handlers,
+      'PATCH /api/v1/users/3': () => jsonResponse(gestora),
+    })
+    renderApp({ path: '/admin/usuarios' })
+
+    const filaJefa = (await screen.findByText('jefa')).closest('tr')!
+    expect(within(filaJefa).queryByRole('button')).not.toBeInTheDocument()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo usuario' }))
+    const crear = await screen.findByRole('dialog', { name: 'Nuevo usuario' })
+    expect(within(crear).queryByLabelText('Superusuario')).not.toBeInTheDocument()
+    await userEvent.click(within(crear).getByRole('button', { name: 'Cancelar' }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Acciones: eva' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Editar usuario' }))
+    const editar = await screen.findByRole('dialog', { name: 'Editar usuario' })
+    await userEvent.click(within(editar).getByRole('button', { name: 'Guardar' }))
+
+    await waitFor(() => expect(requests.some((r) => r.method === 'PATCH')).toBe(true))
+    const patch = requests.find((r) => r.method === 'PATCH')
+    expect(await patch?.json()).not.toHaveProperty('is_superuser')
   })
 
   it('un usuario sin permisos no accede', async () => {

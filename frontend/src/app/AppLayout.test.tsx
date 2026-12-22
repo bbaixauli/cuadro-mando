@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../test/render'
 
@@ -17,14 +17,33 @@ describe('AppLayout', () => {
     expect(screen.getByRole('button', { name: 'Menú de usuario' })).toHaveTextContent('Ana García')
   })
 
-  it('muestra la administración de usuarios solo a superusuarios', async () => {
-    mockFetch(sessionHandlers(makeUser({ is_superuser: true })))
+  it('muestra la administración de usuarios a quien tiene el permiso', async () => {
+    mockFetch(sessionHandlers(makeUser(), ['users.manage']))
     renderApp()
 
     expect(await screen.findByRole('link', { name: 'Usuarios' })).toHaveAttribute(
       'href',
       '/admin/usuarios',
     )
+    expect(screen.queryByRole('link', { name: 'Roles' })).not.toBeInTheDocument()
+  })
+
+  it('el superusuario ve toda la administración', async () => {
+    mockFetch(sessionHandlers(makeUser({ is_superuser: true })))
+    renderApp()
+
+    expect(await screen.findByRole('link', { name: 'Roles' })).toHaveAttribute(
+      'href',
+      '/admin/roles',
+    )
+    expect(screen.getByRole('link', { name: 'Usuarios' })).toBeInTheDocument()
+  })
+
+  it('sin el permiso, la ruta de administración lleva al inicio', async () => {
+    mockFetch(sessionHandlers(makeUser(), ['users.manage']))
+    const { router } = renderApp({ path: '/admin/roles' })
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
   })
 
   it('muestra la página 404 en rutas desconocidas', async () => {

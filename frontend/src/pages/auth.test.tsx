@@ -1,7 +1,14 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../test/render'
+import {
+  ALL_PERMISSIONS,
+  jsonResponse,
+  makeUser,
+  mockFetch,
+  renderApp,
+  sessionHandlers,
+} from '../test/render'
 
 describe('autenticación', () => {
   it('sin sesión redirige al login recordando la página', async () => {
@@ -17,7 +24,8 @@ describe('autenticación', () => {
     const user = makeUser({ is_superuser: true })
     const requests = mockFetch({
       ...sessionHandlers(null),
-      'POST /api/v1/auth/login': () => jsonResponse({ user, csrf_token: 'c' }),
+      'POST /api/v1/auth/login': () =>
+        jsonResponse({ user, csrf_token: 'c', permissions: ALL_PERMISSIONS }),
       'GET /api/v1/users': () => jsonResponse({ items: [user], total: 1, offset: 0, limit: 25 }),
     })
     const { router } = renderApp({ path: '/login?next=%2Fadmin%2Fusuarios' })
@@ -34,7 +42,8 @@ describe('autenticación', () => {
   it('no redirige a sitios externos tras el login', async () => {
     mockFetch({
       ...sessionHandlers(null),
-      'POST /api/v1/auth/login': () => jsonResponse({ user: makeUser(), csrf_token: 'c' }),
+      'POST /api/v1/auth/login': () =>
+        jsonResponse({ user: makeUser(), csrf_token: 'c', permissions: [] }),
     })
     const { router } = renderApp({ path: '/login?next=%2F%2Fmalicioso.example' })
 
@@ -67,7 +76,7 @@ describe('autenticación', () => {
     let user = makeUser({ must_change_password: true })
     const requests = mockFetch({
       ...sessionHandlers(),
-      'GET /api/v1/auth/me': () => jsonResponse({ user, csrf_token: 'csrf-123' }),
+      'GET /api/v1/auth/me': () => jsonResponse({ user, csrf_token: 'csrf-123', permissions: [] }),
       'POST /api/v1/auth/password': async (req) => {
         const body = (await req.json()) as { new_password: string }
         if (body.new_password === 'corta') {
@@ -122,7 +131,7 @@ describe('autenticación', () => {
       ...sessionHandlers(),
       'GET /api/v1/auth/me': () =>
         loggedIn
-          ? jsonResponse({ user: makeUser(), csrf_token: 'c' })
+          ? jsonResponse({ user: makeUser(), csrf_token: 'c', permissions: [] })
           : jsonResponse({ error: { code: 'not_authenticated', message: 'x' } }, 401),
       'POST /api/v1/auth/logout': () => {
         loggedIn = false

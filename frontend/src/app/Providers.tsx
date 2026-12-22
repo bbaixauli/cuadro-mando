@@ -9,13 +9,16 @@ import { theme } from './theme'
 export function Providers({
   queryClient,
   children,
+  env = 'default',
 }: {
   queryClient: QueryClient
   children: ReactNode
+  /** `test`: Mantine sin transiciones ni portales (pruebas con jsdom). */
+  env?: 'default' | 'test'
 }) {
   return (
     <I18nextProvider i18n={i18n}>
-      <MantineProvider theme={theme} defaultColorScheme="auto">
+      <MantineProvider theme={theme} defaultColorScheme="auto" env={env}>
         <Notifications position="top-right" />
         <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
       </MantineProvider>

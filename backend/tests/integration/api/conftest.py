@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 
 import pytest
 from fastapi import FastAPI
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from cuadro_mando.auth.service import create_local_user
 from cuadro_mando.config import Settings
-from cuadro_mando.db.models import User, UserSession
+from cuadro_mando.db.models import Role, User, UserSession
 from cuadro_mando.main import create_app
 from tests.support.containers import DbParams
 from tests.unit.api.conftest import make_settings
@@ -30,6 +30,7 @@ def settings(internal_db: DbParams) -> Settings:
 @pytest.fixture
 def clean_users(migrated_engine: Engine) -> None:
     with Session(migrated_engine) as db, db.begin():
+        db.execute(delete(Role))  # en cascada: permisos, asignaciones y permisos por objeto
         db.execute(delete(UserSession))
         db.execute(delete(User))
 
@@ -75,6 +76,22 @@ def add_user(migrated_engine: Engine, settings: Settings) -> Callable[..., int]:
                 **values,  # type: ignore[arg-type]
             )
             return user.id
+
+    return factory
+
+
+@pytest.fixture
+def add_role(migrated_engine: Engine) -> Callable[..., int]:
+    """Crea un rol con permisos globales y, opcionalmente, se lo asigna a usuarios."""
+
+    def factory(name: str, permissions: Iterable[str] = (), users: Iterable[int] = ()) -> int:
+        with Session(migrated_engine) as db, db.begin():
+            role = Role(name=name)
+            role.permissions = set(permissions)
+            role.users = [db.get_one(User, user_id) for user_id in users]
+            db.add(role)
+            db.flush()
+            return role.id
 
     return factory
 

@@ -1,9 +1,8 @@
 import {
-  Alert,
-  Button,
   Checkbox,
-  Group,
   Modal,
+  MultiSelect,
+  type MultiSelectProps,
   PasswordInput,
   Stack,
   TextInput,
@@ -11,42 +10,35 @@ import {
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { useTranslation } from 'react-i18next'
-import type { User } from '../../api/auth'
-import { ApiError } from '../../api/errors'
+import { type User, useMe } from '../../api/auth'
+import { useRoles } from '../../api/roles'
 import { useCreateUser, useSetUserPassword, useUpdateUser } from '../../api/users'
-import { errorMessage } from '../../app/errorMessage'
-import { PolicyProblems } from '../../components/PasswordFields'
+import { FormActions, FormError } from '../../components/FormParts'
 
-function FormError({ error }: { error: unknown }) {
-  const { t } = useTranslation()
-  if (!error) return null
-  if (error instanceof ApiError && error.code === 'password_policy') {
-    return <PolicyProblems error={error} />
-  }
-  return (
-    <Alert color="red" role="alert">
-      {errorMessage(error, t)}
-    </Alert>
-  )
+function useIsSuperuser() {
+  return useMe().data?.user.is_superuser ?? false
 }
 
-function Actions({ onCancel, loading }: { onCancel: () => void; loading: boolean }) {
+/** Selector de roles; los valores son los ids como texto. */
+function RolesSelect(props: Omit<MultiSelectProps, 'data'>) {
   const { t } = useTranslation()
+  const roles = useRoles()
   return (
-    <Group justify="flex-end">
-      <Button variant="default" onClick={onCancel}>
-        {t('users.cancel')}
-      </Button>
-      <Button type="submit" loading={loading}>
-        {t('users.save')}
-      </Button>
-    </Group>
+    <MultiSelect
+      label={t('users.roles')}
+      placeholder={props.value?.length ? undefined : t('users.noRoles')}
+      data={roles.data?.map((r) => ({ value: String(r.id), label: r.name })) ?? []}
+      searchable
+      clearable
+      {...props}
+    />
   )
 }
 
 export function CreateUserModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useTranslation()
   const create = useCreateUser()
+  const isSuperuser = useIsSuperuser()
   const form = useForm({
     initialValues: {
       username: '',
@@ -55,6 +47,7 @@ export function CreateUserModal({ opened, onClose }: { opened: boolean; onClose:
       password: '',
       is_superuser: false,
       must_change_password: true,
+      role_ids: [] as string[],
     },
     validate: {
       username: (v) => (v.trim() ? null : t('auth.required')),
@@ -73,7 +66,11 @@ export function CreateUserModal({ opened, onClose }: { opened: boolean; onClose:
       <form
         onSubmit={form.onSubmit((values) =>
           create.mutate(
-            { ...values, email: values.email.trim() || null },
+            {
+              ...values,
+              email: values.email.trim() || null,
+              role_ids: values.role_ids.map(Number),
+            },
             {
               onSuccess: () => {
                 notifications.show({ color: 'green', message: t('users.created') })
@@ -97,11 +94,14 @@ export function CreateUserModal({ opened, onClose }: { opened: boolean; onClose:
             label={t('users.mustChange')}
             {...form.getInputProps('must_change_password', { type: 'checkbox' })}
           />
-          <Checkbox
-            label={t('users.superuser')}
-            {...form.getInputProps('is_superuser', { type: 'checkbox' })}
-          />
-          <Actions onCancel={close} loading={create.isPending} />
+          <RolesSelect {...form.getInputProps('role_ids')} />
+          {isSuperuser && (
+            <Checkbox
+              label={t('users.superuser')}
+              {...form.getInputProps('is_superuser', { type: 'checkbox' })}
+            />
+          )}
+          <FormActions onCancel={close} loading={create.isPending} />
         </Stack>
       </form>
     </Modal>
@@ -121,12 +121,14 @@ export function EditUserModal({ user, onClose }: { user: User | null; onClose: (
 function EditUserForm({ user, onClose }: { user: User; onClose: () => void }) {
   const { t } = useTranslation()
   const update = useUpdateUser()
+  const isSuperuser = useIsSuperuser()
   const form = useForm({
     initialValues: {
       display_name: user.display_name,
       email: user.email ?? '',
       is_active: user.is_active,
       is_superuser: user.is_superuser,
+      role_ids: user.roles.map((r) => String(r.id)),
     },
   })
 
@@ -134,7 +136,15 @@ function EditUserForm({ user, onClose }: { user: User; onClose: () => void }) {
     <form
       onSubmit={form.onSubmit((values) =>
         update.mutate(
-          { id: user.id, ...values, email: values.email.trim() || null },
+          {
+            id: user.id,
+            display_name: values.display_name,
+            email: values.email.trim() || null,
+            is_active: values.is_active,
+            role_ids: values.role_ids.map(Number),
+            // Solo un superusuario puede cambiarlo; el backend rechaza el campo de otros usuarios.
+            ...(isSuperuser ? { is_superuser: values.is_superuser } : {}),
+          },
           {
             onSuccess: () => {
               notifications.show({ color: 'green', message: t('users.updated') })
@@ -153,11 +163,14 @@ function EditUserForm({ user, onClose }: { user: User; onClose: () => void }) {
           label={t('users.active')}
           {...form.getInputProps('is_active', { type: 'checkbox' })}
         />
-        <Checkbox
-          label={t('users.superuser')}
-          {...form.getInputProps('is_superuser', { type: 'checkbox' })}
-        />
-        <Actions onCancel={onClose} loading={update.isPending} />
+        <RolesSelect {...form.getInputProps('role_ids')} />
+        {isSuperuser && (
+          <Checkbox
+            label={t('users.superuser')}
+            {...form.getInputProps('is_superuser', { type: 'checkbox' })}
+          />
+        )}
+        <FormActions onCancel={onClose} loading={update.isPending} />
       </Stack>
     </form>
   )
@@ -204,7 +217,7 @@ export function SetPasswordModal({ user, onClose }: { user: User | null; onClose
               label={t('users.mustChange')}
               {...form.getInputProps('must_change_password', { type: 'checkbox' })}
             />
-            <Actions onCancel={close} loading={setPassword.isPending} />
+            <FormActions onCancel={close} loading={setPassword.isPending} />
           </Stack>
         </form>
       )}

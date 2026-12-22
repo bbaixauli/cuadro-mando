@@ -2,16 +2,15 @@ import { AppShell, Burger, Group, NavLink, Text, Title } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { useTranslation } from 'react-i18next'
 import { NavLink as RouterNavLink, Outlet } from 'react-router'
-import { useMe } from '../api/auth'
+import { useCan } from '../api/auth'
 import { navItems } from './nav'
 import { UserMenu } from './UserMenu'
 
 export function AppLayout() {
   const { t } = useTranslation()
   const [opened, { toggle, close }] = useDisclosure()
-  const me = useMe()
-  const isSuperuser = me.data?.user.is_superuser ?? false
-  const items = navItems.filter((item) => !item.superuser || isSuperuser)
+  const can = useCan()
+  const items = navItems.filter((item) => !item.permission || can(item.permission))
 
   return (
     <AppShell

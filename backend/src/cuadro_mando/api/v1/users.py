@@ -1,4 +1,8 @@
-"""Administración de usuarios (por ahora solo superusuarios; RBAC en #9)."""
+"""Administración de usuarios (permiso ``users.manage``).
+
+Quien no es superusuario no puede crear ni modificar superusuarios, ni asignar roles con permisos
+que él no tiene.
+"""
 
 from __future__ import annotations
 
@@ -11,16 +15,24 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, or_, select
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
-from cuadro_mando.api.errors import ConflictError, ErrorResponse, NotFoundError
+from cuadro_mando.api.errors import (
+    AppError,
+    ConflictError,
+    ErrorResponse,
+    ForbiddenError,
+    NotFoundError,
+)
 from cuadro_mando.api.v1.schemas import DisplayName, Page, Password, Username, UserOut
-from cuadro_mando.auth.deps import SuperUser
+from cuadro_mando.auth.authz import ensure_can_grant
+from cuadro_mando.auth.deps import require
+from cuadro_mando.auth.permissions import Permission, Principal
 from cuadro_mando.auth.service import (
     create_local_user,
     delete_user_sessions,
     reset_password,
     unlock,
 )
-from cuadro_mando.db.models import User
+from cuadro_mando.db.models import Role, User
 
 log = structlog.get_logger(__name__)
 router = APIRouter(
@@ -37,6 +49,7 @@ class UserCreate(BaseModel):
     password: Annotated[str, Password]
     is_superuser: bool = False
     must_change_password: bool = True
+    role_ids: list[int] = []
 
 
 class UserUpdate(BaseModel):
@@ -44,11 +57,15 @@ class UserUpdate(BaseModel):
     email: EmailStr | None = None
     is_active: bool | None = None
     is_superuser: bool | None = None
+    role_ids: list[int] | None = None
 
 
 class PasswordReset(BaseModel):
     password: Annotated[str, Password]
     must_change_password: bool = True
+
+
+UsersAdmin = Annotated[Principal, require(Permission.USERS_MANAGE)]
 
 
 def _get(db: SessionDep, user_id: int) -> User:
@@ -58,10 +75,42 @@ def _get(db: SessionDep, user_id: int) -> User:
     return user
 
 
+def _get_manageable(db: SessionDep, user_id: int, actor: Principal) -> User:
+    """Usuario que ``actor`` puede modificar: los superusuarios solo los modifica otro."""
+    user = _get(db, user_id)
+    if user.is_superuser and not actor.is_superuser:
+        raise ForbiddenError("Solo un superusuario puede modificar a otro superusuario")
+    return user
+
+
+def _check_superuser_flag(actor: Principal, value: bool | None) -> None:
+    if value is not None and not actor.is_superuser:
+        raise ForbiddenError("Solo un superusuario puede conceder o quitar ese rol")
+
+
+def _roles(
+    db: SessionDep, actor: Principal, role_ids: list[int], current: list[Role]
+) -> list[Role]:
+    """Roles pedidos; los que se añaden deben tener solo permisos que ``actor`` tiene."""
+    ids = set(role_ids)
+    roles = list(db.scalars(select(Role).where(Role.id.in_(ids)))) if ids else []
+    missing = ids - {r.id for r in roles}
+    if missing:
+        raise AppError(
+            "Algún rol no existe",
+            code="unknown_role",
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
+            detail={"role_ids": sorted(missing)},
+        )
+    current_ids = {r.id for r in current}
+    ensure_can_grant(actor, {p for r in roles if r.id not in current_ids for p in r.permissions})
+    return sorted(roles, key=lambda r: r.name)
+
+
 @router.get("", response_model=Page[UserOut], summary="Listar usuarios")
 def list_users(
     db: SessionDep,
-    _: SuperUser,
+    _: UsersAdmin,
     q: Annotated[str | None, Query(max_length=100, description="Busca en usuario y nombre")] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
@@ -87,8 +136,11 @@ def list_users(
     responses={409: {"model": ErrorResponse}},
 )
 def create_user(
-    body: UserCreate, db: SessionDep, settings: SettingsDep, admin: SuperUser
+    body: UserCreate, db: SessionDep, settings: SettingsDep, admin: UsersAdmin
 ) -> UserOut:
+    if body.is_superuser:
+        _check_superuser_flag(admin, body.is_superuser)
+    roles = _roles(db, admin, body.role_ids, [])
     user = create_local_user(
         db,
         settings.auth,
@@ -99,20 +151,23 @@ def create_user(
         is_superuser=body.is_superuser,
         must_change_password=body.must_change_password,
     )
+    user.roles = roles
+    db.flush()
     log.info("usuario_creado", username=user.username, por=admin.username)
     return UserOut.of(user)
 
 
 @router.get("/{user_id}", response_model=UserOut, summary="Obtener un usuario")
-def get_user(user_id: int, db: SessionDep, _: SuperUser) -> UserOut:
+def get_user(user_id: int, db: SessionDep, _: UsersAdmin) -> UserOut:
     return UserOut.of(_get(db, user_id))
 
 
 @router.patch("/{user_id}", response_model=UserOut, summary="Modificar un usuario")
-def update_user(user_id: int, body: UserUpdate, db: SessionDep, admin: SuperUser) -> UserOut:
-    user = _get(db, user_id)
+def update_user(user_id: int, body: UserUpdate, db: SessionDep, admin: UsersAdmin) -> UserOut:
+    user = _get_manageable(db, user_id, admin)
     changes = body.model_dump(exclude_unset=True)
-    if user.id == admin.id and (
+    _check_superuser_flag(admin, changes.get("is_superuser"))
+    if user.id == admin.user.id and (
         changes.get("is_active") is False or changes.get("is_superuser") is False
     ):
         raise ConflictError(
@@ -129,6 +184,9 @@ def update_user(user_id: int, body: UserUpdate, db: SessionDep, admin: SuperUser
             delete_user_sessions(db, user.id)
     if changes.get("is_superuser") is not None:
         user.is_superuser = changes["is_superuser"]
+    if changes.get("role_ids") is not None:
+        user.roles = _roles(db, admin, changes["role_ids"], user.roles)
+    db.flush()
     log.info(
         "usuario_modificado", username=user.username, por=admin.username, cambios=list(changes)
     )
@@ -143,9 +201,9 @@ def update_user(user_id: int, body: UserUpdate, db: SessionDep, admin: SuperUser
     responses={422: {"model": ErrorResponse}},
 )
 def set_user_password(
-    user_id: int, body: PasswordReset, db: SessionDep, settings: SettingsDep, admin: SuperUser
+    user_id: int, body: PasswordReset, db: SessionDep, settings: SettingsDep, admin: UsersAdmin
 ) -> None:
-    user = _get(db, user_id)
+    user = _get_manageable(db, user_id, admin)
     if user.auth_source != "local":
         raise ConflictError("Solo los usuarios locales tienen contraseña propia")
     reset_password(db, settings.auth, user, body.password, must_change=body.must_change_password)
@@ -157,8 +215,8 @@ def set_user_password(
     response_model=UserOut,
     summary="Desbloquear un usuario",
 )
-def unlock_user(user_id: int, db: SessionDep, admin: SuperUser) -> UserOut:
-    user = _get(db, user_id)
+def unlock_user(user_id: int, db: SessionDep, admin: UsersAdmin) -> UserOut:
+    user = _get_manageable(db, user_id, admin)
     unlock(user)
     log.info("usuario_desbloqueado", username=user.username, por=admin.username)
     return UserOut.of(user)

@@ -4,6 +4,7 @@ import { ChangePasswordPage } from '../pages/ChangePasswordPage'
 import { HomePage } from '../pages/HomePage'
 import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
+import { RolesPage } from '../pages/admin/RolesPage'
 import { UsersPage } from '../pages/admin/UsersPage'
 import { AppLayout } from './AppLayout'
 import { RequireAuth } from './RequireAuth'
@@ -31,8 +32,16 @@ export const routes: RouteObject[] = [
       {
         path: 'admin/usuarios',
         element: (
-          <RequireAuth superuser>
+          <RequireAuth permission="users.manage">
             <UsersPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'admin/roles',
+        element: (
+          <RequireAuth permission="roles.manage">
+            <RolesPage />
           </RequireAuth>
         ),
       },

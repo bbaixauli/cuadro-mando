@@ -1,16 +1,18 @@
-"""Dependencias de FastAPI: usuario autenticado, CSRF y superusuario."""
+"""Dependencias de FastAPI: usuario autenticado, CSRF, superusuario y permisos."""
 
 from __future__ import annotations
 
 import secrets
-from typing import Annotated
+from typing import Annotated, Any
 
 import structlog
 from fastapi import Depends, Request
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
-from cuadro_mando.api.errors import ForbiddenError
+from cuadro_mando.api.errors import ForbiddenError, NotFoundError
+from cuadro_mando.auth.authz import object_permissions
 from cuadro_mando.auth.errors import CsrfError, NotAuthenticatedError, PasswordChangeRequiredError
+from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Permission, Principal
 from cuadro_mando.auth.service import resolve_session
 from cuadro_mando.db.models import User, UserSession
 
@@ -58,3 +60,47 @@ def get_superuser(user: Annotated[User, Depends(get_current_user)]) -> User:
 PendingPasswordUser = Annotated[User, Depends(get_user_allowing_password_change)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 SuperUser = Annotated[User, Depends(get_superuser)]
+
+
+def get_principal(user: CurrentUser) -> Principal:
+    return Principal.of(user)
+
+
+CurrentPrincipal = Annotated[Principal, Depends(get_principal)]
+
+
+def require(*permissions: Permission, any_of: bool = False) -> Any:
+    """Dependencia que exige permisos globales (todos, o alguno con ``any_of``).
+
+    Uso: ``actor: Annotated[Principal, require(Permission.USERS_MANAGE)]``.
+    """
+
+    def check(principal: CurrentPrincipal) -> Principal:
+        allowed = principal.has_any(*permissions) if any_of else principal.has(*permissions)
+        if not allowed:
+            raise ForbiddenError("No tienes permiso para esta operación")
+        return principal
+
+    return Depends(check)
+
+
+def require_object(object_type: ObjectType, wanted: ObjectPermission, param: str) -> Any:
+    """Dependencia que exige un permiso sobre el objeto con el id del parámetro de ruta ``param``.
+
+    Sin ningún permiso sobre el objeto responde 404, para no revelar que existe; con alguno pero no
+    el pedido, 403. Si el objeto no existe, el endpoint debe responder 404 igualmente.
+    """
+
+    def check(request: Request, principal: CurrentPrincipal, db: SessionDep) -> Principal:
+        try:
+            object_id = int(request.path_params[param])
+        except (KeyError, ValueError) as exc:
+            raise NotFoundError("El objeto no existe") from exc
+        granted = object_permissions(db, principal, object_type, object_id)
+        if wanted not in granted:
+            if not granted:
+                raise NotFoundError("El objeto no existe")
+            raise ForbiddenError("No tienes permiso para esta operación")
+        return principal
+
+    return Depends(check)
