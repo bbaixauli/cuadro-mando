@@ -54,3 +54,22 @@ repos:
         files: ^frontend/
         types_or: [ts, tsx]
         pass_filenames: false
+      - id: e2e-prettier
+        name: prettier (e2e)
+        entry: bash -c 'cd e2e && npx prettier --check .'
+        language: system
+        files: ^e2e/
+        pass_filenames: false
+      - id: e2e-tsc
+        name: tsc (e2e)
+        entry: bash -c 'cd e2e && npx tsc'
+        language: system
+        files: ^e2e/
+        types_or: [ts]
+        pass_filenames: false
+      - id: pytest-unit
+        name: pytest (unitarias)
+        entry: bash -c 'cd backend && uv run pytest -m unit -q'
+        language: system
+        types: [python]
+        pass_filenames: false

@@ -27,7 +27,16 @@ Requisitos: [uv](https://docs.astral.sh/uv/), Node.js ≥ 22, Docker.
 make install                              # dependencias de backend y frontend
 uv tool install pre-commit && pre-commit install
 make check                                # lint + formato + tipos
+make test                                 # todas las pruebas (requiere Docker o Podman)
 ```
+
+| Comando | Pruebas |
+|---|---|
+| `make test-unit` | Unitarias del backend (pytest) con cobertura |
+| `make test-frontend` | Unitarias del frontend (Vitest + Testing Library) |
+| `make test-integration` | Integración del backend con contenedores, BBDD interna PostgreSQL |
+| `make test-integration-oracle` | Ídem con BBDD interna Oracle |
+| `make test-e2e` | Pruebas de uso con Playwright |
 
 ## Estructura
 
