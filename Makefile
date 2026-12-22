@@ -1,5 +1,5 @@
 .PHONY: install lint format typecheck check test test-unit test-integration test-integration-oracle test-frontend test-e2e
-.PHONY: docker-build up up-oracle down test-compose test-compose-oracle test-proxy
+.PHONY: api-client docker-build up up-oracle down test-compose test-compose-oracle test-proxy
 
 install:
 	cd backend && uv sync
@@ -41,6 +41,10 @@ test-frontend:
 
 test-e2e:
 	cd e2e && npm test
+
+# Regenera el cliente tipado del frontend a partir del OpenAPI del backend
+api-client:
+	cd frontend && npm run api:generate
 
 # --- Docker (con Podman: export DOCKER_HOST=unix:///run/user/$UID/podman/podman.sock) ---
 docker-build:

@@ -24,9 +24,10 @@
     "import/no-unassigned-import": [
       "warn",
       {
-        "allow": ["**/*.css", "@testing-library/jest-dom/vitest"]
+        "allow": ["**/*.css", "@testing-library/jest-dom/vitest", "i18next", "**/i18n"]
       }
-    ]
+    ],
+    "import/no-named-as-default-member": "off"
   },
   "ignorePatterns": ["dist", "node_modules", "src/api/generated"]
 }

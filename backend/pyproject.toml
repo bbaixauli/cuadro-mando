@@ -19,6 +19,7 @@ dependencies = [
 [project.scripts]
 cuadro-mando-api = "cuadro_mando.main:run"
 cuadro-mando-db = "cuadro_mando.db.migrate:main"
+cuadro-mando-openapi = "cuadro_mando.openapi:main"
 
 [dependency-groups]
 dev = [

@@ -1,4 +1,5 @@
 dist
 node_modules
 coverage
-src/api/generated
+src/api/schema.d.ts
+src/api/openapi.json

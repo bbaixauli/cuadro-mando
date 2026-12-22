@@ -1,9 +1,35 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
+const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:8000'
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  server: {
+    // En desarrollo, la API se sirve desde el backend local (uv run cuadro-mando-api).
+    proxy: {
+      '/api': apiTarget,
+      '/health': apiTarget,
+    },
+  },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Dependencias en chunks separados: se cachean entre despliegues.
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react',
+              test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
+            },
+            { name: 'mantine', test: /node_modules[\\/]@mantine[\\/]/ },
+            { name: 'vendor', test: /node_modules[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
@@ -11,7 +37,13 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/main.tsx'],
+      exclude: [
+        'src/**/*.test.{ts,tsx}',
+        'src/test/**',
+        'src/main.tsx',
+        'src/api/schema.d.ts',
+        'src/**/*.d.ts',
+      ],
       reporter: ['text', 'html', 'lcov'],
     },
   },
