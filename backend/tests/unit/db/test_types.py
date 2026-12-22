@@ -47,7 +47,7 @@ def test_ddl_oracle_19c() -> None:
 def test_utcdatetime_rechaza_fechas_sin_zona() -> None:
     with pytest.raises(ValueError, match="zona horaria"):
         UTCDateTime().process_bind_param(
-            dt.datetime(2026, 1, 1),  # noqa: DTZ001
+            dt.datetime(2026, 1, 1),
             postgresql.dialect(),  # type: ignore[no-untyped-call]
         )
 
@@ -57,11 +57,11 @@ def test_utcdatetime_convierte_a_utc_y_quita_zona_en_oracle() -> None:
 
     stored = UTCDateTime().process_bind_param(madrid, _oracle_19c())
 
-    assert stored == dt.datetime(2026, 7, 1, 10, 0)  # noqa: DTZ001
+    assert stored == dt.datetime(2026, 7, 1, 10, 0)
 
 
 def test_utcdatetime_resultado_sin_zona_se_interpreta_como_utc() -> None:
-    naive = dt.datetime(2026, 1, 1, 8)  # noqa: DTZ001
+    naive = dt.datetime(2026, 1, 1, 8)
     result = UTCDateTime().process_result_value(naive, _oracle_19c())
 
     assert result == dt.datetime(2026, 1, 1, 8, tzinfo=dt.UTC)

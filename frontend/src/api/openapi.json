@@ -4309,6 +4309,48 @@
             "type": "boolean",
             "title": "Is Active",
             "default": true
+          },
+          "max_concurrency": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "description": "Consultas simultáneas como máximo."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Concurrency"
+          },
+          "query_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 86400.0,
+                "minimum": 1.0,
+                "description": "Segundos como máximo por consulta."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Timeout Seconds"
+          },
+          "max_rows": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000.0,
+                "minimum": 1.0,
+                "description": "Filas como máximo por resultado."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Rows"
           }
         },
         "type": "object",
@@ -4361,6 +4403,39 @@
             "type": "boolean",
             "title": "Is Active"
           },
+          "max_concurrency": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Concurrency"
+          },
+          "query_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Timeout Seconds"
+          },
+          "max_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Rows"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -4376,6 +4451,9 @@
           "credential",
           "default_schema",
           "is_active",
+          "max_concurrency",
+          "query_timeout_seconds",
+          "max_rows",
           "updated_at"
         ],
         "title": "ConnectionOut"
@@ -4573,6 +4651,48 @@
               }
             ],
             "title": "Is Active"
+          },
+          "max_concurrency": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "description": "Consultas simultáneas como máximo."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Concurrency"
+          },
+          "query_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 86400.0,
+                "minimum": 1.0,
+                "description": "Segundos como máximo por consulta."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Timeout Seconds"
+          },
+          "max_rows": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000.0,
+                "minimum": 1.0,
+                "description": "Filas como máximo por resultado."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Rows"
           }
         },
         "type": "object",

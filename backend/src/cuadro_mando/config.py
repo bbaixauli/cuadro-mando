@@ -234,6 +234,23 @@ class ConnectionsSettings(BaseModel):
     test_timeout_seconds: int = Field(
         default=10, ge=1, le=120, description="Tiempo máximo de «probar conexión»."
     )
+    connect_timeout_seconds: int = Field(default=15, ge=1, le=300)
+    query_timeout_seconds: int = Field(
+        default=600, ge=1, description="Tiempo máximo de una consulta (por defecto)."
+    )
+    max_rows: int = Field(
+        default=5_000_000, ge=1, description="Filas como máximo de un resultado (por defecto)."
+    )
+    fetch_batch_size: int = Field(default=10_000, ge=100, le=1_000_000)
+    pool_max_size: int = Field(
+        default=4, ge=1, le=100, description="Consultas simultáneas por conexión (por defecto)."
+    )
+    pool_acquire_timeout_seconds: float = Field(
+        default=30, ge=0, description="Espera máxima por una conexión libre."
+    )
+    pool_idle_seconds: float = Field(
+        default=300, ge=0, description="Se cierran las conexiones inactivas más tiempo."
+    )
 
 
 class Settings(BaseSettings):

@@ -40,6 +40,11 @@ class ConnectionParams:
     ca_cert: str | None = None
     schema: str | None = None
     timeout_seconds: int = 10
+    """Tiempo máximo para conectar."""
+    query_timeout_seconds: int = 300
+    """Tiempo máximo de cada consulta (se puede bajar en cada ejecución)."""
+    read_only: bool = True
+    """Sesión de solo lectura en PostgreSQL y MySQL (en Oracle lo garantiza el usuario de BBDD)."""
 
     def __repr__(self) -> str:  # sin la contraseña
         return (
@@ -93,7 +98,9 @@ def _connect_postgresql(p: ConnectionParams) -> DbApiConnection:
         TlsMode.REQUIRE: "require",
         TlsMode.VERIFY: "verify-full",
     }
-    options = f"-c statement_timeout={p.timeout_seconds * 1000}"
+    options = f"-c statement_timeout={p.query_timeout_seconds * 1000}"
+    if p.read_only:
+        options += " -c default_transaction_read_only=on"
     if p.schema:
         options += f" -c search_path={p.schema}"
     with _ca_file(p.ca_cert) as ca_path:
@@ -128,26 +135,31 @@ def _connect_oracle(p: ConnectionParams) -> DbApiConnection:
         ssl_context=ssl_context(p.tls_mode, p.ca_cert),
         ssl_server_dn_match=p.tls_mode == TlsMode.VERIFY,
     )
-    conn.call_timeout = p.timeout_seconds * 1000
+    conn.call_timeout = p.query_timeout_seconds * 1000
     if p.schema:
         conn.current_schema = p.schema
     return conn
 
 
 def _connect_mysql(p: ConnectionParams) -> DbApiConnection:
-    return pymysql.connect(
+    conn = pymysql.connect(
         host=p.host,
         port=p.port,
         user=p.username,
         password=p.password,
         database=p.schema or p.database,
         connect_timeout=p.timeout_seconds,
-        read_timeout=p.timeout_seconds,
-        write_timeout=p.timeout_seconds,
+        # Margen sobre el tiempo máximo de consulta, que aplica el servidor (ver query.py).
+        read_timeout=p.query_timeout_seconds + 30,
+        write_timeout=p.query_timeout_seconds + 30,
         ssl=ssl_context(p.tls_mode, p.ca_cert),
         charset="utf8mb4",
         autocommit=True,
     )
+    if p.read_only:
+        with conn.cursor() as cursor:
+            cursor.execute("SET SESSION TRANSACTION READ ONLY")
+    return conn
 
 
 _CONNECT = {

@@ -67,6 +67,10 @@ class DbConnection(IdMixin, TimestampMixin, Base):
     )
     default_schema: Mapped[str | None] = mapped_column(String(128))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    max_concurrency: Mapped[int | None] = mapped_column(Integer)
+    """Consultas simultáneas como máximo; sin valor, ``CM_CONNECTIONS__POOL_MAX_SIZE``."""
+    query_timeout_seconds: Mapped[int | None] = mapped_column(Integer)
+    max_rows: Mapped[int | None] = mapped_column(BigInteger)
 
     server: Mapped[DbServer] = relationship()
     credential: Mapped[DbCredential] = relationship()

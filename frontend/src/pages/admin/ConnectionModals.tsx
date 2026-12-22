@@ -1,6 +1,7 @@
 import {
   Alert,
   Button,
+  Fieldset,
   Group,
   Modal,
   NumberInput,
@@ -324,7 +325,13 @@ interface ConnectionValues {
   credential_id: string | null
   default_schema: string
   is_active: boolean
+  max_concurrency: number | string
+  query_timeout_seconds: number | string
+  max_rows: number | string
 }
+
+/** Valor de un NumberInput opcional: vacío ⇒ null (se usa el valor por defecto). */
+const optionalNumber = (v: number | string) => (typeof v === 'number' ? v : null)
 
 export function ConnectionModal({
   connection,
@@ -371,6 +378,9 @@ function ConnectionForm({
       credential_id: connection ? String(connection.credential.id) : null,
       default_schema: connection?.default_schema ?? '',
       is_active: connection?.is_active ?? true,
+      max_concurrency: connection?.max_concurrency ?? '',
+      query_timeout_seconds: connection?.query_timeout_seconds ?? '',
+      max_rows: connection?.max_rows ?? '',
     },
     validate: { name: required, server_id: required, credential_id: required },
     onValuesChange: () => test.reset(),
@@ -392,6 +402,9 @@ function ConnectionForm({
               credential_id: Number(v.credential_id),
               default_schema: v.default_schema.trim() || null,
               is_active: v.is_active,
+              max_concurrency: optionalNumber(v.max_concurrency),
+              query_timeout_seconds: optionalNumber(v.query_timeout_seconds),
+              max_rows: optionalNumber(v.max_rows),
             },
           },
           {
@@ -442,6 +455,35 @@ function ConnectionForm({
           description={t('connections.connection.activeHelp')}
           {...form.getInputProps('is_active', { type: 'checkbox' })}
         />
+        <Fieldset legend={t('connections.connection.limits')}>
+          <Text size="xs" c="dimmed" mb="xs">
+            {t('connections.connection.limitsHelp')}
+          </Text>
+          <Group grow align="start">
+            <NumberInput
+              label={t('connections.connection.maxConcurrency')}
+              min={1}
+              max={100}
+              allowDecimal={false}
+              {...form.getInputProps('max_concurrency')}
+            />
+            <NumberInput
+              label={t('connections.connection.queryTimeout')}
+              min={1}
+              max={86400}
+              allowDecimal={false}
+              {...form.getInputProps('query_timeout_seconds')}
+            />
+            <NumberInput
+              label={t('connections.connection.maxRows')}
+              min={1}
+              allowDecimal={false}
+              thousandSeparator="."
+              decimalSeparator=","
+              {...form.getInputProps('max_rows')}
+            />
+          </Group>
+        </Fieldset>
         <TestResultAlert result={test.data} />
         <Group justify="space-between">
           <Button

@@ -48,6 +48,9 @@ Schema = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_$#]*
 DbUsername = Field(min_length=1, max_length=128)
 DbPassword = Field(min_length=1, max_length=256)
 CaCert = Field(max_length=65536)
+MaxConcurrency = Field(ge=1, le=100, description="Consultas simultáneas como máximo.")
+QueryTimeout = Field(ge=1, le=86400, description="Segundos como máximo por consulta.")
+MaxRows = Field(ge=1, le=1_000_000_000, description="Filas como máximo por resultado.")
 
 
 def _check_ca(value: str | None) -> str | None:
@@ -178,6 +181,9 @@ class ConnectionCreate(BaseModel):
     credential_id: int
     default_schema: Annotated[str, Schema] | None = None
     is_active: bool = True
+    max_concurrency: Annotated[int, MaxConcurrency] | None = None
+    query_timeout_seconds: Annotated[int, QueryTimeout] | None = None
+    max_rows: Annotated[int, MaxRows] | None = None
 
 
 class ConnectionUpdate(BaseModel):
@@ -187,6 +193,9 @@ class ConnectionUpdate(BaseModel):
     credential_id: int | None = None
     default_schema: Annotated[str, Schema] | None = None
     is_active: bool | None = None
+    max_concurrency: Annotated[int, MaxConcurrency] | None = None
+    query_timeout_seconds: Annotated[int, QueryTimeout] | None = None
+    max_rows: Annotated[int, MaxRows] | None = None
 
 
 class ServerRef(BaseModel):
@@ -213,6 +222,9 @@ class ConnectionOut(BaseModel):
     credential: CredentialRef
     default_schema: str | None
     is_active: bool
+    max_concurrency: int | None
+    query_timeout_seconds: int | None
+    max_rows: int | None
     updated_at: dt.datetime
 
     @classmethod
@@ -234,6 +246,9 @@ class ConnectionOut(BaseModel):
             credential=CredentialRef(id=c.id, name=c.name, username=c.username),
             default_schema=connection.default_schema,
             is_active=connection.is_active,
+            max_concurrency=connection.max_concurrency,
+            query_timeout_seconds=connection.query_timeout_seconds,
+            max_rows=connection.max_rows,
             updated_at=connection.updated_at,
         )
 
@@ -343,12 +358,14 @@ def _run_test(
     credential: DbCredential,
     schema: str | None,
 ) -> ProbeResult:
+    timeout = settings.connections.test_timeout_seconds
     params = params_for(
         box,
         server,
         credential,
         schema=schema,
-        timeout_seconds=settings.connections.test_timeout_seconds,
+        timeout_seconds=timeout,
+        query_timeout_seconds=timeout,
     )
     return probe_connection(params)
 
@@ -620,6 +637,9 @@ def create_connection(
         credential=_credential(db, body.credential_id),
         default_schema=body.default_schema,
         is_active=body.is_active,
+        max_concurrency=body.max_concurrency,
+        query_timeout_seconds=body.query_timeout_seconds,
+        max_rows=body.max_rows,
     )
     db.add(connection)
     db.flush()
@@ -647,7 +667,8 @@ def get_connection(connection_id: int, db: SessionDep, _: ConnectionsAdmin) -> C
     summary="Modificar una conexión",
     responses={409: {"model": ErrorResponse}},
 )
-def update_connection(
+def update_connection(  # noqa: PLR0917 (parámetros de ruta, cuerpo y dependencias)
+    request: Request,
     connection_id: int,
     body: ConnectionUpdate,
     db: SessionDep,
@@ -669,6 +690,9 @@ def update_connection(
         connection.default_schema = changes["default_schema"]
     if changes.get("is_active") is not None:
         connection.is_active = changes["is_active"]
+    for limit in ("max_concurrency", "query_timeout_seconds", "max_rows"):
+        if limit in changes:
+            setattr(connection, limit, changes[limit])
     db.flush()
     _audit(
         audit,
@@ -678,6 +702,7 @@ def update_connection(
         connection,
         {"changes": changes},
     )
+    request.app.state.pools.discard(connection.id)
     return ConnectionOut.of(connection)
 
 
@@ -687,9 +712,10 @@ def update_connection(
     summary="Borrar una conexión",
 )
 def delete_connection(
-    connection_id: int, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep
+    request: Request, connection_id: int, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep
 ) -> None:
     connection = _connection(db, connection_id)
+    request.app.state.pools.discard(connection.id)
     _audit(audit, AuditAction.CONNECTION_DELETE, actor, AuditObjectType.CONNECTION, connection)
     db.delete(connection)
 

@@ -302,3 +302,36 @@ def test_rotacion_de_la_clave_maestra(
     app.state.secret_box = nueva
     assert admin.get("/api/v1/db-credentials").json()[0]["needs_rotation"] is False
     assert admin.post(f"/api/v1/connections/{conexion['id']}/test").json()["ok"] is True
+
+
+def test_limites_por_conexion_y_pool(
+    admin: TestClient, postgres_db: DbParams, migrated_engine: Engine, app: FastAPI
+) -> None:
+    from cuadro_mando.connections import pool_for, query_limits  # noqa: PLC0415
+    from cuadro_mando.connectors.pool import ConnectionBusyError  # noqa: PLC0415
+    from cuadro_mando.connectors.query import execute  # noqa: PLC0415
+    from cuadro_mando.db.models import DbConnection  # noqa: PLC0415
+
+    creada = _connection(admin, postgres_db, max_concurrency=1, max_rows=3)
+    assert (creada["max_concurrency"], creada["max_rows"]) == (1, 3)
+    assert creada["query_timeout_seconds"] is None
+
+    settings = app.state.settings.connections
+    with Session(migrated_engine) as db:
+        conexion = db.get_one(DbConnection, creada["id"])
+        pool = pool_for(app.state.pools, app.state.secret_box, conexion, settings)
+        limites = query_limits(conexion, settings)
+        with pool.connection() as conn:
+            flujo = execute(
+                conn, pool.params.engine, "SELECT generate_series(1, 10) AS n", limits=limites
+            )
+            assert flujo.table().num_rows == 3
+            assert flujo.truncated
+            pool.acquire_timeout = 0.1
+            with pytest.raises(ConnectionBusyError), pool.connection():
+                pass
+        assert pool.idle == 1
+
+    # Al modificar la conexión se descarta su pool.
+    admin.patch(f"/api/v1/connections/{creada['id']}", json={"max_concurrency": 2})
+    assert pool.idle == 0

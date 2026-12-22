@@ -705,6 +705,12 @@ export interface components {
              * @default true
              */
             is_active: boolean;
+            /** Max Concurrency */
+            max_concurrency?: number | null;
+            /** Query Timeout Seconds */
+            query_timeout_seconds?: number | null;
+            /** Max Rows */
+            max_rows?: number | null;
         };
         /** ConnectionOut */
         ConnectionOut: {
@@ -720,6 +726,12 @@ export interface components {
             default_schema: string | null;
             /** Is Active */
             is_active: boolean;
+            /** Max Concurrency */
+            max_concurrency: number | null;
+            /** Query Timeout Seconds */
+            query_timeout_seconds: number | null;
+            /** Max Rows */
+            max_rows: number | null;
             /**
              * Updated At
              * Format: date-time
@@ -772,6 +784,12 @@ export interface components {
             default_schema?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+            /** Max Concurrency */
+            max_concurrency?: number | null;
+            /** Query Timeout Seconds */
+            query_timeout_seconds?: number | null;
+            /** Max Rows */
+            max_rows?: number | null;
         };
         /** CredentialCreate */
         CredentialCreate: {
