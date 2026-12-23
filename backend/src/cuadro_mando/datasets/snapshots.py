@@ -150,7 +150,7 @@ def prune(db: Session, storage: Storage, dataset: Dataset, keep: int) -> int:
     oldest = kept[-1].started_at if kept else None
     removed = 0
     for snapshot in snapshots:
-        if snapshot in kept or snapshot.status == SnapshotStatus.RUNNING:
+        if snapshot in kept or snapshot.status in {SnapshotStatus.RUNNING, SnapshotStatus.QUEUED}:
             continue
         if snapshot.status == SnapshotStatus.FAILED and (
             oldest is None or snapshot.started_at >= oldest
@@ -161,6 +161,35 @@ def prune(db: Session, storage: Storage, dataset: Dataset, keep: int) -> int:
         db.delete(snapshot)
         removed += 1
     return removed
+
+
+def new_snapshot(
+    dataset: Dataset,
+    trigger: str,
+    triggered_by: str | None,
+    status: SnapshotStatus = SnapshotStatus.RUNNING,
+) -> DatasetSnapshot:
+    return DatasetSnapshot(
+        dataset_id=dataset.id,
+        status=status,
+        started_at=utcnow(),
+        trigger_type=trigger,
+        triggered_by=triggered_by,
+        truncated=False,
+        attempt=1,
+    )
+
+
+def queue_snapshot(
+    db: Session, query: SavedQuery, trigger: str, triggered_by: str | None
+) -> DatasetSnapshot:
+    """Snapshot «en cola» para una ejecución que hará un worker (se ve en el historial)."""
+    snapshot = new_snapshot(
+        dataset_for_query(db, query), trigger, triggered_by, status=SnapshotStatus.QUEUED
+    )
+    db.add(snapshot)
+    db.flush()
+    return snapshot
 
 
 def materialize(
@@ -174,24 +203,24 @@ def materialize(
     settings: DatasetsSettings,
     trigger: str = "manual",
     triggered_by: str | None = None,
+    snapshot: DatasetSnapshot | None = None,
+    attempt: int = 1,
 ) -> DatasetSnapshot:
     """Ejecuta ``query`` y guarda el resultado como snapshot de su dataset.
 
-    Hace *commit* al empezar (el snapshot aparece «en curso») y al terminar. Si falla, el snapshot
-    queda como fallido con el error y el dataset sigue sirviendo el anterior.
+    ``snapshot`` es uno ya creado «en cola» (ver ``queue_snapshot``); sin él se crea. Hace *commit*
+    al empezar (el snapshot pasa a «en curso») y al terminar. Si falla, el snapshot queda como
+    fallido con el error y el dataset sigue sirviendo el anterior.
     """
     engine = pool.params.engine
     parameters = [ParameterDef.model_validate(p) for p in query.parameters]
     dataset = dataset_for_query(db, query)
-    snapshot = DatasetSnapshot(
-        dataset_id=dataset.id,
-        status=SnapshotStatus.RUNNING,
-        started_at=utcnow(),
-        trigger_type=trigger,
-        triggered_by=triggered_by,
-        truncated=False,
-    )
-    db.add(snapshot)
+    if snapshot is None:
+        snapshot = new_snapshot(dataset, trigger, triggered_by)
+        db.add(snapshot)
+    snapshot.status = SnapshotStatus.RUNNING
+    snapshot.started_at = utcnow()
+    snapshot.attempt = attempt
     db.commit()
     start = time.perf_counter()
     try:

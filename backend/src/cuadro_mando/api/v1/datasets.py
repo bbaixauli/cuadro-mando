@@ -70,6 +70,7 @@ class SnapshotOut(BaseModel):
     parameters: dict[str, Any] | None
     trigger: str
     triggered_by: str | None
+    attempt: int
     error: str | None
 
     @classmethod
@@ -87,6 +88,7 @@ class SnapshotOut(BaseModel):
             parameters=s.parameters,
             trigger=s.trigger_type,
             triggered_by=s.triggered_by,
+            attempt=s.attempt,
             error=s.error,
         )
 

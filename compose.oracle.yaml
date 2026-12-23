@@ -28,5 +28,11 @@ services:
   api:
     environment: *oracle-url
 
+  worker:
+    environment: *oracle-url
+
+  scheduler:
+    environment: *oracle-url
+
 volumes:
   oracle-data:

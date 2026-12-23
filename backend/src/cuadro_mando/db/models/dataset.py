@@ -6,7 +6,7 @@ import datetime as dt
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, Integer, String
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from cuadro_mando.db.base import Base, IdMixin, TimestampMixin
@@ -24,6 +24,8 @@ class DatasetKind(StrEnum):
 
 
 class SnapshotStatus(StrEnum):
+    QUEUED = "queued"
+    """En cola, esperando a un worker."""
     RUNNING = "running"
     SUCCESS = "success"
     FAILED = "failed"
@@ -71,4 +73,6 @@ class DatasetSnapshot(IdMixin, Base):
     trigger_type: Mapped[str] = mapped_column(String(16), default="manual")
     """Qué lo lanzó: ``schedule``, ``manual``, ``api``…"""
     triggered_by: Mapped[str | None] = mapped_column(String(100))
+    attempt: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
+    """Intento (los fallos de la fuente se reintentan con espera creciente)."""
     error: Mapped[str | None] = mapped_column(String(2000))

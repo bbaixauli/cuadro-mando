@@ -26,6 +26,7 @@ from cuadro_mando.connectors.pool import PoolRegistry
 from cuadro_mando.crypto import SecretBox
 from cuadro_mando.datasets.storage import storage_from_settings
 from cuadro_mando.db.engine import engine_from_settings, session_factory
+from cuadro_mando.jobs.tasks import Jobs
 from cuadro_mando.logging_config import configure_logging
 from cuadro_mando.schema_cache import SchemaCache
 
@@ -51,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             redis_client, settings.connections.schema_cache_seconds
         )
         app.state.storage = storage_from_settings(settings.storage)
+        app.state.jobs = Jobs(settings)
 
         def check_database() -> None:
             with engine.connect() as conn:
@@ -66,6 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             app.state.pools.close_all()
+            app.state.jobs.close()
             redis_client.close()
             engine.dispose()
             log.info("parada")

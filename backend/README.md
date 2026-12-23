@@ -300,6 +300,30 @@ por la API llegarán en M3. Un dataset de consulta tiene los permisos de la cons
   y `/datasets/{id}/snapshots`.
 - Al borrar una consulta se borran su dataset, sus snapshots y sus ficheros.
 
+## Ejecución planificada
+
+Las consultas se ejecutan **en segundo plano**, fuera de la API, con dos procesos más
+(`cuadro_mando/jobs/`, servicios `worker` y `scheduler` de compose):
+
+- **Planificación** (`GET|PUT|DELETE /api/v1/queries/{id}/schedule`, permiso de edición):
+  expresión cron de 5 campos, zona horaria (por defecto `CM_WORKER__TIMEZONE`), valores de los
+  parámetros, activa o no y reintentos. La respuesta incluye la próxima ejecución.
+- **Ejecutar ahora** (`POST /api/v1/queries/{id}/run`, 202): crea un snapshot `queued` y lo
+  encola. Si ya hay uno en cola o en curso devuelve 409 `already_running`.
+- **`cuadro-mando-scheduler`**: APScheduler lee las planificaciones de la BBDD cada
+  `CM_WORKER__SYNC_SECONDS` y, al vencer una, crea el snapshot `queued` y lo encola. Puede haber
+  varias réplicas: un cerrojo en Redis (`cm:planificador`, renovado) hace que solo una planifique;
+  si cae, otra toma el relevo.
+- **`cuadro-mando-worker`**: worker de Dramatiq sobre Redis, con `CM_WORKER__THREADS` hilos. Se
+  escala con más réplicas (`docker compose up --scale worker=3`).
+  - **Reintentos** con espera exponencial (`CM_WORKER__MIN_BACKOFF_SECONDS` a `…_MAX_…`) solo
+    si falla el origen; cada intento queda en el snapshot (`attempt`).
+  - **Concurrencia por conexión**: no se ejecutan a la vez más consultas que la concurrencia máxima
+    de la conexión (semáforo distribuido en Redis); el resto se reencola sin gastar
+    reintentos.
+- Ambos escriben un latido en `/tmp/cuadro-mando-<proceso>.heartbeat` que comprueba el
+  healthcheck (`python -m cuadro_mando.healthcheck --heartbeat <fichero>`).
+
 ### Clave maestra y cifrado
 
 Las contraseñas se cifran con AES-256-GCM (`cuadro_mando.crypto`) y **nunca** salen por la API ni

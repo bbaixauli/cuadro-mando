@@ -22,6 +22,7 @@ from cuadro_mando.db.models.role import (
     RolePermission,
     user_role,
 )
+from cuadro_mando.db.models.schedule import QuerySchedule
 from cuadro_mando.db.models.token import ApiToken
 from cuadro_mando.db.models.user import AuthSource, User, UserSession
 
@@ -38,6 +39,7 @@ __all__ = [
     "DbCredential",
     "DbServer",
     "ObjectGrant",
+    "QuerySchedule",
     "Role",
     "RoleLdapGroup",
     "RolePermission",

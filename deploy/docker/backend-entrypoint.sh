@@ -6,7 +6,8 @@
 # SSL_CERT_FILE / REQUESTS_CA_BUNDLE / CURL_CA_BUNDLE. Funciona sin root y con sistema de ficheros
 # de solo lectura (usa /tmp).
 #
-# Órdenes: api (por defecto) | migrate | db <args de cuadro-mando-db> | <cualquier otro comando>
+# Órdenes: api (por defecto) | worker | scheduler | migrate | db <args de cuadro-mando-db> |
+#          <cualquier otro comando>
 set -eu
 
 ca_dir="${CM_EXTRA_CA_DIR:-/certs}"
@@ -30,6 +31,12 @@ case "$cmd" in
             cuadro-mando-db upgrade
         fi
         exec cuadro-mando-api "$@"
+        ;;
+    worker)
+        exec cuadro-mando-worker "$@"
+        ;;
+    scheduler)
+        exec cuadro-mando-scheduler "$@"
         ;;
     migrate)
         exec cuadro-mando-db upgrade "$@"
