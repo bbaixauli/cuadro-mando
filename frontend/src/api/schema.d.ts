@@ -844,6 +844,63 @@ export interface paths {
         patch: operations["update_query_api_v1_queries__query_id__patch"];
         trace?: never;
     };
+    "/api/v1/queries/{query_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Versiones de una consulta
+         * @description La más reciente primero. Cada cambio guardado en el nombre, la descripción, la conexión, el SQL, los parámetros o las columnas crea una versión.
+         */
+        get: operations["list_query_versions_api_v1_queries__query_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/queries/{query_id}/versions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Obtener una versión de una consulta */
+        get: operations["get_query_version_api_v1_queries__query_id__versions__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/queries/{query_id}/versions/{number}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restaurar una versión de una consulta
+         * @description Crea una versión nueva con la definición de la indicada (el historial no se reescribe). El SQL y los parámetros se validan de nuevo.
+         */
+        post: operations["restore_query_version_api_v1_queries__query_id__versions__number__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sharing/{object_type}/{object_id}": {
         parameters: {
             query?: never;
@@ -1784,7 +1841,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request" | "ldap.test";
+        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.restore" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request" | "ldap.test";
         /** AuditCatalog */
         AuditCatalog: {
             /** Actions */
@@ -3223,6 +3280,9 @@ export interface components {
             updated_at: string;
             /** Permissions */
             permissions: components["schemas"]["ObjectPermission"][];
+            /** Version */
+            version: number;
+            retention: components["schemas"]["RetentionOut"];
             /** Sql */
             sql: string;
             /** Parameters */
@@ -3272,6 +3332,59 @@ export interface components {
             on_demand?: boolean | null;
             /** On Demand Interval */
             on_demand_interval?: number | null;
+            /** @description Retención propia de los snapshots; `null` explícito vuelve a la general. No crea versión. Se aplica al momento. */
+            retention?: components["schemas"]["RetentionIn"] | null;
+        };
+        /** QueryVersionDetail */
+        QueryVersionDetail: {
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Restored From */
+            restored_from: number | null;
+            /** Changes */
+            changes: string[];
+            /** Current */
+            current: boolean;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            connection: components["schemas"]["VersionConnectionRef"];
+            /** Sql */
+            sql: string;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            }[];
+            /** Columns */
+            columns: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** QueryVersionSummary */
+        QueryVersionSummary: {
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Restored From */
+            restored_from: number | null;
+            /** Changes */
+            changes: string[];
+            /** Current */
+            current: boolean;
         };
         /** ResultColumnOut */
         ResultColumnOut: {
@@ -3281,6 +3394,47 @@ export interface components {
             /** Source Type */
             source_type: string;
         };
+        /**
+         * RetentionIn
+         * @description Retención de los snapshots: ver ``cuadro_mando.datasets.retention``.
+         */
+        RetentionIn: {
+            /**
+             * Last
+             * @description Últimos snapshots correctos, siempre.
+             */
+            last: number;
+            /**
+             * Daily
+             * @description Días (el último de cada uno).
+             * @default 0
+             */
+            daily: number;
+            /**
+             * Weekly
+             * @description Semanas ISO (el último de cada).
+             * @default 0
+             */
+            weekly: number;
+            /**
+             * Monthly
+             * @description Meses (el último de cada uno).
+             * @default 0
+             */
+            monthly: number;
+        };
+        /** RetentionOut */
+        RetentionOut: {
+            /** Custom */
+            custom: boolean;
+            policy: components["schemas"]["RetentionIn"];
+            default: components["schemas"]["RetentionIn"];
+        };
+        /**
+         * RetentionReason
+         * @enum {string}
+         */
+        RetentionReason: "last" | "daily" | "weekly" | "monthly";
         /** RoleCreate */
         RoleCreate: {
             /** Name */
@@ -3474,6 +3628,8 @@ export interface components {
             parameters: {
                 [key: string]: unknown;
             } | null;
+            /** Query Version */
+            query_version: number | null;
             /** Trigger */
             trigger: string;
             /** Triggered By */
@@ -3482,6 +3638,11 @@ export interface components {
             attempt: number;
             /** Error */
             error: string | null;
+            /**
+             * Retention
+             * @description Por qué se conserva (últimos, diaria, semanal, mensual): ver la retención de la consulta. Vacío en los que no son correctos.
+             */
+            retention?: components["schemas"]["RetentionReason"][];
             /**
              * Progress Rows
              * @description Filas escritas hasta ahora (solo en ejecuciones en curso).
@@ -3809,6 +3970,8 @@ export interface components {
             parameters: {
                 [key: string]: unknown;
             } | null;
+            /** Query Version */
+            query_version: number | null;
             /** Trigger */
             trigger: string;
             /** Triggered By */
@@ -3817,6 +3980,11 @@ export interface components {
             attempt: number;
             /** Error */
             error: string | null;
+            /**
+             * Retention
+             * @description Por qué se conserva (últimos, diaria, semanal, mensual): ver la retención de la consulta. Vacío en los que no son correctos.
+             */
+            retention?: components["schemas"]["RetentionReason"][];
         };
         /**
          * SnapshotStatus
@@ -4285,6 +4453,15 @@ export interface components {
             value_column?: string | null;
             /** Label Column */
             label_column?: string | null;
+        };
+        /** VersionConnectionRef */
+        VersionConnectionRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Exists */
+            exists: boolean;
         };
         /** ViewAsRequest */
         ViewAsRequest: {
@@ -8648,6 +8825,236 @@ export interface operations {
                 "application/json": components["schemas"]["QueryUpdate"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_query_versions_api_v1_queries__query_id__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryVersionSummary"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_query_version_api_v1_queries__query_id__versions__number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: number;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryVersionDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restore_query_version_api_v1_queries__query_id__versions__number__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: number;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

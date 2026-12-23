@@ -16,7 +16,7 @@ from cuadro_mando.db.models.connection import (
 from cuadro_mando.db.models.dashboard import Dashboard
 from cuadro_mando.db.models.dataset import Dataset, DatasetKind, DatasetSnapshot, SnapshotStatus
 from cuadro_mando.db.models.export import DatasetExport
-from cuadro_mando.db.models.query import SavedQuery
+from cuadro_mando.db.models.query import SavedQuery, SavedQueryVersion
 from cuadro_mando.db.models.role import (
     ObjectGrant,
     Role,
@@ -60,6 +60,7 @@ __all__ = [
     "RolePermission",
     "RowRuleSource",
     "SavedQuery",
+    "SavedQueryVersion",
     "ServerEngine",
     "SnapshotStatus",
     "TlsMode",

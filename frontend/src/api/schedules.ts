@@ -6,8 +6,11 @@ export type Schedule = components['schemas']['ScheduleOut']
 export type ScheduleIn = components['schemas']['ScheduleIn']
 export type Snapshot = components['schemas']['RunOut']
 export type SnapshotStatus = components['schemas']['SnapshotStatus']
+export type RetentionReason = components['schemas']['RetentionReason']
 
 const key = (queryId: number) => ['saved-queries', 'detail', queryId, 'jobs'] as const
+/** Clave del historial de ejecuciones (para refrescarlo tras cambiar la retención). */
+export const runsKey = (queryId: number) => [...key(queryId), 'runs'] as const
 const path = (queryId: number) => ({ params: { path: { query_id: queryId } } })
 
 /** Mientras haya ejecuciones en cola o en curso se refresca el historial. */

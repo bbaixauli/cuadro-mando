@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -24,12 +25,19 @@ from cuadro_mando.config import DatasetsSettings
 from cuadro_mando.connectors.errors import SourceError
 from cuadro_mando.connectors.pool import ConnectionPool
 from cuadro_mando.connectors.query import QueryLimits, QueryStream, execute
+from cuadro_mando.datasets.retention import (
+    Candidate,
+    RetentionPolicy,
+    RetentionReason,
+    retained,
+)
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import (
     Dataset,
     DatasetExport,
     DatasetKind,
     DatasetSnapshot,
+    QuerySchedule,
     SavedQuery,
     SnapshotStatus,
 )
@@ -40,6 +48,8 @@ from cuadro_mando.queries.sql import bind
 from cuadro_mando.tables.choices import load_parameters
 
 log = structlog.get_logger(__name__)
+
+UTC_ZONE = ZoneInfo("UTC")
 
 
 class RunCancelledError(Exception):
@@ -161,22 +171,75 @@ def delete_files(db: Session, storage: Storage, query: SavedQuery) -> None:
             storage.delete(path)
 
 
-def prune(db: Session, storage: Storage, dataset: Dataset, keep: int) -> int:
-    """Borra los snapshots correctos más antiguos que los ``keep`` últimos, y los fallidos
-    anteriores al más antiguo que se conserva. Devuelve cuántos ha borrado."""
-    snapshots = list(
+def retention_for(
+    db: Session, query: SavedQuery, settings: DatasetsSettings, default_timezone: str
+) -> tuple[RetentionPolicy, ZoneInfo]:
+    """Política de retención de la consulta (la suya o la general) y la zona horaria en que se
+    cuentan los días: la de su planificación o ``default_timezone``."""
+    policy = RetentionPolicy.from_json(query.retention) if query.retention else settings.retention()
+    timezone = db.scalar(select(QuerySchedule.timezone).where(QuerySchedule.query_id == query.id))
+    return policy, ZoneInfo(timezone or default_timezone)
+
+
+def _by_age(db: Session, dataset: Dataset) -> list[DatasetSnapshot]:
+    return list(
         db.scalars(
             select(DatasetSnapshot)
             .where(DatasetSnapshot.dataset_id == dataset.id)
             .order_by(DatasetSnapshot.started_at.desc(), DatasetSnapshot.id.desc())
         )
     )
+
+
+def retention_reasons(
+    snapshots: list[DatasetSnapshot], policy: RetentionPolicy, tz: ZoneInfo
+) -> dict[int, set[RetentionReason]]:
+    """Por qué se conserva cada snapshot correcto de ``snapshots`` (ver ``retention.retained``)."""
+    return retained(
+        (
+            Candidate(s.id, s.started_at)
+            for s in snapshots
+            if s.status == SnapshotStatus.SUCCESS and s.path
+        ),
+        policy,
+        tz,
+    )
+
+
+def dataset_retention(
+    db: Session, dataset: Dataset, settings: DatasetsSettings, default_timezone: str
+) -> dict[int, set[RetentionReason]]:
+    """Razones de conservación de los snapshots de un dataset de consulta (vacío para los
+    demás, que conservan solo los últimos)."""
+    if dataset.query is None:
+        return {}
+    policy, tz = retention_for(db, dataset.query, settings, default_timezone)
+    return retention_reasons(_by_age(db, dataset), policy, tz)
+
+
+def prune(
+    db: Session,
+    storage: Storage,
+    dataset: Dataset,
+    policy: RetentionPolicy,
+    tz: ZoneInfo = UTC_ZONE,
+) -> int:
+    """Borra los snapshots correctos que no conserva ``policy`` (nunca el actual), y los fallidos
+    o cancelados anteriores al más antiguo de los ``policy.last`` últimos correctos. Devuelve
+    cuántos ha borrado."""
+    snapshots = _by_age(db, dataset)
+    keep = set(retention_reasons(snapshots, policy, tz))
+    if dataset.current_snapshot_id is not None:
+        keep.add(dataset.current_snapshot_id)
     ok = [s for s in snapshots if s.status == SnapshotStatus.SUCCESS]
-    kept = ok[:keep]
-    oldest = kept[-1].started_at if kept else None
+    recent = ok[: max(policy.last, 1)]
+    oldest = recent[-1].started_at if recent else None
     removed = 0
     for snapshot in snapshots:
-        if snapshot in kept or snapshot.status in {SnapshotStatus.RUNNING, SnapshotStatus.QUEUED}:
+        if snapshot.id in keep or snapshot.status in {
+            SnapshotStatus.RUNNING,
+            SnapshotStatus.QUEUED,
+        }:
             continue
         if snapshot.status in {SnapshotStatus.FAILED, SnapshotStatus.CANCELLED} and (
             oldest is None or snapshot.started_at >= oldest
@@ -232,13 +295,15 @@ def materialize(
     snapshot: DatasetSnapshot | None = None,
     attempt: int = 1,
     on_batch: OnBatch | None = None,
+    timezone: str = "UTC",
 ) -> DatasetSnapshot:
     """Ejecuta ``query`` y guarda el resultado como snapshot de su dataset.
 
     ``snapshot`` es uno ya creado «en cola» (ver ``queue_snapshot``); sin él se crea. Hace *commit*
     al empezar (el snapshot pasa a «en curso») y al terminar. Si falla, el snapshot queda como
     fallido con el error y el dataset sigue sirviendo el anterior; si ``on_batch`` lanza
-    ``RunCancelledError``, queda como cancelado.
+    ``RunCancelledError``, queda como cancelado. Después aplica la retención de la consulta
+    (``timezone`` es la zona horaria por defecto para contar los días).
     """
     engine = pool.params.engine
     parameters = load_parameters(db, query.parameters)
@@ -255,6 +320,7 @@ def materialize(
         resolved = resolve_values(parameters, values, engine)
         stored = {k: json_value(v) for k, v in resolved.items()}
         snapshot.parameters = stored
+        snapshot.query_version = query.version
         snapshot.sql_hash = sql_hash(query.sql_text, stored)
         bound = bind(query.sql_text, engine, resolved)
         path = snapshot_path(dataset.id, snapshot.id)
@@ -288,6 +354,6 @@ def materialize(
     snapshot.finished_at = utcnow()
     snapshot.duration_ms = round((time.perf_counter() - start) * 1000)
     db.flush()
-    prune(db, storage, dataset, settings.keep_snapshots)
+    prune(db, storage, dataset, *retention_for(db, query, settings, timezone))
     db.commit()
     return snapshot

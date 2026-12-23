@@ -5505,6 +5505,306 @@
         }
       }
     },
+    "/api/v1/queries/{query_id}/versions": {
+      "get": {
+        "tags": [
+          "consultas"
+        ],
+        "summary": "Versiones de una consulta",
+        "description": "La más reciente primero. Cada cambio guardado en el nombre, la descripción, la conexión, el SQL, los parámetros o las columnas crea una versión.",
+        "operationId": "list_query_versions_api_v1_queries__query_id__versions_get",
+        "parameters": [
+          {
+            "name": "query_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Query Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QueryVersionSummary"
+                  },
+                  "title": "Response List Query Versions Api V1 Queries  Query Id  Versions Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/queries/{query_id}/versions/{number}": {
+      "get": {
+        "tags": [
+          "consultas"
+        ],
+        "summary": "Obtener una versión de una consulta",
+        "operationId": "get_query_version_api_v1_queries__query_id__versions__number__get",
+        "parameters": [
+          {
+            "name": "query_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Query Id"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryVersionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/queries/{query_id}/versions/{number}/restore": {
+      "post": {
+        "tags": [
+          "consultas"
+        ],
+        "summary": "Restaurar una versión de una consulta",
+        "description": "Crea una versión nueva con la definición de la indicada (el historial no se reescribe). El SQL y los parámetros se validan de nuevo.",
+        "operationId": "restore_query_version_api_v1_queries__query_id__versions__number__restore_post",
+        "parameters": [
+          {
+            "name": "query_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Query Id"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/api/v1/sharing/{object_type}/{object_id}": {
       "get": {
         "tags": [
@@ -11459,6 +11759,7 @@
           "query.create",
           "query.update",
           "query.delete",
+          "query.restore",
           "query.preview",
           "query.run",
           "dataset.download",
@@ -15361,6 +15662,13 @@
             "type": "array",
             "title": "Permissions"
           },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "retention": {
+            "$ref": "#/components/schemas/RetentionOut"
+          },
           "sql": {
             "type": "string",
             "title": "Sql"
@@ -15408,6 +15716,8 @@
           "owner",
           "updated_at",
           "permissions",
+          "version",
+          "retention",
           "sql",
           "parameters",
           "columns",
@@ -15581,10 +15891,177 @@
               }
             ],
             "title": "On Demand Interval"
+          },
+          "retention": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetentionIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Retención propia de los snapshots; `null` explícito vuelve a la general. No crea versión. Se aplica al momento."
           }
         },
         "type": "object",
         "title": "QueryUpdate"
+      },
+      "QueryVersionDetail": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From"
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "connection": {
+            "$ref": "#/components/schemas/VersionConnectionRef"
+          },
+          "sql": {
+            "type": "string",
+            "title": "Sql"
+          },
+          "parameters": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Parameters"
+          },
+          "columns": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Columns"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "created_at",
+          "created_by",
+          "restored_from",
+          "changes",
+          "current",
+          "name",
+          "description",
+          "connection",
+          "sql",
+          "parameters",
+          "columns"
+        ],
+        "title": "QueryVersionDetail"
+      },
+      "QueryVersionSummary": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From"
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "created_at",
+          "created_by",
+          "restored_from",
+          "changes",
+          "current"
+        ],
+        "title": "QueryVersionSummary"
       },
       "ResultColumnOut": {
         "properties": {
@@ -15607,6 +16084,78 @@
           "source_type"
         ],
         "title": "ResultColumnOut"
+      },
+      "RetentionIn": {
+        "properties": {
+          "last": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Last",
+            "description": "Últimos snapshots correctos, siempre."
+          },
+          "daily": {
+            "type": "integer",
+            "maximum": 3660.0,
+            "minimum": 0.0,
+            "title": "Daily",
+            "description": "Días (el último de cada uno).",
+            "default": 0
+          },
+          "weekly": {
+            "type": "integer",
+            "maximum": 520.0,
+            "minimum": 0.0,
+            "title": "Weekly",
+            "description": "Semanas ISO (el último de cada).",
+            "default": 0
+          },
+          "monthly": {
+            "type": "integer",
+            "maximum": 1200.0,
+            "minimum": 0.0,
+            "title": "Monthly",
+            "description": "Meses (el último de cada uno).",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "last"
+        ],
+        "title": "RetentionIn",
+        "description": "Retención de los snapshots: ver ``cuadro_mando.datasets.retention``."
+      },
+      "RetentionOut": {
+        "properties": {
+          "custom": {
+            "type": "boolean",
+            "title": "Custom"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/RetentionIn"
+          },
+          "default": {
+            "$ref": "#/components/schemas/RetentionIn"
+          }
+        },
+        "type": "object",
+        "required": [
+          "custom",
+          "policy",
+          "default"
+        ],
+        "title": "RetentionOut"
+      },
+      "RetentionReason": {
+        "type": "string",
+        "enum": [
+          "last",
+          "daily",
+          "weekly",
+          "monthly"
+        ],
+        "title": "RetentionReason"
       },
       "RoleCreate": {
         "properties": {
@@ -16211,6 +16760,17 @@
             ],
             "title": "Parameters"
           },
+          "query_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Version"
+          },
           "trigger": {
             "type": "string",
             "title": "Trigger"
@@ -16241,6 +16801,14 @@
             ],
             "title": "Error"
           },
+          "retention": {
+            "items": {
+              "$ref": "#/components/schemas/RetentionReason"
+            },
+            "type": "array",
+            "title": "Retention",
+            "description": "Por qué se conserva (últimos, diaria, semanal, mensual): ver la retención de la consulta. Vacío en los que no son correctos."
+          },
           "progress_rows": {
             "anyOf": [
               {
@@ -16266,6 +16834,7 @@
           "truncated",
           "sql_hash",
           "parameters",
+          "query_version",
           "trigger",
           "triggered_by",
           "attempt",
@@ -17215,6 +17784,17 @@
             ],
             "title": "Parameters"
           },
+          "query_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Version"
+          },
           "trigger": {
             "type": "string",
             "title": "Trigger"
@@ -17244,6 +17824,14 @@
               }
             ],
             "title": "Error"
+          },
+          "retention": {
+            "items": {
+              "$ref": "#/components/schemas/RetentionReason"
+            },
+            "type": "array",
+            "title": "Retention",
+            "description": "Por qué se conserva (últimos, diaria, semanal, mensual): ver la retención de la consulta. Vacío en los que no son correctos."
           }
         },
         "type": "object",
@@ -17258,6 +17846,7 @@
           "truncated",
           "sql_hash",
           "parameters",
+          "query_version",
           "trigger",
           "triggered_by",
           "attempt",
@@ -18647,6 +19236,29 @@
         "type": "object",
         "title": "ValuesSource",
         "description": "De dónde salen las opciones de un filtro de valores: una columna de un dataset o una\ntabla interna (valor y etiqueta)."
+      },
+      "VersionConnectionRef": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "exists"
+        ],
+        "title": "VersionConnectionRef"
       },
       "ViewAsRequest": {
         "properties": {

@@ -29,7 +29,8 @@ A diciembre de 2026:
   cabecera de la consulta (#95) y documentación (#87).
 - **Abiertas**: volumen de datasets del planificador (#105), estilos configurables (#96), cambios en
   la administración (#98) y nuevos mecanismos de exportación (#100).
-- **Futuro** (#38–#41): sin planificar.
+- **Futuro**: #39 (versionado y retención Abuelo‑Padre‑Hijo) en curso; ya están las versiones de
+  las consultas con diferencias y restauración, y la retención diaria, semanal y mensual. #38, #40 y #41 sin planificar.
 
 ## Fases y backlog
 

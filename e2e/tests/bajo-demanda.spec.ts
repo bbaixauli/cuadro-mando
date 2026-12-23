@@ -43,7 +43,7 @@ test('un usuario con permiso de ejecución lanza una consulta con parámetros ba
   await page.goto(`/consultas/${query.id}`)
   await page.getByRole('tab', { name: 'Planificación' }).click()
   await page.getByRole('switch', { name: 'Permitir ejecución bajo demanda' }).check()
-  await page.getByRole('button', { name: 'Aplicar' }).click()
+  await page.getByRole('button', { name: 'Aplicar', exact: true }).click()
   await expect(page.getByText('Ejecución bajo demanda actualizada')).toBeVisible()
 
   const context = await browser.newContext({ storageState: ANONYMOUS })

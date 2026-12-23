@@ -301,6 +301,7 @@ class Jobs:
                     snapshot=snapshot,
                     attempt=attempt,
                     on_batch=self._on_batch(query_id, enqueued_ms, snapshot),
+                    timezone=self.settings.worker.timezone,
                 )
                 self.redis.delete(progress_key(snapshot.id))
             self._audit_execution(db, query, result)

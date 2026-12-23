@@ -21,6 +21,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from cuadro_mando.datasets.retention import RetentionPolicy
 from cuadro_mando.datasets.snapshots import new_snapshot, prune, snapshot_path
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import AuditEvent, Dataset, SnapshotStatus
@@ -179,6 +180,6 @@ def refresh_audit_dataset(
     snapshot.duration_ms = round((time.perf_counter() - start) * 1000)
     dataset.current_snapshot_id = snapshot.id
     db.flush()
-    prune(db, storage, dataset, KEEP_SNAPSHOTS)
+    prune(db, storage, dataset, RetentionPolicy(last=KEEP_SNAPSHOTS))
     log.info("dataset_auditoria_actualizado", eventos=count, dias=days)
     return dataset

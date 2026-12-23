@@ -336,7 +336,10 @@ Snapshots de consultas y consultas sobre ellos (DuckDB).
 
 | Variable | Tipo | Por defecto | Descripción |
 | --- | --- | --- | --- |
-| `CM_DATASETS__KEEP_SNAPSHOTS` | entero, ≥ 1 y ≤ 1000 | `3` | Snapshots correctos que se conservan por dataset. |
+| `CM_DATASETS__KEEP_SNAPSHOTS` | entero, ≥ 1 y ≤ 1000 | `3` | Snapshots correctos más recientes que se conservan siempre por consulta. |
+| `CM_DATASETS__RETENTION_DAILY` | entero, ≥ 0 y ≤ 3660 | `0` | Retención diaria: el último snapshot de cada uno de estos días más recientes. |
+| `CM_DATASETS__RETENTION_WEEKLY` | entero, ≥ 0 y ≤ 520 | `0` | Retención semanal: el último de cada semana (ISO). |
+| `CM_DATASETS__RETENTION_MONTHLY` | entero, ≥ 0 y ≤ 1200 | `0` | Retención mensual: el último de cada mes. |
 | `CM_DATASETS__QUERY_MAX_ROWS` | entero, ≥ 1 y ≤ 1000000 | `10000` | Filas como máximo por consulta. |
 | `CM_DATASETS__DUCKDB_MEMORY_LIMIT` | texto | `1GB` | Memoria de DuckDB. |
 | `CM_DATASETS__DUCKDB_THREADS` | entero, ≥ 1 y ≤ 64 | `2` | Hilos de DuckDB por consulta sobre un dataset. |

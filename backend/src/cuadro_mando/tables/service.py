@@ -22,6 +22,7 @@ import structlog
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session
 
+from cuadro_mando.datasets.retention import RetentionPolicy
 from cuadro_mando.datasets.snapshots import new_snapshot, prune, snapshot_path
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import (
@@ -118,7 +119,7 @@ def publish(db: Session, storage: Storage, table: InternalTable, actor: str | No
     dataset.current_snapshot_id = snapshot.id
     table.updated_at = utcnow()
     db.flush()
-    prune(db, storage, dataset, KEEP_SNAPSHOTS)
+    prune(db, storage, dataset, RetentionPolicy(last=KEEP_SNAPSHOTS))
     log.info("tabla_publicada", tabla=table.id, filas=len(rows))
     return dataset
 

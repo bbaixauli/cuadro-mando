@@ -100,9 +100,28 @@ aplicación la lanza en segundo plano y guarda el resultado.
 - **Ejecutar**: lanza la consulta ahora. Si tiene parámetros, pide sus valores, con los de la
   planificación ya puestos. Quien solo tiene permiso de ejecución puede lanzarla si la consulta
   admite **ejecución bajo demanda**, y no más de una vez cada cierto tiempo.
-- **Historial**: cada ejecución con su estado, quién o qué la lanzó, los valores, la duración y las
-  filas. Una ejecución en cola o en curso se puede cancelar. Si una falla, los cuadros siguen
-  mostrando el último resultado correcto.
+- **Retención de resultados**: por defecto se guardan los últimos resultados (la retención
+  general). Quien edita puede conservar además el último de cada día, semana y mes, para poder
+  consultar cómo estaban los datos en el pasado. Al aplicarla se borran los resultados que dejan de
+  conservarse. Ver [Retención de resultados](manual-administracion.md#retención-de-resultados).
+- **Historial de ejecuciones**: cada ejecución con su estado, quién o qué la lanzó, los valores,
+  la duración, las filas, la versión de la consulta con que se hizo y por qué se conserva. Una ejecución en cola o en
+  curso se puede cancelar. Si una falla, los cuadros siguen mostrando el último resultado correcto.
+
+### Versiones
+
+Cada vez que se guarda un cambio en el nombre, la descripción, la conexión, el SQL, los parámetros
+o las columnas, se crea una **versión** nueva. Cambiar solo la ejecución bajo demanda o la
+planificación no crea versión.
+
+![Historial de versiones](img/historial.png)
+
+- La pestaña **Historial** lista las versiones con su fecha, quién la guardó y qué cambió.
+- Al elegir una, se ven sus diferencias con la anterior, o con la que elijas en *Respecto a*: las
+  líneas quitadas en rojo y las añadidas en verde.
+- **Restaurar** (para quien edita) crea una versión nueva con la definición elegida; el historial
+  no se reescribe y se puede volver a la versión actual. El SQL se valida otra vez. Si la conexión
+  de esa versión ya no existe, no se puede restaurar.
 
 ### Datos y seguridad
 
@@ -181,6 +200,10 @@ datos: también necesitas permiso para ver la consulta o tabla de la que salen.
 
 **Los datos no están al día.** Los cuadros muestran el último resultado de cada consulta (la fecha
 aparece bajo el título). Mira su planificación o pide que la ejecuten.
+
+**Alguien ha cambiado la consulta y ahora salen otras cifras.** En la pestaña *Historial* se ve
+qué cambió, quién y cuándo; el historial de ejecuciones indica con qué versión se obtuvo cada
+resultado. Quien edita la consulta puede restaurar la versión anterior.
 
 **Mis cifras no coinciden con las de un compañero.** Si la consulta tiene seguridad de fila, cada
 uno ve solo sus filas.

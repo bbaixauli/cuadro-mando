@@ -11,7 +11,7 @@ from http import HTTPStatus
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,7 +23,9 @@ from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principa
 from cuadro_mando.auth.tokens import TokenScope
 from cuadro_mando.config import Settings
 from cuadro_mando.datasets.query import DataPolicyError, DatasetQuery, DatasetQueryError, run
+from cuadro_mando.datasets.retention import RetentionReason
 from cuadro_mando.datasets.security import data_policy
+from cuadro_mando.datasets.snapshots import dataset_retention
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.datasets.system import AUDIT_KEY, AUDIT_META
 from cuadro_mando.db.models import Dataset, DatasetKind, DatasetSnapshot, SnapshotStatus
@@ -97,13 +99,22 @@ class SnapshotOut(BaseModel):
     truncated: bool
     sql_hash: str | None
     parameters: dict[str, Any] | None
+    query_version: int | None
+    """Versión de la consulta con que se obtuvo."""
     trigger: str
     triggered_by: str | None
     attempt: int
     error: str | None
+    retention: list[RetentionReason] = Field(
+        default_factory=list,
+        description="Por qué se conserva (últimos, diaria, semanal, mensual): ver la retención "
+        "de la consulta. Vacío en los que no son correctos.",
+    )
 
     @classmethod
-    def of(cls, s: DatasetSnapshot) -> SnapshotOut:
+    def of(
+        cls, s: DatasetSnapshot, reasons: dict[int, set[RetentionReason]] | None = None
+    ) -> SnapshotOut:
         return cls(
             id=s.id,
             status=SnapshotStatus(s.status),
@@ -115,10 +126,12 @@ class SnapshotOut(BaseModel):
             truncated=s.truncated,
             sql_hash=s.sql_hash,
             parameters=s.parameters,
+            query_version=s.query_version,
             trigger=s.trigger_type,
             triggered_by=s.triggered_by,
             attempt=s.attempt,
             error=s.error,
+            retention=sorted((reasons or {}).get(s.id, set()), key=list(RetentionReason).index),
         )
 
 
@@ -263,6 +276,7 @@ def get_dataset(
 def list_snapshots(
     dataset_id: int,
     db: SessionDep,
+    settings: SettingsDep,
     principal: DataReader,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[SnapshotOut]:
@@ -273,7 +287,8 @@ def list_snapshots(
         .order_by(DatasetSnapshot.started_at.desc(), DatasetSnapshot.id.desc())
         .limit(limit)
     )
-    return [SnapshotOut.of(s) for s in snapshots]
+    reasons = dataset_retention(db, dataset, settings.datasets, settings.worker.timezone)
+    return [SnapshotOut.of(s, reasons) for s in snapshots]
 
 
 @router.post(

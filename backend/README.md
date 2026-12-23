@@ -248,8 +248,18 @@ objeto.
   el servidor (`sql_select_limit`). Exige `queries.create`, o `edit` sobre la consulta, y entonces
   solo contra su conexión. Se audita (`query.preview`), también cuando falla. Las cifras decimales
   viajan como texto para no perder precisión.
+- **Versiones** (`cuadro_mando/queries/versions.py`): crear la consulta guarda la versión 1, y
+  cada `PATCH` que cambia nombre, descripción, conexión, SQL, parámetros o columnas guarda otra
+  (`saved_query_version`, copia completa; `saved_query.version` es la actual). Cambiar solo la
+  ejecución bajo demanda no crea versión. `GET /queries/{id}/versions` las lista con los campos que
+  cambian respecto a la anterior, `GET …/versions/{n}` da una completa y `POST
+  …/versions/{n}/restore` (permiso `edit`) crea una versión nueva con su definición, validando de
+  nuevo el SQL y los parámetros. Si la conexión de esa versión ya no existe responde 409
+  `connection_missing` (las versiones guardan la conexión por id y nombre, sin clave ajena, para
+  no impedir borrarla). Se audita como `query.restore`. Cada snapshot guarda la versión con que se
+  obtuvo (`query_version`).
 - No se borra una conexión que use alguna consulta (409 `in_use`). Al borrar una consulta se
-  borran sus permisos.
+  borran sus permisos y sus versiones.
 
 ## Datasets
 
@@ -265,7 +275,14 @@ volver a la fuente. Hay uno por consulta (sus snapshots), uno por tabla interna 
   - guardan filas, tamaño, duración, si se cortó por el límite, el hash SHA-256 del SQL con los
     valores de los parámetros, quién o qué lo lanzó y, si falla, el error;
   - si un snapshot falla, el dataset sigue sirviendo el último correcto;
-  - se conservan los `CM_DATASETS__KEEP_SNAPSHOTS` (3) últimos correctos;
+  - retención Abuelo-Padre-Hijo (`cuadro_mando/datasets/retention.py`): los
+    `CM_DATASETS__KEEP_SNAPSHOTS` (3) últimos correctos y el último de cada uno de los
+    `…RETENTION_DAILY` días, `…RETENTION_WEEKLY` semanas ISO y `…RETENTION_MONTHLY` meses más
+    recientes con snapshots (por defecto 0: solo los últimos). Los periodos se calculan en la zona
+    de la planificación (o `CM_WORKER__TIMEZONE`). Cada consulta puede tener la suya
+    (`saved_query.retention`, en `PATCH /queries/{id}` con `retention`; `null` vuelve a la
+    general), que se aplica al guardarla. `SnapshotOut.retention` dice por qué se conserva cada
+    snapshot. Las tablas internas y el dataset de auditoría guardan solo los 2 últimos;
   - los nombres de columna repetidos se renombran (`id`, `id_2`).
 - **Almacenamiento** (`CM_STORAGE__*`, ver la [referencia](../docs/configuracion.md#almacenamiento-de-los-datasets)):
   - directorio local (`CM_STORAGE__PATH`, en Docker el volumen `datasets-data`) o S3 compatible

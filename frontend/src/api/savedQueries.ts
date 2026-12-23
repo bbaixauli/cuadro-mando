@@ -14,6 +14,9 @@ export type ValidateResult = components['schemas']['ValidateResult']
 export type PreviewRequest = components['schemas']['PreviewRequest']
 export type PreviewResult = components['schemas']['PreviewResult']
 export type ObjectPermission = components['schemas']['ObjectPermission']
+export type RetentionIn = components['schemas']['RetentionIn']
+export type QueryVersionSummary = components['schemas']['QueryVersionSummary']
+export type QueryVersionDetail = components['schemas']['QueryVersionDetail']
 
 export const PARAM_TYPES: ParamType[] = [
   'string',
@@ -65,6 +68,7 @@ export function useSaveQuery() {
           ),
     onSuccess: (saved) => {
       queryClient.setQueryData([...key, 'detail', saved.id], saved)
+      void queryClient.invalidateQueries({ queryKey: [...key, 'versions', saved.id] })
       return queryClient.invalidateQueries({ queryKey: [...key, 'list'] })
     },
     meta: { silent: true },
@@ -94,6 +98,52 @@ export function usePreview() {
   return useMutation({
     mutationFn: async (body: PreviewRequest) =>
       unwrap(await api.POST('/api/v1/queries/preview', { body })),
+    meta: { silent: true },
+  })
+}
+
+/** Versiones de la definición de una consulta, la más reciente primero. */
+export function useQueryVersions(id: number) {
+  return useQuery({
+    queryKey: [...key, 'versions', id],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/queries/{query_id}/versions', {
+          params: { path: { query_id: id } },
+        }),
+      ),
+  })
+}
+
+export function useQueryVersion(id: number, version: number | null) {
+  return useQuery({
+    queryKey: [...key, 'versions', id, version],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/queries/{query_id}/versions/{number}', {
+          params: { path: { query_id: id, number: version! } },
+        }),
+      ),
+    enabled: version !== null,
+    staleTime: Infinity, // una versión no cambia nunca
+  })
+}
+
+/** Restaura una versión: crea otra nueva con su definición. */
+export function useRestoreVersion() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, version }: { id: number; version: number }) =>
+      unwrap(
+        await api.POST('/api/v1/queries/{query_id}/versions/{number}/restore', {
+          params: { path: { query_id: id, number: version } },
+        }),
+      ),
+    onSuccess: (saved) => {
+      queryClient.setQueryData([...key, 'detail', saved.id], saved)
+      void queryClient.invalidateQueries({ queryKey: [...key, 'versions', saved.id] })
+      return queryClient.invalidateQueries({ queryKey: [...key, 'list'] })
+    },
     meta: { silent: true },
   })
 }
