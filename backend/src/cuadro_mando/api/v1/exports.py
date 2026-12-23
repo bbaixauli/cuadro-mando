@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import ConflictError, ErrorResponse, NotFoundError
 from cuadro_mando.api.v1.datasets import (
+    DataReader,
     NoSnapshotError,
     _current,
     _get,
@@ -31,12 +32,20 @@ from cuadro_mando.api.v1.datasets import (
 from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
 from cuadro_mando.auth.deps import CurrentPrincipal
 from cuadro_mando.auth.permissions import ObjectPermission, Principal
+from cuadro_mando.config import Settings
 from cuadro_mando.datasets.export import ExportFormat, ExportStats
 from cuadro_mando.datasets.exporting import export_columns, file_name, iter_bytes, purge_expired
-from cuadro_mando.datasets.query import DatasetQuery, DatasetQueryError, count, open_stream
+from cuadro_mando.datasets.query import (
+    DataPolicy,
+    DatasetQuery,
+    DatasetQueryError,
+    count,
+    open_stream,
+)
 from cuadro_mando.datasets.security import data_policy
 from cuadro_mando.datasets.storage import Storage
-from cuadro_mando.db.models import DatasetExport, SnapshotStatus
+from cuadro_mando.datasets.url_query import url_query
+from cuadro_mando.db.models import Dataset, DatasetExport, DatasetSnapshot, SnapshotStatus
 from cuadro_mando.db.types import utcnow
 from cuadro_mando.jobs.tasks import Jobs
 
@@ -175,30 +184,253 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
             ExportOut.of(export).model_dump(mode="json"), status_code=HTTPStatus.ACCEPTED
         )
 
+    return _stream_file(
+        dataset=dataset,
+        snapshot=snapshot,
+        source=source,
+        spec=spec,
+        policy=policy,
+        fmt=body.format,
+        csv_delimiter=body.csv_delimiter,
+        rows=rows,
+        max_rows=cfg.export_max_rows,
+        settings=settings,
+        principal=principal,
+        audit=audit,
+        request=request,
+    )
+
+
+def _stream_file(
+    *,
+    dataset: Dataset,
+    snapshot: DatasetSnapshot,
+    source: Any,
+    spec: DatasetQuery,
+    policy: DataPolicy,
+    fmt: ExportFormat,
+    csv_delimiter: str,
+    rows: int,
+    max_rows: int,
+    settings: Settings,
+    principal: Principal,
+    audit: AuditDep,
+    request: Request,
+    offset: int = 0,
+) -> StreamingResponse:
+    """Descarga en *streaming* (auditada) de ``spec`` sobre el snapshot."""
     try:
-        stream = open_stream(source, spec, cfg, max_rows=cfg.export_max_rows, policy=policy)
+        stream = open_stream(
+            source, spec, settings.datasets, max_rows=max_rows, policy=policy, offset=offset
+        )
     except DatasetQueryError as exc:
         raise query_error(exc) from exc
     columns = export_columns(dataset, stream.schema)
+    detail: dict[str, Any] = {"format": fmt.value, "rows": rows, "snapshot": snapshot.id}
+    token = getattr(request.state, "api_token", None)
+    if token is not None:
+        detail["token"] = token.prefix
     audit(
         AuditAction.DATASET_DOWNLOAD,
         principal.user,
-        detail={"format": body.format.value, "rows": rows, "snapshot": snapshot.id},
-        **event,
+        object_type=AuditObjectType.DATASET,
+        object_id=dataset.id,
+        object_name=dataset.name,
+        detail=detail,
     )
-    log.info("descarga", dataset=dataset.name, formato=body.format.value, filas=rows)
-    content = iter_bytes(
-        body.format, columns, stream.batches(), ExportStats(), csv_delimiter=body.csv_delimiter
-    )
+    log.info("descarga", dataset=dataset.name, formato=fmt.value, filas=rows)
+    content = iter_bytes(fmt, columns, stream.batches(), ExportStats(), csv_delimiter=csv_delimiter)
     return StreamingResponse(
         content,
-        media_type=body.format.media_type,
+        media_type=fmt.media_type,
         headers={
-            "Content-Disposition": _disposition(name),
+            "Content-Disposition": _disposition(file_name(dataset.name, fmt)),
             "X-Row-Count": str(rows),
-            "X-Truncated": str(rows >= cfg.export_max_rows).lower(),
+            "X-Truncated": str(rows >= max_rows).lower(),
             "Cache-Control": "no-store",
         },
+    )
+
+
+# --- API de descarga (tokens) ---------------------------------------------------------------------
+
+CSV_DELIMITERS = {"comma": ",", "semicolon": ";", "tab": "\t", ",": ",", ";": ";"}
+FILE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {
+        "content": {
+            "text/csv": {"example": "provincia,total\r\nAlicante,1250.5\r\nValencia,980\r\n"},
+            "application/json": {
+                "example": [{"provincia": "Alicante", "total": 1250.5}],
+            },
+            ExportFormat.XLSX.media_type: {},
+        },
+        "description": "El fichero, con las cabeceras `X-Row-Count` y `X-Truncated`.",
+    },
+    409: {"model": ErrorResponse, "description": "El dataset aún no tiene datos."},
+    422: {"model": ErrorResponse, "description": "Consulta no válida."},
+}
+
+
+def _download(  # noqa: PLR0917 (petición, consulta y dependencias)
+    request: Request,
+    dataset_id: int,
+    spec: DatasetQuery,
+    fmt: ExportFormat,
+    csv_delimiter: str,
+    db: Session,
+    settings: Settings,
+    principal: Principal,
+    audit: AuditDep,
+) -> StreamingResponse:
+    dataset, granted = _get(db, principal, dataset_id, ObjectPermission.DOWNLOAD)
+    snapshot = _current(db, dataset)
+    if snapshot is None or snapshot.path is None:
+        raise NoSnapshotError
+    cfg = settings.datasets
+    storage: Storage = request.app.state.storage
+    source = storage.dataset(snapshot.path)
+    policy = data_policy(db, principal, dataset, granted)
+    max_rows = min(spec.limit, cfg.export_max_rows)
+    try:
+        total = count(source, spec, cfg, policy)
+    except DatasetQueryError as exc:
+        raise query_error(exc) from exc
+    return _stream_file(
+        dataset=dataset,
+        snapshot=snapshot,
+        source=source,
+        spec=spec,
+        policy=policy,
+        fmt=fmt,
+        csv_delimiter=csv_delimiter,
+        rows=max(0, min(total - spec.offset, max_rows)),
+        max_rows=max_rows,
+        settings=settings,
+        principal=principal,
+        audit=audit,
+        request=request,
+        offset=spec.offset,
+    )
+
+
+@router.get(
+    "/datasets/{dataset_id}/data",
+    summary="Descargar los datos de un dataset (API)",
+    description="Para integraciones: acepta tokens de API con ámbito `read` (`Authorization: "
+    "Bearer cm_…`) y la sesión web. Exige permiso `download` sobre el dataset y aplica la "
+    "seguridad de datos del usuario del token. Responde siempre en *streaming*, hasta "
+    "`CM_DATASETS__EXPORT_MAX_ROWS` filas (y como mucho `limit`).\n\n"
+    "Ejemplos:\n\n"
+    "- `?format=json&columns=provincia,importe&filter=importe:ge:100&sort=-importe`\n"
+    "- `?filter=provincia:in:Valencia|Alicante&filter=fecha:between:2026-01-01|2026-01-31`\n"
+    "- `?group_by=provincia&aggregate=sum:importe:total&aggregate=count::filas&format=xlsx`\n\n"
+    "Operadores de `filter`: `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `in`, `not_in`, `between`, "
+    "`contains`, `starts_with`, `is_null`, `not_null`. En `in`, `not_in` y `between` los "
+    "valores se separan con `|`. Para consultas más complejas, `POST` con la misma ruta.",
+    response_class=StreamingResponse,
+    responses=FILE_RESPONSES,
+)
+def get_dataset_data(  # noqa: PLR0917 (un parámetro por opción de la URL)
+    request: Request,
+    dataset_id: int,
+    db: SessionDep,
+    settings: SettingsDep,
+    principal: DataReader,
+    audit: AuditDep,
+    fmt: Annotated[ExportFormat, Query(alias="format")] = ExportFormat.CSV,
+    columns: Annotated[
+        str | None,
+        Query(description="Columnas separadas por comas.", examples=["provincia,importe"]),
+    ] = None,
+    filters: Annotated[
+        list[str],
+        Query(
+            alias="filter",
+            description="`columna:operador:valor`, repetible.",
+            examples=["importe:ge:100"],
+        ),
+    ] = [],  # noqa: B006 (FastAPI no comparte el valor por defecto entre peticiones)
+    group_by: Annotated[
+        str | None, Query(description="Columnas por las que agrupar, separadas por comas.")
+    ] = None,
+    aggregates: Annotated[
+        list[str],
+        Query(
+            alias="aggregate",
+            description="`funcion[:columna[:alias]]`, repetible: `count`, `count_distinct`, "
+            "`sum`, `avg`, `min`, `max`.",
+            examples=["sum:importe:total"],
+        ),
+    ] = [],  # noqa: B006
+    sort: Annotated[
+        str | None,
+        Query(
+            description="Columnas separadas por comas; `-` delante, descendente.",
+            examples=["-importe,provincia"],
+        ),
+    ] = None,
+    limit: Annotated[int | None, Query(ge=1)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    csv_delimiter: Annotated[
+        Literal["comma", "semicolon", "tab"], Query(description="Separador del CSV.")
+    ] = "comma",
+) -> StreamingResponse:
+    try:
+        spec = url_query(
+            columns,
+            filters,
+            group_by,
+            aggregates,
+            sort,
+            limit or settings.datasets.export_max_rows,
+            offset,
+        )
+    except DatasetQueryError as exc:
+        raise query_error(exc) from exc
+    return _download(
+        request,
+        dataset_id,
+        spec,
+        fmt,
+        CSV_DELIMITERS[csv_delimiter],
+        db,
+        settings,
+        principal,
+        audit,
+    )
+
+
+class DataRequest(DatasetQuery):
+    format: ExportFormat = ExportFormat.CSV
+    csv_delimiter: Literal[",", ";", "\t"] = ","
+    limit: Annotated[int, Field(ge=1)] | None = Field(  # type: ignore[assignment]
+        default=None, description="Por defecto, `CM_DATASETS__EXPORT_MAX_ROWS`."
+    )
+
+
+@router.post(
+    "/datasets/{dataset_id}/data",
+    summary="Descargar los datos de un dataset con una consulta en JSON (API)",
+    description="Como `GET`, con la consulta en el cuerpo (filtros, agrupación, agregaciones, "
+    "orden y paginación con la misma estructura que `/datasets/{id}/query`).",
+    response_class=StreamingResponse,
+    responses=FILE_RESPONSES,
+)
+def post_dataset_data(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
+    request: Request,
+    dataset_id: int,
+    body: DataRequest,
+    db: SessionDep,
+    settings: SettingsDep,
+    principal: DataReader,
+    audit: AuditDep,
+) -> StreamingResponse:
+    spec = DatasetQuery.model_validate(
+        body.model_dump(exclude={"format", "csv_delimiter"})
+        | {"limit": body.limit or settings.datasets.export_max_rows}
+    )
+    return _download(
+        request, dataset_id, spec, body.format, body.csv_delimiter, db, settings, principal, audit
     )
 
 

@@ -402,6 +402,33 @@ sobre el último snapshot: los mismos filtros, agrupación y orden que `…/quer
   comprobar el permiso.
 - Se audita `dataset.download` (formato y filas) y `dataset.export` (exportación pedida).
 
+### API de descarga (integraciones)
+
+`GET /api/v1/datasets/{id}/data` acepta **tokens de API** con ámbito `read` (`Authorization:
+Bearer cm_…`) además de la sesión web. También aceptan tokens `GET /datasets`, `GET /datasets/{id}`
+y `POST /datasets/{id}/query`. Exige permiso `download` y aplica la seguridad de datos del usuario
+del token. Responde siempre en *streaming* (sin exportación asíncrona), hasta
+`CM_DATASETS__EXPORT_MAX_ROWS` filas, con las cabeceras `X-Row-Count` y `X-Truncated`.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+  "https://cuadro.example/api/v1/datasets/12/data?format=json&columns=provincia,importe&filter=importe:ge:100&sort=-importe"
+```
+
+| Parámetro | Ejemplo |
+|---|---|
+| `format` | `csv` (por defecto), `json`, `xlsx` |
+| `columns` | `provincia,importe` |
+| `filter` (repetible) | `provincia:eq:Valencia`, `provincia:in:Valencia\|Alicante`, `fecha:between:2026-01-01\|2026-01-31`, `baja:is_null` |
+| `group_by` / `aggregate` (repetible) | `group_by=provincia&aggregate=sum:importe:total&aggregate=count::filas` |
+| `sort` | `-importe,provincia` (`-`: descendente) |
+| `limit` / `offset` | paginación |
+| `csv_delimiter` | `comma`, `semicolon`, `tab` |
+
+Para consultas complejas, `POST` a la misma ruta con la consulta en JSON (la estructura de
+`…/query` más `format` y `csv_delimiter`). Se audita como `dataset.download`, con el prefijo del
+token.
+
 ## Ejecución planificada
 
 Las consultas se ejecutan **en segundo plano**, fuera de la API, con dos procesos más

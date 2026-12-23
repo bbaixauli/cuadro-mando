@@ -5644,6 +5644,364 @@
         }
       }
     },
+    "/api/v1/datasets/{dataset_id}/data": {
+      "get": {
+        "tags": [
+          "descargas"
+        ],
+        "summary": "Descargar los datos de un dataset (API)",
+        "description": "Para integraciones: acepta tokens de API con ámbito `read` (`Authorization: Bearer cm_…`) y la sesión web. Exige permiso `download` sobre el dataset y aplica la seguridad de datos del usuario del token. Responde siempre en *streaming*, hasta `CM_DATASETS__EXPORT_MAX_ROWS` filas (y como mucho `limit`).\n\nEjemplos:\n\n- `?format=json&columns=provincia,importe&filter=importe:ge:100&sort=-importe`\n- `?filter=provincia:in:Valencia|Alicante&filter=fecha:between:2026-01-01|2026-01-31`\n- `?group_by=provincia&aggregate=sum:importe:total&aggregate=count::filas&format=xlsx`\n\nOperadores de `filter`: `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `in`, `not_in`, `between`, `contains`, `starts_with`, `is_null`, `not_null`. En `in`, `not_in` y `between` los valores se separan con `|`. Para consultas más complejas, `POST` con la misma ruta.",
+        "operationId": "get_dataset_data_api_v1_datasets__dataset_id__data_get",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportFormat",
+              "default": "csv"
+            }
+          },
+          {
+            "name": "columns",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Columnas separadas por comas.",
+              "examples": [
+                "provincia,importe"
+              ],
+              "title": "Columns"
+            },
+            "description": "Columnas separadas por comas."
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "`columna:operador:valor`, repetible.",
+              "examples": [
+                "importe:ge:100"
+              ],
+              "default": [],
+              "title": "Filter"
+            },
+            "description": "`columna:operador:valor`, repetible."
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Columnas por las que agrupar, separadas por comas.",
+              "title": "Group By"
+            },
+            "description": "Columnas por las que agrupar, separadas por comas."
+          },
+          {
+            "name": "aggregate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "`funcion[:columna[:alias]]`, repetible: `count`, `count_distinct`, `sum`, `avg`, `min`, `max`.",
+              "examples": [
+                "sum:importe:total"
+              ],
+              "default": [],
+              "title": "Aggregate"
+            },
+            "description": "`funcion[:columna[:alias]]`, repetible: `count`, `count_distinct`, `sum`, `avg`, `min`, `max`."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Columnas separadas por comas; `-` delante, descendente.",
+              "examples": [
+                "-importe,provincia"
+              ],
+              "title": "Sort"
+            },
+            "description": "Columnas separadas por comas; `-` delante, descendente."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "csv_delimiter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "comma",
+                "semicolon",
+                "tab"
+              ],
+              "type": "string",
+              "description": "Separador del CSV.",
+              "default": "comma",
+              "title": "Csv Delimiter"
+            },
+            "description": "Separador del CSV."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El fichero, con las cabeceras `X-Row-Count` y `X-Truncated`.",
+            "content": {
+              "text/csv": {
+                "example": "provincia,total\r\nAlicante,1250.5\r\nValencia,980\r\n"
+              },
+              "application/json": {
+                "example": [
+                  {
+                    "provincia": "Alicante",
+                    "total": 1250.5
+                  }
+                ]
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "description": "Consulta no válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "El dataset aún no tiene datos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "descargas"
+        ],
+        "summary": "Descargar los datos de un dataset con una consulta en JSON (API)",
+        "description": "Como `GET`, con la consulta en el cuerpo (filtros, agrupación, agregaciones, orden y paginación con la misma estructura que `/datasets/{id}/query`).",
+        "operationId": "post_dataset_data_api_v1_datasets__dataset_id__data_post",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "El fichero, con las cabeceras `X-Row-Count` y `X-Truncated`.",
+            "content": {
+              "text/csv": {
+                "example": "provincia,total\r\nAlicante,1250.5\r\nValencia,980\r\n"
+              },
+              "application/json": {
+                "example": [
+                  {
+                    "provincia": "Alicante",
+                    "total": 1250.5
+                  }
+                ]
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "description": "Consulta no válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "El dataset aún no tiene datos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/exports": {
       "get": {
         "tags": [
@@ -9175,6 +9533,107 @@
         },
         "type": "object",
         "title": "CredentialUpdate"
+      },
+      "DataRequest": {
+        "properties": {
+          "columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Columns",
+            "description": "Columnas a devolver (sin agrupar). Por defecto, todas."
+          },
+          "filters": {
+            "items": {
+              "$ref": "#/components/schemas/Filter"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Filters",
+            "default": []
+          },
+          "group_by": {
+            "items": {
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Group By",
+            "default": []
+          },
+          "aggregates": {
+            "items": {
+              "$ref": "#/components/schemas/Aggregate"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Aggregates",
+            "default": []
+          },
+          "order_by": {
+            "items": {
+              "$ref": "#/components/schemas/Order"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Order By",
+            "default": []
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit",
+            "description": "Por defecto, `CM_DATASETS__EXPORT_MAX_ROWS`."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          },
+          "with_total": {
+            "type": "boolean",
+            "title": "With Total",
+            "description": "Contar también el total de filas.",
+            "default": false
+          },
+          "format": {
+            "$ref": "#/components/schemas/ExportFormat",
+            "default": "csv"
+          },
+          "csv_delimiter": {
+            "type": "string",
+            "enum": [
+              ",",
+              ";",
+              "\t"
+            ],
+            "title": "Csv Delimiter",
+            "default": ","
+          }
+        },
+        "type": "object",
+        "title": "DataRequest"
       },
       "DatasetColumn": {
         "properties": {
