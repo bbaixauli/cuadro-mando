@@ -1,0 +1,228 @@
+"""Snapshots de consultas: ejecutar contra la fuente y escribir el resultado en Parquet por lotes.
+
+El resultado nunca se carga entero en memoria: cada lote de la fuente (``QueryStream``) se escribe
+en el fichero al llegar. Se escribe en una ruta temporal y se mueve al terminar (en S3, la
+escritura ya es atómica al cerrar), así que un snapshot a medias nunca se lee.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import structlog
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from cuadro_mando.config import DatasetsSettings
+from cuadro_mando.connectors.errors import SourceError
+from cuadro_mando.connectors.pool import ConnectionPool
+from cuadro_mando.connectors.query import QueryLimits, QueryStream, execute
+from cuadro_mando.datasets.storage import Storage
+from cuadro_mando.db.models import (
+    Dataset,
+    DatasetKind,
+    DatasetSnapshot,
+    SavedQuery,
+    SnapshotStatus,
+)
+from cuadro_mando.db.types import utcnow
+from cuadro_mando.queries.params import ParameterBindingError, ParameterDef, resolve_values
+from cuadro_mando.queries.service import column_type, json_value
+from cuadro_mando.queries.sql import bind
+
+log = structlog.get_logger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class WriteResult:
+    rows: int
+    size_bytes: int
+    truncated: bool
+    columns: list[dict[str, Any]]
+
+
+def unique_names(names: list[str]) -> list[str]:
+    """Nombres de columna únicos (``id``, ``id_2``…): Parquet y DuckDB necesitan distinguirlos."""
+    seen: set[str] = set()
+    result = []
+    for name in names:
+        base = name or "columna"
+        candidate, n = base, 1
+        while candidate.lower() in seen:
+            n += 1
+            candidate = f"{base}_{n}"
+        seen.add(candidate.lower())
+        result.append(candidate)
+    return result
+
+
+def write_parquet(
+    storage: Storage, path: str, stream: QueryStream, *, row_group_size: int = 100_000
+) -> WriteResult:
+    """Escribe el resultado de ``stream`` en ``path`` y devuelve filas, tamaño y columnas."""
+    names = unique_names([c.name for c in stream.columns])
+    temp = storage.temp_path(path)
+    writer: pq.ParquetWriter | None = None
+    sink = storage.open_output(temp)
+    try:
+        for batch in stream.batches():
+            renamed = batch.rename_columns(names)
+            if writer is None:
+                writer = pq.ParquetWriter(sink, renamed.schema, compression="zstd")
+            writer.write_batch(renamed, row_group_size=row_group_size)
+        if writer is None:  # sin filas: fichero vacío con los tipos conocidos (o texto)
+            fields = [
+                pa.field(n, c.arrow_type or pa.string())
+                for n, c in zip(names, stream.columns, strict=True)
+            ]
+            writer = pq.ParquetWriter(sink, pa.schema(fields), compression="zstd")
+        schema = writer.schema
+        writer.close()
+        writer = None
+        sink.close()
+        storage.commit(temp, path)
+    except BaseException:
+        if writer is not None:
+            writer.close()
+        sink.close()
+        storage.delete(temp)
+        raise
+    columns = [
+        {"name": n, "type": column_type(f.type), "source_type": c.source_type}
+        for n, f, c in zip(names, schema, stream.columns, strict=True)
+    ]
+    return WriteResult(stream.rows, storage.size(path), stream.truncated, columns)
+
+
+def sql_hash(sql: str, values: Mapping[str, Any]) -> str:
+    payload = json.dumps({"sql": sql, "values": values}, sort_keys=True, default=str)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def dataset_for_query(db: Session, query: SavedQuery) -> Dataset:
+    dataset = db.scalar(select(Dataset).where(Dataset.query_id == query.id))
+    if dataset is None:
+        dataset = Dataset(kind=DatasetKind.QUERY, name=query.name, query=query)
+        db.add(dataset)
+        db.flush()
+    elif dataset.name != query.name:
+        dataset.name = query.name
+    return dataset
+
+
+def snapshot_path(dataset_id: int, snapshot_id: int) -> str:
+    return f"datasets/{dataset_id}/snapshots/{snapshot_id}.parquet"
+
+
+def delete_files(db: Session, storage: Storage, query: SavedQuery) -> None:
+    """Borra los ficheros de los snapshots de la consulta (las filas caen en cascada)."""
+    dataset = db.scalar(select(Dataset).where(Dataset.query_id == query.id))
+    if dataset is None:
+        return
+    for path in db.scalars(
+        select(DatasetSnapshot.path).where(
+            DatasetSnapshot.dataset_id == dataset.id, DatasetSnapshot.path.is_not(None)
+        )
+    ):
+        if path:
+            storage.delete(path)
+
+
+def prune(db: Session, storage: Storage, dataset: Dataset, keep: int) -> int:
+    """Borra los snapshots correctos más antiguos que los ``keep`` últimos, y los fallidos
+    anteriores al más antiguo que se conserva. Devuelve cuántos ha borrado."""
+    snapshots = list(
+        db.scalars(
+            select(DatasetSnapshot)
+            .where(DatasetSnapshot.dataset_id == dataset.id)
+            .order_by(DatasetSnapshot.started_at.desc(), DatasetSnapshot.id.desc())
+        )
+    )
+    ok = [s for s in snapshots if s.status == SnapshotStatus.SUCCESS]
+    kept = ok[:keep]
+    oldest = kept[-1].started_at if kept else None
+    removed = 0
+    for snapshot in snapshots:
+        if snapshot in kept or snapshot.status == SnapshotStatus.RUNNING:
+            continue
+        if snapshot.status == SnapshotStatus.FAILED and (
+            oldest is None or snapshot.started_at >= oldest
+        ):
+            continue
+        if snapshot.path:
+            storage.delete(snapshot.path)
+        db.delete(snapshot)
+        removed += 1
+    return removed
+
+
+def materialize(
+    db: Session,
+    storage: Storage,
+    pool: ConnectionPool,
+    query: SavedQuery,
+    values: Mapping[str, Any],
+    *,
+    limits: QueryLimits,
+    settings: DatasetsSettings,
+    trigger: str = "manual",
+    triggered_by: str | None = None,
+) -> DatasetSnapshot:
+    """Ejecuta ``query`` y guarda el resultado como snapshot de su dataset.
+
+    Hace *commit* al empezar (el snapshot aparece «en curso») y al terminar. Si falla, el snapshot
+    queda como fallido con el error y el dataset sigue sirviendo el anterior.
+    """
+    engine = pool.params.engine
+    parameters = [ParameterDef.model_validate(p) for p in query.parameters]
+    dataset = dataset_for_query(db, query)
+    snapshot = DatasetSnapshot(
+        dataset_id=dataset.id,
+        status=SnapshotStatus.RUNNING,
+        started_at=utcnow(),
+        trigger_type=trigger,
+        triggered_by=triggered_by,
+        truncated=False,
+    )
+    db.add(snapshot)
+    db.commit()
+    start = time.perf_counter()
+    try:
+        resolved = resolve_values(parameters, values, engine)
+        stored = {k: json_value(v) for k, v in resolved.items()}
+        snapshot.parameters = stored
+        snapshot.sql_hash = sql_hash(query.sql_text, stored)
+        bound = bind(query.sql_text, engine, resolved)
+        path = snapshot_path(dataset.id, snapshot.id)
+        with pool.connection() as conn:
+            stream = execute(conn, engine, bound.sql, bound.params, limits)
+            result = write_parquet(
+                storage, path, stream, row_group_size=settings.write_row_group_size
+            )
+    except Exception as exc:
+        snapshot.status = SnapshotStatus.FAILED
+        message = str(exc) if isinstance(exc, ParameterBindingError) else SourceError(exc).message
+        snapshot.error = message[:2000]
+        log.warning("snapshot_fallido", dataset=dataset.id, error=snapshot.error)
+    else:
+        snapshot.status = SnapshotStatus.SUCCESS
+        snapshot.path = path
+        snapshot.row_count = result.rows
+        snapshot.size_bytes = result.size_bytes
+        snapshot.truncated = result.truncated
+        snapshot.columns = result.columns
+        dataset.current_snapshot_id = snapshot.id
+        log.info("snapshot", dataset=dataset.id, filas=result.rows, bytes=result.size_bytes)
+    snapshot.finished_at = utcnow()
+    snapshot.duration_ms = round((time.perf_counter() - start) * 1000)
+    db.flush()
+    prune(db, storage, dataset, settings.keep_snapshots)
+    db.commit()
+    return snapshot

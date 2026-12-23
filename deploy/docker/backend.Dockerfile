@@ -47,14 +47,16 @@ FROM base AS runtime
 LABEL org.opencontainers.image.title="cuadro-mando-backend" \
       org.opencontainers.image.source="https://github.com/bbaixauli/cuadro-mando"
 RUN groupadd --system --gid 10001 app \
- && useradd --system --uid 10001 --gid app --home-dir /app --no-create-home --shell /usr/sbin/nologin app
+ && useradd --system --uid 10001 --gid app --home-dir /app --no-create-home --shell /usr/sbin/nologin app \
+ && install -d -o 10001 -g 10001 /data/datasets
 COPY --from=builder /app/.venv /app/.venv
 COPY --chmod=0755 deploy/docker/backend-entrypoint.sh /usr/local/bin/entrypoint
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
-    REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+    REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    CM_STORAGE__PATH=/data/datasets
 WORKDIR /app
 USER 10001:10001
 EXPOSE 8000

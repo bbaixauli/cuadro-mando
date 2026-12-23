@@ -33,6 +33,8 @@ x-backend: &backend
     NO_PROXY: ${NO_PROXY:-localhost},127.0.0.1,localhost,postgres,redis,oracle,ldap,api,frontend
   volumes:
     - ${CERTS_DIR:-./deploy/certs}:/certs:ro
+    # Snapshots de las consultas (Parquet). Con CM_STORAGE__BACKEND=s3 no hace falta.
+    - datasets-data:/data/datasets
   read_only: true
   tmpfs:
     - /tmp
@@ -116,3 +118,4 @@ services:
 
 volumes:
   postgres-data:
+  datasets-data:

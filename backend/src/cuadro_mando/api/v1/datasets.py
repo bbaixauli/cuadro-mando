@@ -1,0 +1,252 @@
+"""Datasets: metadatos, snapshots y consultas sobre los datos materializados.
+
+Los datasets de una consulta tienen los permisos de la consulta (``view`` para leer los datos).
+Las consultas se ejecutan con DuckDB sobre el último snapshot correcto, nunca contra la fuente.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from http import HTTPStatus
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from cuadro_mando.api.deps import SessionDep, SettingsDep
+from cuadro_mando.api.errors import AppError, ErrorResponse, ForbiddenError, NotFoundError
+from cuadro_mando.auth.authz import accessible_object_ids, object_permissions
+from cuadro_mando.auth.deps import CurrentPrincipal
+from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principal
+from cuadro_mando.datasets.query import DatasetQuery, DatasetQueryError, run
+from cuadro_mando.datasets.storage import Storage
+from cuadro_mando.db.models import Dataset, DatasetKind, DatasetSnapshot, SnapshotStatus
+from cuadro_mando.queries.params import ColumnType
+
+router = APIRouter(
+    prefix="/datasets",
+    tags=["datasets"],
+    responses={
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+    },
+)
+
+
+class NoSnapshotError(AppError):
+    status_code = HTTPStatus.CONFLICT
+    code = "no_snapshot"
+
+    def __init__(self) -> None:
+        super().__init__("El dataset todavía no tiene datos: hay que ejecutar la consulta")
+
+
+class InvalidDatasetQueryError(AppError):
+    status_code = HTTPStatus.UNPROCESSABLE_ENTITY
+    code = "invalid_dataset_query"
+
+
+class DatasetColumn(BaseModel):
+    name: str
+    type: ColumnType
+    source_type: str | None = None
+    label: str | None = None
+    format: str | None = None
+
+
+class SnapshotOut(BaseModel):
+    id: int
+    status: SnapshotStatus
+    started_at: dt.datetime
+    finished_at: dt.datetime | None
+    duration_ms: int | None
+    row_count: int | None
+    size_bytes: int | None
+    truncated: bool
+    sql_hash: str | None
+    parameters: dict[str, Any] | None
+    trigger: str
+    triggered_by: str | None
+    error: str | None
+
+    @classmethod
+    def of(cls, s: DatasetSnapshot) -> SnapshotOut:
+        return cls(
+            id=s.id,
+            status=SnapshotStatus(s.status),
+            started_at=s.started_at,
+            finished_at=s.finished_at,
+            duration_ms=s.duration_ms,
+            row_count=s.row_count,
+            size_bytes=s.size_bytes,
+            truncated=s.truncated,
+            sql_hash=s.sql_hash,
+            parameters=s.parameters,
+            trigger=s.trigger_type,
+            triggered_by=s.triggered_by,
+            error=s.error,
+        )
+
+
+class DatasetOut(BaseModel):
+    id: int
+    kind: DatasetKind
+    name: str
+    query_id: int | None
+    current_snapshot: SnapshotOut | None
+    columns: list[DatasetColumn]
+    """Columnas del snapshot actual, con la etiqueta y el formato definidos en la consulta."""
+    permissions: list[ObjectPermission]
+
+
+class DatasetResultOut(BaseModel):
+    columns: list[DatasetColumn]
+    rows: list[list[Any]]
+    total: int | None
+    limit: int
+    offset: int
+    snapshot_id: int
+    snapshot_finished_at: dt.datetime | None
+
+
+def dataset_permissions(
+    db: Session, principal: Principal, dataset: Dataset
+) -> frozenset[ObjectPermission]:
+    if dataset.query_id is not None:
+        return object_permissions(db, principal, ObjectType.QUERY, dataset.query_id)
+    return object_permissions(db, principal, ObjectType.DATASET, dataset.id)
+
+
+def _get(
+    db: Session, principal: Principal, dataset_id: int, wanted: ObjectPermission
+) -> tuple[Dataset, frozenset[ObjectPermission]]:
+    dataset = db.get(Dataset, dataset_id)
+    granted = dataset_permissions(db, principal, dataset) if dataset else frozenset()
+    if dataset is None or not granted:
+        raise NotFoundError("El dataset no existe")
+    if wanted not in granted:
+        raise ForbiddenError("No tienes permiso para esta operación")
+    return dataset, granted
+
+
+def _current(db: Session, dataset: Dataset) -> DatasetSnapshot | None:
+    if dataset.current_snapshot_id is None:
+        return None
+    return db.get(DatasetSnapshot, dataset.current_snapshot_id)
+
+
+def _columns(dataset: Dataset, snapshot: DatasetSnapshot | None) -> list[DatasetColumn]:
+    meta = {c["name"]: c for c in (dataset.query.columns if dataset.query else [])}
+    return [
+        DatasetColumn(
+            name=c["name"],
+            type=c["type"],
+            source_type=c.get("source_type"),
+            label=meta.get(c["name"], {}).get("label"),
+            format=meta.get(c["name"], {}).get("format"),
+        )
+        for c in (snapshot.columns or [] if snapshot else [])
+    ]
+
+
+def _out(db: Session, dataset: Dataset, permissions: frozenset[ObjectPermission]) -> DatasetOut:
+    snapshot = _current(db, dataset)
+    return DatasetOut(
+        id=dataset.id,
+        kind=DatasetKind(dataset.kind),
+        name=dataset.name,
+        query_id=dataset.query_id,
+        current_snapshot=SnapshotOut.of(snapshot) if snapshot else None,
+        columns=_columns(dataset, snapshot),
+        permissions=sorted(permissions, key=list(ObjectPermission).index),
+    )
+
+
+@router.get("", response_model=list[DatasetOut], summary="Listar datasets")
+def list_datasets(db: SessionDep, principal: CurrentPrincipal) -> list[DatasetOut]:
+    stmt = select(Dataset).order_by(Dataset.name)
+    query_ids = accessible_object_ids(db, principal, ObjectType.QUERY, ObjectPermission.VIEW)
+    dataset_ids = accessible_object_ids(db, principal, ObjectType.DATASET, ObjectPermission.VIEW)
+    result = []
+    for dataset in db.scalars(stmt):
+        visible = (
+            (query_ids is None or dataset.query_id in query_ids)
+            if dataset.query_id is not None
+            else (dataset_ids is None or dataset.id in dataset_ids)
+        )
+        if visible:
+            result.append(_out(db, dataset, dataset_permissions(db, principal, dataset)))
+    return result
+
+
+@router.get("/{dataset_id}", response_model=DatasetOut, summary="Obtener un dataset")
+def get_dataset(dataset_id: int, db: SessionDep, principal: CurrentPrincipal) -> DatasetOut:
+    dataset, granted = _get(db, principal, dataset_id, ObjectPermission.VIEW)
+    return _out(db, dataset, granted)
+
+
+@router.get(
+    "/{dataset_id}/snapshots",
+    response_model=list[SnapshotOut],
+    summary="Snapshots de un dataset",
+    description="Los más recientes primero (también los fallidos y en curso).",
+)
+def list_snapshots(
+    dataset_id: int,
+    db: SessionDep,
+    principal: CurrentPrincipal,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[SnapshotOut]:
+    dataset, _ = _get(db, principal, dataset_id, ObjectPermission.VIEW)
+    snapshots = db.scalars(
+        select(DatasetSnapshot)
+        .where(DatasetSnapshot.dataset_id == dataset.id)
+        .order_by(DatasetSnapshot.started_at.desc(), DatasetSnapshot.id.desc())
+        .limit(limit)
+    )
+    return [SnapshotOut.of(s) for s in snapshots]
+
+
+@router.post(
+    "/{dataset_id}/query",
+    response_model=DatasetResultOut,
+    summary="Consultar los datos de un dataset",
+    description="Filtros, agrupación, agregaciones, orden y paginación sobre el último snapshot. "
+    "Todos los valores se enlazan como parámetros.",
+    responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+)
+def query_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
+    request: Request,
+    dataset_id: int,
+    body: DatasetQuery,
+    db: SessionDep,
+    settings: SettingsDep,
+    principal: CurrentPrincipal,
+) -> DatasetResultOut:
+    dataset, _ = _get(db, principal, dataset_id, ObjectPermission.VIEW)
+    snapshot = _current(db, dataset)
+    if snapshot is None or snapshot.path is None:
+        raise NoSnapshotError
+    storage: Storage = request.app.state.storage
+    try:
+        result = run(storage.dataset(snapshot.path), body, settings.datasets)
+    except DatasetQueryError as exc:
+        raise InvalidDatasetQueryError(str(exc)) from exc
+    meta = {c.name: c for c in _columns(dataset, snapshot)}
+    return DatasetResultOut(
+        columns=[
+            meta[name].model_copy(update={"type": type_})
+            if name in meta
+            else DatasetColumn(name=name, type=type_)
+            for name, type_ in result.columns
+        ],
+        rows=result.rows,
+        total=result.total,
+        limit=result.limit,
+        offset=result.offset,
+        snapshot_id=snapshot.id,
+        snapshot_finished_at=snapshot.finished_at,
+    )

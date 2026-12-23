@@ -1,0 +1,74 @@
+"""Datasets: datos materializados (Parquet) que consumen cuadros de mando, descargas y la API."""
+
+from __future__ import annotations
+
+import datetime as dt
+from enum import StrEnum
+from typing import Any
+
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from cuadro_mando.db.base import Base, IdMixin, TimestampMixin
+from cuadro_mando.db.models.query import SavedQuery
+from cuadro_mando.db.types import PortableJSON, UTCDateTime
+
+
+class DatasetKind(StrEnum):
+    QUERY = "query"
+    """Snapshots de una consulta."""
+    TABLE = "table"
+    """Tabla interna (M3)."""
+    UPLOAD = "upload"
+    """Tabla cargada por la API (M3)."""
+
+
+class SnapshotStatus(StrEnum):
+    RUNNING = "running"
+    SUCCESS = "success"
+    FAILED = "failed"
+
+
+class Dataset(IdMixin, TimestampMixin, Base):
+    """Conjunto de datos. Los de tipo ``query`` heredan los permisos de su consulta."""
+
+    __tablename__ = "dataset"
+
+    kind: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(200))
+    query_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("saved_query.id", ondelete="CASCADE"), unique=True
+    )
+    current_snapshot_id: Mapped[int | None] = mapped_column(BigInteger)
+    """Último snapshot correcto: el que se consulta (sin FK para evitar el ciclo)."""
+
+    query: Mapped[SavedQuery | None] = relationship()
+
+
+class DatasetSnapshot(IdMixin, Base):
+    """Una materialización del dataset: un fichero Parquet y sus metadatos."""
+
+    __tablename__ = "dataset_snapshot"
+    __table_args__ = (Index(None, "dataset_id", "started_at"),)
+
+    dataset_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("dataset.id", ondelete="CASCADE")
+    )
+    status: Mapped[str] = mapped_column(String(16))
+    path: Mapped[str | None] = mapped_column(String(500))
+    """Ruta del Parquet en el almacenamiento (ver ``cuadro_mando.datasets.storage``)."""
+    started_at: Mapped[dt.datetime] = mapped_column(UTCDateTime())
+    finished_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime())
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    row_count: Mapped[int | None] = mapped_column(BigInteger)
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    truncated: Mapped[bool] = mapped_column(Boolean, default=False)
+    sql_hash: Mapped[str | None] = mapped_column(String(64))
+    """SHA-256 del SQL y los valores de los parámetros con que se obtuvo."""
+    parameters: Mapped[dict[str, Any] | None] = mapped_column(PortableJSON())
+    columns: Mapped[list[dict[str, Any]] | None] = mapped_column(PortableJSON())
+    """Columnas del Parquet: nombre, tipo lógico y tipo de origen."""
+    trigger_type: Mapped[str] = mapped_column(String(16), default="manual")
+    """Qué lo lanzó: ``schedule``, ``manual``, ``api``…"""
+    triggered_by: Mapped[str | None] = mapped_column(String(100))
+    error: Mapped[str | None] = mapped_column(String(2000))

@@ -7,6 +7,7 @@ usar servicios del CI o una BBDD real (p. ej. Oracle 19c) sin levantar contenedo
   (``postgresql+psycopg://u:p@host:5432/db``, ``mysql+pymysql://...``,
   ``oracle+oracledb://u:p@host:1521/?service_name=FREEPDB1``).
 - ``TEST_REDIS_URL``: ``redis://host:6379/0``.
+- ``TEST_S3_URL``: ``http://clave:secreto@host:puerto/bucket`` (S3 compatible).
 - ``TEST_LDAP_URL`` (+ ``TEST_LDAP_BIND_DN``, ``TEST_LDAP_BIND_PASSWORD``, ``TEST_LDAP_BASE_DN``,
   ``TEST_LDAP_CA_FILE``).
 """
@@ -39,6 +40,8 @@ IMAGES = {
     "oracle": os.environ.get("TEST_ORACLE_IMAGE", "docker.io/gvenzl/oracle-free:23-slim-faststart"),
     "redis": os.environ.get("TEST_REDIS_IMAGE", "docker.io/library/redis:8-alpine"),
     "ldap": os.environ.get("TEST_LDAP_IMAGE", "docker.io/osixia/openldap:1.5.0"),
+    # Servidor S3 compatible (MinIO ya no publica imágenes).
+    "s3": os.environ.get("TEST_S3_IMAGE", "docker.io/chrislusf/seaweedfs:4.59"),
 }
 
 
@@ -157,6 +160,81 @@ def redis() -> Iterator[str]:
         return
     with RedisContainer(IMAGES["redis"]) as c:
         yield f"redis://{_container_host(c)}:{c.get_exposed_port(6379)}/0"
+
+
+@dataclass(frozen=True)
+class S3Params:
+    endpoint: str
+    """host:puerto"""
+    bucket: str
+    access_key: str
+    secret_key: str
+    scheme: str = "http"
+
+
+S3_CONFIG = """{"identities": [{"name": "pruebas",
+  "credentials": [{"accessKey": "cmpruebas", "secretKey": "cmpruebas-secreto"}],
+  "actions": ["Admin", "Read", "Write", "List", "Tagging"]}]}"""
+
+
+@contextmanager
+def s3(tmp_dir: Path) -> Iterator[S3Params]:
+    """Servidor S3 compatible (SeaweedFS) con un usuario de pruebas; el bucket se crea aparte."""
+    if url := os.environ.get("TEST_S3_URL"):
+        parts = urlsplit(url)
+        yield S3Params(
+            endpoint=f"{parts.hostname}:{parts.port or 443}",
+            bucket=parts.path.strip("/") or "cuadro-mando-pruebas",
+            access_key=unquote(parts.username or ""),
+            secret_key=unquote(parts.password or ""),
+            scheme=parts.scheme,
+        )
+        return
+    config = tmp_dir / "s3.json"
+    config.write_text(S3_CONFIG, encoding="utf-8")
+    config.chmod(0o644)
+    container = (
+        DockerContainer(
+            IMAGES["s3"],
+            _wait_strategy=LogMessageWaitStrategy(re.compile(r"S3 API Server|s3 server", re.I)),
+        )
+        .with_volume_mapping(str(config), "/etc/seaweedfs/s3.json", "ro")
+        .with_command("server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json")
+        .with_exposed_ports(8333)
+    )
+    with container as c:
+        params = S3Params(
+            endpoint=f"{_container_host(c)}:{c.get_exposed_port(8333)}",
+            bucket="cuadro-mando-pruebas",
+            access_key="cmpruebas",
+            secret_key="cmpruebas-secreto",
+        )
+        _wait_for_s3(params)
+        yield params
+
+
+def _wait_for_s3(params: S3Params, timeout: float = 60) -> None:
+    """El log aparece antes de que el servidor acepte peticiones: se espera a poder listar."""
+    import pyarrow.fs as pafs  # noqa: PLC0415
+
+    fs = pafs.S3FileSystem(
+        access_key=params.access_key,
+        secret_key=params.secret_key,
+        endpoint_override=params.endpoint,
+        scheme=params.scheme,
+        region="us-east-1",
+        allow_bucket_creation=True,
+    )
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fs.create_dir(params.bucket)
+        except OSError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(1)
+        else:
+            return
 
 
 @contextmanager

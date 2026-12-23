@@ -33,6 +33,7 @@ from cuadro_mando.auth.permissions import (
 )
 from cuadro_mando.connections import pool_for
 from cuadro_mando.connectors.errors import ConnectionInactiveError, SourceError
+from cuadro_mando.datasets.snapshots import delete_files
 from cuadro_mando.db.models import DbConnection, SavedQuery, ServerEngine
 from cuadro_mando.queries.params import (
     ColumnMeta,
@@ -497,12 +498,15 @@ def update_query(
     "/{query_id}",
     status_code=HTTPStatus.NO_CONTENT,
     summary="Borrar una consulta",
-    description="Se borran también los permisos de los roles sobre ella.",
+    description="Se borran también los permisos de los roles sobre ella y sus snapshots.",
     responses={404: {"model": ErrorResponse}},
 )
-def delete_query(query_id: int, db: SessionDep, actor: QueryEditor, audit: AuditDep) -> None:
+def delete_query(
+    request: Request, query_id: int, db: SessionDep, actor: QueryEditor, audit: AuditDep
+) -> None:
     query = _get(db, query_id)
     _audit(audit, AuditAction.QUERY_DELETE, actor, query)
     delete_object_grants(db, ObjectType.QUERY, query.id)
+    delete_files(db, request.app.state.storage, query)
     db.delete(query)
     log.info("consulta_borrada", consulta=query.name, por=actor.username)

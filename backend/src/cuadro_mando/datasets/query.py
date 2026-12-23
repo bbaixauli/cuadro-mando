@@ -1,0 +1,317 @@
+"""Consultas sobre datasets con DuckDB: filtros, agrupación, agregaciones, orden y paginación.
+
+El SQL se **construye** a partir de una especificación (``DatasetQuery``), nunca se acepta del
+cliente: los nombres de columna se comprueban contra el esquema del dataset y se citan, y todos los
+valores van como parámetros enlazados (``$1``…), convertidos con ``CAST`` al tipo de la columna.
+
+Punto de extensión para la seguridad de datos (M3): ``mandatory_filters`` son filtros que el
+servidor añade siempre (reglas de fila) y que el cliente no puede quitar, y ``allowed_group_by``
+limita las columnas por las que se puede agrupar.
+"""
+
+from __future__ import annotations
+
+import tempfile
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Annotated, Any, Self
+
+import duckdb
+import pyarrow as pa
+import pyarrow.dataset as pads
+from pydantic import BaseModel, Field, model_validator
+
+from cuadro_mando.config import DatasetsSettings
+from cuadro_mando.queries.params import ColumnType
+from cuadro_mando.queries.service import column_type, json_value
+
+MAX_VALUES = 1000
+ColumnName = Annotated[str, Field(min_length=1, max_length=128)]
+
+
+class FilterOp(StrEnum):
+    EQ = "eq"
+    NE = "ne"
+    LT = "lt"
+    LE = "le"
+    GT = "gt"
+    GE = "ge"
+    IN = "in"
+    NOT_IN = "not_in"
+    BETWEEN = "between"
+    CONTAINS = "contains"
+    STARTS_WITH = "starts_with"
+    IS_NULL = "is_null"
+    NOT_NULL = "not_null"
+
+
+_COMPARISON = {
+    FilterOp.EQ: "=",
+    FilterOp.NE: "<>",
+    FilterOp.LT: "<",
+    FilterOp.LE: "<=",
+    FilterOp.GT: ">",
+    FilterOp.GE: ">=",
+}
+_TEXT_OPS = {FilterOp.CONTAINS, FilterOp.STARTS_WITH}
+
+
+class Filter(BaseModel):
+    column: ColumnName
+    op: FilterOp = FilterOp.EQ
+    value: Any = None
+    values: Annotated[list[Any], Field(max_length=MAX_VALUES)] | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.op in {FilterOp.IN, FilterOp.NOT_IN} and not self.values:
+            raise ValueError(f"El filtro {self.op} necesita «values»")
+        if self.op == FilterOp.BETWEEN and (self.values is None or len(self.values) != 2):  # noqa: PLR2004
+            raise ValueError("El filtro between necesita dos valores en «values»")
+        if self.op in {*_COMPARISON, *_TEXT_OPS} and self.value is None:
+            raise ValueError(f"El filtro {self.op} necesita «value»")
+        return self
+
+
+class AggregateFunc(StrEnum):
+    COUNT = "count"
+    COUNT_DISTINCT = "count_distinct"
+    SUM = "sum"
+    AVG = "avg"
+    MIN = "min"
+    MAX = "max"
+
+
+_NUMERIC_ONLY = {AggregateFunc.SUM, AggregateFunc.AVG}
+_NUMERIC = {ColumnType.INTEGER, ColumnType.NUMBER, ColumnType.DECIMAL}
+
+
+class Aggregate(BaseModel):
+    func: AggregateFunc
+    column: ColumnName | None = Field(default=None, description="Sin columna: count(*).")
+    alias: Annotated[str, Field(min_length=1, max_length=128)] | None = None
+
+    @property
+    def name(self) -> str:
+        if self.alias:
+            return self.alias
+        return f"{self.func}_{self.column}" if self.column else str(self.func)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.column is None and self.func != AggregateFunc.COUNT:
+            raise ValueError(f"La agregación {self.func} necesita columna")
+        return self
+
+
+class Order(BaseModel):
+    column: ColumnName
+    desc: bool = False
+
+
+class DatasetQuery(BaseModel):
+    columns: Annotated[list[ColumnName], Field(max_length=500)] | None = Field(
+        default=None, description="Columnas a devolver (sin agrupar). Por defecto, todas."
+    )
+    filters: Annotated[list[Filter], Field(max_length=100)] = []
+    group_by: Annotated[list[ColumnName], Field(max_length=20)] = []
+    aggregates: Annotated[list[Aggregate], Field(max_length=50)] = []
+    order_by: Annotated[list[Order], Field(max_length=20)] = []
+    limit: Annotated[int, Field(ge=1)] = 1000
+    offset: Annotated[int, Field(ge=0)] = 0
+    with_total: bool = Field(default=False, description="Contar también el total de filas.")
+
+
+class DatasetQueryError(ValueError):
+    """La especificación no encaja con el esquema del dataset (columna desconocida, tipo…)."""
+
+
+@dataclass(frozen=True, slots=True)
+class DataPolicy:
+    """Restricciones que impone el servidor (seguridad de datos, M3)."""
+
+    mandatory_filters: Sequence[Filter] = ()
+    allowed_group_by: frozenset[str] | None = None
+    """Columnas por las que se puede agrupar; ``None``: todas."""
+
+
+@dataclass
+class BuiltQuery:
+    sql: str
+    params: list[Any] = field(default_factory=list)
+    count_sql: str | None = None
+    count_params: list[Any] = field(default_factory=list)
+
+
+def quote(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+_DUCKDB_TYPES = {
+    ColumnType.STRING: "VARCHAR",
+    ColumnType.INTEGER: "BIGINT",
+    ColumnType.NUMBER: "DOUBLE",
+    ColumnType.DECIMAL: "DOUBLE",
+    ColumnType.BOOLEAN: "BOOLEAN",
+    ColumnType.DATE: "DATE",
+    ColumnType.TIME: "TIME",
+    ColumnType.DURATION: "INTERVAL",
+}
+
+
+def _cast_type(arrow_type: pa.DataType) -> str:
+    logical = column_type(arrow_type)
+    if logical == ColumnType.DATETIME:
+        return "TIMESTAMPTZ" if getattr(arrow_type, "tz", None) else "TIMESTAMP"
+    if logical == ColumnType.DECIMAL:
+        return f"DECIMAL({min(arrow_type.precision, 38)}, {arrow_type.scale})"
+    return _DUCKDB_TYPES.get(logical, "VARCHAR")
+
+
+class _Builder:
+    def __init__(self, schema: pa.Schema) -> None:
+        self.types = {f.name: f.type for f in schema}
+        self.params: list[Any] = []
+
+    def column(self, name: str) -> str:
+        if name not in self.types:
+            raise DatasetQueryError(f"La columna «{name}» no existe en el dataset")
+        return quote(name)
+
+    def param(self, column: str, value: Any) -> str:
+        self.params.append(value)
+        return f"CAST(${len(self.params)} AS {_cast_type(self.types[column])})"
+
+    def condition(self, f: Filter) -> str:  # noqa: PLR0911 (un caso por operador)
+        col = self.column(f.column)
+        if f.op == FilterOp.IS_NULL:
+            return f"{col} IS NULL"
+        if f.op == FilterOp.NOT_NULL:
+            return f"{col} IS NOT NULL"
+        if f.op in _COMPARISON:
+            return f"{col} {_COMPARISON[f.op]} {self.param(f.column, f.value)}"
+        if f.op in {FilterOp.IN, FilterOp.NOT_IN}:
+            items = ", ".join(self.param(f.column, v) for v in f.values or [])
+            negate = "NOT " if f.op == FilterOp.NOT_IN else ""
+            return f"{col} {negate}IN ({items})"
+        if f.op == FilterOp.BETWEEN:
+            low, high = f.values or [None, None]
+            return f"{col} BETWEEN {self.param(f.column, low)} AND {self.param(f.column, high)}"
+        # contains / starts_with: sobre el texto, sin comodines (los % del valor son literales).
+        self.params.append(str(f.value))
+        placeholder = f"${len(self.params)}"
+        if f.op == FilterOp.CONTAINS:
+            return f"contains(lower(CAST({col} AS VARCHAR)), lower({placeholder}))"
+        return f"starts_with(CAST({col} AS VARCHAR), {placeholder})"
+
+    def aggregate(self, a: Aggregate) -> str:
+        if a.column is None:
+            expr = "count(*)"
+        else:
+            col = self.column(a.column)
+            if a.func in _NUMERIC_ONLY and column_type(self.types[a.column]) not in _NUMERIC:
+                raise DatasetQueryError(f"No se puede usar {a.func} con la columna «{a.column}»")
+            expr = (
+                f"count(DISTINCT {col})"
+                if a.func == AggregateFunc.COUNT_DISTINCT
+                else f"{a.func}({col})"
+            )
+        return f"{expr} AS {quote(a.name)}"
+
+
+def build(
+    spec: DatasetQuery, schema: pa.Schema, *, max_rows: int, policy: DataPolicy | None = None
+) -> BuiltQuery:
+    """SQL de DuckDB sobre la tabla ``src`` (el dataset) para ``spec``."""
+    policy = policy or DataPolicy()
+    b = _Builder(schema)
+    grouped = bool(spec.group_by or spec.aggregates)
+    if policy.allowed_group_by is not None:
+        denied = [c for c in spec.group_by if c not in policy.allowed_group_by]
+        if denied:
+            raise DatasetQueryError(f"No se permite agrupar por: {', '.join(denied)}")
+    if grouped:
+        select = [b.column(c) for c in spec.group_by] + [b.aggregate(a) for a in spec.aggregates]
+        outputs = [*spec.group_by, *(a.name for a in spec.aggregates)]
+    else:
+        names = spec.columns or list(b.types)
+        select = [b.column(c) for c in names]
+        outputs = names
+    if len(set(outputs)) != len(outputs):
+        raise DatasetQueryError("Hay columnas de salida repetidas: usa «alias»")
+    conditions = [b.condition(f) for f in [*policy.mandatory_filters, *spec.filters]]
+    where = f" WHERE {' AND '.join(f'({c})' for c in conditions)}" if conditions else ""
+    group = f" GROUP BY {', '.join(b.column(c) for c in spec.group_by)}" if spec.group_by else ""
+    base = f"SELECT {', '.join(select)} FROM src{where}{group}"
+    for o in spec.order_by:
+        if o.column not in outputs:
+            raise DatasetQueryError(
+                f"Solo se puede ordenar por columnas del resultado: «{o.column}»"
+            )
+    # Orden estable para paginar: las columnas pedidas y, después, todas las del resultado.
+    order_cols = [f"{quote(o.column)} {'DESC' if o.desc else 'ASC'}" for o in spec.order_by]
+    order_cols += [f"{quote(c)} ASC" for c in outputs if c not in {o.column for o in spec.order_by}]
+    order = f" ORDER BY {', '.join(order_cols)}" if order_cols else ""
+    limit = min(spec.limit, max_rows)
+    params = list(b.params)
+    sql = f"SELECT * FROM ({base}) AS q{order} LIMIT {limit} OFFSET {spec.offset}"
+    built = BuiltQuery(sql, params)
+    if spec.with_total:
+        built.count_sql = f"SELECT count(*) FROM ({base}) AS q"
+        built.count_params = list(params)
+    return built
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetResult:
+    columns: list[tuple[str, ColumnType]]
+    rows: list[list[Any]]
+    total: int | None
+    limit: int
+    offset: int
+
+
+def _connect(settings: DatasetsSettings) -> duckdb.DuckDBPyConnection:
+    return duckdb.connect(
+        config={
+            # El SQL lo construye el servidor, pero por si acaso: sin acceso a ficheros ni red.
+            "enable_external_access": False,
+            "memory_limit": settings.duckdb_memory_limit,
+            "threads": settings.duckdb_threads,
+            "temp_directory": tempfile.gettempdir() + "/cuadro-mando-duckdb",
+        }
+    )
+
+
+def run(
+    source: pads.Dataset,
+    spec: DatasetQuery,
+    settings: DatasetsSettings,
+    policy: DataPolicy | None = None,
+) -> DatasetResult:
+    """Ejecuta ``spec`` sobre un dataset de Arrow (p. ej. un snapshot Parquet)."""
+    built = build(spec, source.schema, max_rows=settings.query_max_rows, policy=policy)
+    con = _connect(settings)
+    try:
+        con.register("src", source)
+        try:
+            table = con.sql(built.sql, params=built.params).to_arrow_table()
+            total = None
+            if built.count_sql is not None:
+                row = con.execute(built.count_sql, built.count_params).fetchone()
+                total = int(row[0]) if row else 0
+        except duckdb.ConversionException as exc:
+            raise DatasetQueryError(f"Valor no válido para la columna: {exc}") from exc
+        except duckdb.InvalidInputException as exc:
+            raise DatasetQueryError(str(exc).splitlines()[0]) from exc
+    finally:
+        con.close()
+    cells = [[json_value(v) for v in col.to_pylist()] for col in table.columns]
+    return DatasetResult(
+        columns=[(f.name, column_type(f.type)) for f in table.schema],
+        rows=[list(r) for r in zip(*cells, strict=True)],
+        total=total,
+        limit=min(spec.limit, settings.query_max_rows),
+        offset=spec.offset,
+    )
