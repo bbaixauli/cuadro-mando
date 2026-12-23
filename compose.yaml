@@ -28,7 +28,7 @@ x-backend: &backend
     HTTP_PROXY: ${HTTP_PROXY:-}
     HTTPS_PROXY: ${HTTPS_PROXY:-}
     # Los servicios internos nunca van por el proxy.
-    NO_PROXY: ${NO_PROXY:-localhost},127.0.0.1,localhost,postgres,redis,oracle,api,frontend
+    NO_PROXY: ${NO_PROXY:-localhost},127.0.0.1,localhost,postgres,redis,oracle,ldap,api,frontend
   volumes:
     - ${CERTS_DIR:-./deploy/certs}:/certs:ro
   read_only: true

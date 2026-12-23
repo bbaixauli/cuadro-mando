@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
+import { notifications } from '@mantine/notifications'
 import { afterEach, vi } from 'vitest'
 import '../i18n'
 
@@ -29,4 +30,7 @@ window.HTMLElement.prototype.scrollIntoView = vi.fn()
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  // El almacén de notificaciones de Mantine es global: sin limpiarlo pasan de una prueba a otra.
+  notifications.clean()
+  notifications.cleanQueue()
 })

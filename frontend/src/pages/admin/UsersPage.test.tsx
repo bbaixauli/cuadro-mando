@@ -7,8 +7,8 @@ import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '.
 const admin = makeUser({ id: 1, username: 'jefa', display_name: 'Jefa', is_superuser: true })
 
 const roles = [
-  { id: 1, name: 'Analistas', description: null, permissions: [], user_count: 0 },
-  { id: 2, name: 'Auditores', description: null, permissions: [], user_count: 0 },
+  { id: 1, name: 'Analistas', description: null, permissions: [], ldap_groups: [], user_count: 0 },
+  { id: 2, name: 'Auditores', description: null, permissions: [], ldap_groups: [], user_count: 0 },
 ]
 
 function usersApi(initial: User[], me: User = admin, permissions: Permission[] = []) {
@@ -168,6 +168,36 @@ describe('administración de usuarios', () => {
     await waitFor(() => expect(requests.some((r) => r.method === 'PATCH')).toBe(true))
     const patch = requests.find((r) => r.method === 'PATCH')
     expect(await patch?.json()).not.toHaveProperty('is_superuser')
+  })
+
+  it('los datos de un usuario LDAP no se editan y se ven sus atributos', async () => {
+    const ana = makeUser({
+      id: 2,
+      username: 'ana',
+      auth_source: 'ldap',
+      attributes: { departmentNumber: ['VENTAS'] },
+      synced_at: '2026-12-01T10:00:00Z',
+    })
+    const { handlers } = usersApi([admin, ana])
+    const requests = mockFetch({ ...handlers, 'PATCH /api/v1/users/2': () => jsonResponse(ana) })
+    renderApp({ path: '/admin/usuarios' })
+
+    const fila = (await screen.findByText('ana')).closest('tr')!
+    expect(within(fila).getByText('LDAP')).toBeInTheDocument()
+    await userEvent.click(within(fila).getByRole('button', { name: 'Acciones: ana' }))
+    expect(
+      screen.queryByRole('menuitem', { name: 'Establecer contraseña' }),
+    ).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Editar usuario' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Editar usuario' })
+
+    expect(within(dialog).getByLabelText('Nombre')).toBeDisabled()
+    expect(within(dialog).getByText('VENTAS')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(requests.some((r) => r.method === 'PATCH')).toBe(true))
+    const body = (await requests.find((r) => r.method === 'PATCH')?.json()) as object
+    expect(body).not.toHaveProperty('display_name')
+    expect(body).not.toHaveProperty('email')
   })
 
   it('un usuario sin permisos no accede', async () => {

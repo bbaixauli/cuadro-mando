@@ -80,7 +80,9 @@ def login(
     factory: sessionmaker[Session] = request.app.state.session_factory
     with factory() as db:
         try:
-            user = authenticate(db, settings.auth, body.username, body.password)
+            user = authenticate(
+                db, settings.auth, body.username, body.password, ldap=request.app.state.ldap
+            )
             new = create_session(
                 db,
                 settings.auth,

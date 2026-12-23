@@ -13,10 +13,14 @@ class InfoResponse(BaseModel):
     name: str
     version: str
     environment: str
+    ldap_enabled: bool
 
 
 @router.get("/info", response_model=InfoResponse, summary="Información de la aplicación")
 def info(settings: SettingsDep) -> InfoResponse:
     return InfoResponse(
-        name="cuadro-mando", version=cuadro_mando.__version__, environment=settings.environment
+        name="cuadro-mando",
+        version=cuadro_mando.__version__,
+        environment=settings.environment,
+        ldap_enabled=settings.ldap.enabled,
     )

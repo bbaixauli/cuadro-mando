@@ -354,6 +354,8 @@ export interface components {
             version: string;
             /** Environment */
             environment: string;
+            /** Ldap Enabled */
+            ldap_enabled: boolean;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -425,6 +427,12 @@ export interface components {
              * @default []
              */
             permissions: components["schemas"]["Permission"][];
+            /**
+             * Ldap Groups
+             * @description Grupos LDAP (DN o nombre) cuyos miembros reciben el rol al iniciar sesión.
+             * @default []
+             */
+            ldap_groups: string[];
         };
         /** RoleDetail */
         RoleDetail: {
@@ -436,6 +444,8 @@ export interface components {
             description: string | null;
             /** Permissions */
             permissions: components["schemas"]["Permission"][];
+            /** Ldap Groups */
+            ldap_groups: string[];
             /** User Count */
             user_count: number;
             /** Grants */
@@ -451,6 +461,8 @@ export interface components {
             description: string | null;
             /** Permissions */
             permissions: components["schemas"]["Permission"][];
+            /** Ldap Groups */
+            ldap_groups: string[];
             /** User Count */
             user_count: number;
         };
@@ -469,6 +481,8 @@ export interface components {
             description?: string | null;
             /** Permissions */
             permissions?: components["schemas"]["Permission"][] | null;
+            /** Ldap Groups */
+            ldap_groups?: string[] | null;
         };
         /** UserCreate */
         UserCreate: {
@@ -525,6 +539,12 @@ export interface components {
             created_at: string;
             /** Roles */
             roles: components["schemas"]["RoleRef"][];
+            /** Attributes */
+            attributes?: {
+                [key: string]: string[];
+            } | null;
+            /** Synced At */
+            synced_at?: string | null;
         };
         /** UserUpdate */
         UserUpdate: {

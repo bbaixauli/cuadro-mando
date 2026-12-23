@@ -63,6 +63,10 @@ export const es = {
     sources: { local: 'Local', ldap: 'LDAP' },
     roles: 'Roles',
     noRoles: 'Sin roles',
+    syncedFromLdap: 'Se sincroniza desde el directorio en cada acceso.',
+    ldapAttributes: 'Atributos del directorio',
+    noLdapAttributes: 'Sin atributos sincronizados.',
+    syncedAt: 'Sincronizado el {{date}}',
   },
   roles: {
     title: 'Roles',
@@ -89,6 +93,10 @@ export const es = {
     objectId: 'Objeto',
     removeGrant: 'Quitar permisos sobre {{object}}',
     grantRemoved: 'Permisos quitados',
+    ldapGroups: 'Grupos LDAP',
+    ldapGroupsHelp:
+      'DN o nombre de los grupos cuyos miembros reciben este rol al iniciar sesión (incluye grupos anidados). Los roles con grupos se sincronizan en cada acceso.',
+    ldapGroupsList: 'LDAP: {{groups}}',
   },
   permissions: {
     'users.manage': {

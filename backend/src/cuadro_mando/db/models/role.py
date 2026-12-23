@@ -30,6 +30,19 @@ class Role(IdMixin, TimestampMixin, Base):
     grants: Mapped[list[ObjectGrant]] = relationship(
         cascade="all, delete-orphan", passive_deletes=True
     )
+    ldap_group_rows: Mapped[list[RoleLdapGroup]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
+    )
+
+    @property
+    def ldap_groups(self) -> list[str]:
+        return sorted(row.group_name for row in self.ldap_group_rows)
+
+    @ldap_groups.setter
+    def ldap_groups(self, values: list[str]) -> None:
+        current = {row.group_name: row for row in self.ldap_group_rows}
+        wanted = {v.strip() for v in values if v.strip()}
+        self.ldap_group_rows = [current.get(g) or RoleLdapGroup(group_name=g) for g in wanted]
 
     @property
     def permissions(self) -> set[str]:
@@ -60,6 +73,17 @@ class RolePermission(Base):
         BigInteger, ForeignKey("app_role.id", ondelete="CASCADE"), primary_key=True
     )
     permission: Mapped[str] = mapped_column(String(50), primary_key=True)
+
+
+class RoleLdapGroup(Base):
+    """Grupo LDAP (DN o nombre) cuyos miembros reciben el rol al iniciar sesión."""
+
+    __tablename__ = "role_ldap_group"
+
+    role_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("app_role.id", ondelete="CASCADE"), primary_key=True
+    )
+    group_name: Mapped[str] = mapped_column(String(500), primary_key=True)
 
 
 class ObjectGrant(Base):

@@ -10,7 +10,7 @@ from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from cuadro_mando.db.base import Base, IdMixin, TimestampMixin
-from cuadro_mando.db.types import UTCDateTime
+from cuadro_mando.db.types import PortableJSON, UTCDateTime
 
 if TYPE_CHECKING:
     from cuadro_mando.db.models.role import Role
@@ -37,6 +37,12 @@ class User(IdMixin, TimestampMixin, Base):
     locked_until: Mapped[dt.datetime | None] = mapped_column(UTCDateTime())
     last_login_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime())
     password_changed_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime())
+    external_dn: Mapped[str | None] = mapped_column(String(1000))
+    """DN en el directorio (usuarios LDAP)."""
+    attributes: Mapped[dict[str, list[str]] | None] = mapped_column(PortableJSON())
+    """Atributos sincronizados del directorio (``CM_LDAP__EXTRA_ATTRIBUTES``), p. ej. para reglas
+    de fila."""
+    synced_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime())
 
     sessions: Mapped[list[UserSession]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True

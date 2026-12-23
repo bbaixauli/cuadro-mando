@@ -1,4 +1,4 @@
-"""Lógica de autenticación, sesiones y gestión de usuarios locales."""
+"""Lógica de autenticación (local y LDAP), sesiones y gestión de usuarios locales."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import datetime as dt
 import hashlib
 import secrets
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import structlog
 from sqlalchemy import delete, func, select
@@ -26,8 +27,11 @@ from cuadro_mando.auth.passwords import (
     verify_password,
 )
 from cuadro_mando.config import AuthSettings
-from cuadro_mando.db.models import AuthSource, User, UserSession
+from cuadro_mando.db.models import AuthSource, Role, RoleLdapGroup, User, UserSession
 from cuadro_mando.db.types import utcnow
+
+if TYPE_CHECKING:
+    from cuadro_mando.auth.ldap import LdapAuthenticator, LdapUser
 
 log = structlog.get_logger(__name__)
 
@@ -53,33 +57,51 @@ def is_locked(user: User, now: dt.datetime) -> bool:
 # --- Login -----------------------------------------------------------------------------------
 
 
+def _register_failure(settings: AuthSettings, user: User, now: dt.datetime) -> None:
+    user.failed_logins += 1
+    if user.failed_logins >= settings.max_failed_logins:
+        user.locked_until = now + dt.timedelta(minutes=settings.lockout_minutes)
+        user.failed_logins = 0
+        log.warning("cuenta_bloqueada", username=user.username)
+        raise AccountLockedError
+    raise InvalidCredentialsError
+
+
 def authenticate(
     db: Session,
     settings: AuthSettings,
     username: str,
     password: str,
     now: dt.datetime | None = None,
+    *,
+    ldap: LdapAuthenticator | None = None,
 ) -> User:
-    """Comprueba las credenciales de un usuario local.
+    """Comprueba las credenciales: usuarios locales con su contraseña y el resto contra LDAP.
 
-    Actualiza el contador de intentos fallidos y el bloqueo, así que el llamante debe hacer commit
-    también cuando se lanza una excepción.
+    Un usuario que existe como local se valida siempre en local, aunque también exista en el
+    directorio. Actualiza el contador de intentos fallidos y el bloqueo, así que el llamante debe
+    hacer commit también cuando se lanza una excepción.
     """
     now = now or utcnow()
     user = get_user_by_username(db, username)
-    if user is None or user.auth_source != AuthSource.LOCAL or not user.password_hash:
-        verify_password(dummy_hash(), password)  # mismo tiempo de respuesta
+    if user is not None and user.auth_source == AuthSource.LOCAL:
+        return _authenticate_local(settings, user, password, now)
+    if ldap is not None:
+        return _authenticate_ldap(db, settings, ldap, user, username, password, now)
+    verify_password(dummy_hash(), password)  # mismo tiempo de respuesta
+    raise InvalidCredentialsError
+
+
+def _authenticate_local(
+    settings: AuthSettings, user: User, password: str, now: dt.datetime
+) -> User:
+    if not user.password_hash:
+        verify_password(dummy_hash(), password)
         raise InvalidCredentialsError
     if is_locked(user, now):
         raise AccountLockedError
     if not verify_password(user.password_hash, password):
-        user.failed_logins += 1
-        if user.failed_logins >= settings.max_failed_logins:
-            user.locked_until = now + dt.timedelta(minutes=settings.lockout_minutes)
-            user.failed_logins = 0
-            log.warning("cuenta_bloqueada", username=user.username)
-            raise AccountLockedError
-        raise InvalidCredentialsError
+        _register_failure(settings, user, now)
     if not user.is_active:
         raise InvalidCredentialsError
 
@@ -89,6 +111,80 @@ def authenticate(
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
     return user
+
+
+def _authenticate_ldap(  # noqa: PLR0917
+    db: Session,
+    settings: AuthSettings,
+    ldap: LdapAuthenticator,
+    user: User | None,
+    username: str,
+    password: str,
+    now: dt.datetime,
+) -> User:
+    if user is not None and is_locked(user, now):
+        raise AccountLockedError
+    ldap_user = ldap.authenticate(username, password)  # LdapUnavailableError si no hay servidor
+    if ldap_user is None:
+        if user is not None:
+            _register_failure(settings, user, now)
+        raise InvalidCredentialsError
+    required = ldap.settings.required_group
+    if required and not ldap_user.in_group(required):
+        log.warning("ldap_fuera_del_grupo_requerido", username=ldap_user.username)
+        raise InvalidCredentialsError
+    if user is None:
+        if not ldap.settings.auto_create_users:
+            log.warning("ldap_usuario_no_dado_de_alta", username=ldap_user.username)
+            raise InvalidCredentialsError
+        user = User(
+            username=ldap_user.username,
+            display_name=ldap_user.display_name,
+            auth_source=AuthSource.LDAP,
+            is_active=True,
+            is_superuser=False,
+            must_change_password=False,
+            failed_logins=0,
+        )
+        db.add(user)
+        log.info("usuario_ldap_creado", username=user.username)
+    if not user.is_active:
+        raise InvalidCredentialsError
+    sync_ldap_user(db, user, ldap_user, now)
+    user.failed_logins = 0
+    user.locked_until = None
+    user.last_login_at = now
+    db.flush()
+    return user
+
+
+def sync_ldap_user(db: Session, user: User, ldap_user: LdapUser, now: dt.datetime) -> None:
+    """Copia los datos del directorio y sincroniza los roles mapeados a grupos LDAP.
+
+    Los roles con algún grupo LDAP se conceden o quitan según la pertenencia a esos grupos; los
+    roles sin grupos no se tocan (se asignan a mano).
+    """
+    user.display_name = ldap_user.display_name
+    user.email = ldap_user.email
+    user.external_dn = ldap_user.dn
+    user.attributes = ldap_user.attributes
+    user.synced_at = now
+    mapped = db.scalars(
+        select(Role).where(Role.id.in_(select(RoleLdapGroup.role_id).distinct()))
+    ).all()
+    granted = {r.id for r in mapped if any(ldap_user.in_group(g) for g in r.ldap_groups)}
+    managed = {r.id for r in mapped}
+    before = {r.id for r in user.roles}
+    user.roles = [r for r in user.roles if r.id not in managed] + [
+        r for r in mapped if r.id in granted
+    ]
+    after = {r.id for r in user.roles}
+    if before != after:
+        log.info(
+            "roles_ldap_sincronizados",
+            username=user.username,
+            roles=sorted(r.name for r in user.roles),
+        )
 
 
 # --- Sesiones --------------------------------------------------------------------------------

@@ -12,6 +12,8 @@ files=(-f compose.yaml)
 if [ "${1:-}" = "oracle" ]; then
     files+=(-f compose.oracle.yaml)
 fi
+# Directorio LDAP de ejemplo para las pruebas E2E de login con LDAP.
+files+=(-f deploy/tests/compose.ldap.yaml)
 project="cm-prueba-$$"
 base="http://localhost:$HTTP_PORT"
 

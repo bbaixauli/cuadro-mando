@@ -33,6 +33,9 @@ class UserOut(BaseModel):
     last_login_at: dt.datetime | None
     created_at: dt.datetime
     roles: list[RoleRef]
+    attributes: dict[str, list[str]] | None = None
+    """Atributos sincronizados del directorio (usuarios LDAP)."""
+    synced_at: dt.datetime | None = None
 
     @classmethod
     def of(cls, user: User) -> UserOut:
@@ -41,7 +44,9 @@ class UserOut(BaseModel):
             {
                 **{k: getattr(user, k) for k in cls.model_fields if k not in computed},
                 "locked": is_locked(user, utcnow()),
-                "roles": [RoleRef.model_validate(r) for r in user.roles],
+                "roles": [
+                    RoleRef.model_validate(r) for r in sorted(user.roles, key=lambda r: r.name)
+                ],
             }
         )
 

@@ -7,9 +7,11 @@ from __future__ import annotations
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
+from typing import Annotated
 
-from pydantic import BaseModel, Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class DatabaseSettings(BaseModel):
@@ -89,6 +91,104 @@ class AuthSettings(BaseModel):
     )
 
 
+class LdapBindMode(StrEnum):
+    DIRECT = "direct"
+    """Bind directo con ``user_dn_template`` (``uid={username},ou=…`` o ``{username}@dominio``)."""
+    SEARCH = "search"
+    """Búsqueda del usuario con la cuenta de servicio y bind con su DN."""
+
+
+def _split_list(value: object) -> object:
+    """Listas en variables de entorno separadas por comas (también se acepta JSON)."""
+    if isinstance(value, str):
+        value = value.strip()
+        if value.startswith("["):
+            import json  # noqa: PLC0415
+
+            return json.loads(value)
+        return [item.strip() for item in value.split(",") if item.strip()]
+    return value
+
+
+CommaList = Annotated[list[str], NoDecode]
+
+
+class LdapSettings(BaseModel):
+    """Autenticación contra LDAP / Active Directory."""
+
+    enabled: bool = False
+    urls: CommaList = Field(
+        default_factory=list,
+        description="ldap:// o ldaps://, separadas por comas; las siguientes son de respaldo.",
+    )
+    start_tls: bool = Field(default=False, description="StartTLS sobre ldap://.")
+    ca_file: Path | None = Field(
+        default=None, description="CA para validar el servidor (por defecto, las del sistema)."
+    )
+    tls_verify: bool = Field(default=True, description="Desactivar solo para pruebas.")
+    timeout_seconds: int = Field(default=10, ge=1)
+    bind_mode: LdapBindMode = LdapBindMode.SEARCH
+    user_dn_template: str | None = None
+    bind_dn: str | None = Field(
+        default=None,
+        description="Cuenta de servicio: obligatoria en modo search; en direct, para leer grupos.",
+    )
+    bind_password: SecretStr | None = None
+    user_search_base: str = ""
+    user_search_filter: str = Field(
+        default="(uid={username})",
+        description="AD: (sAMAccountName={username}) o (userPrincipalName={username}).",
+    )
+    display_name_attribute: str = "cn"
+    email_attribute: str = "mail"
+    extra_attributes: CommaList = Field(
+        default_factory=list,
+        description="Atributos que se guardan en el usuario (p. ej. para reglas de fila).",
+    )
+    group_search_base: str | None = Field(
+        default=None, description="Sin valor no se leen grupos (ni se sincronizan roles)."
+    )
+    group_filter: str = (
+        "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=group))"
+    )
+    group_member_attribute: str = "member"
+    group_name_attribute: str = "cn"
+    nested_groups: bool = Field(default=True, description="Incluir grupos de grupos.")
+    ad_matching_rule_in_chain: bool = Field(
+        default=False,
+        description="AD: resolver grupos anidados en el servidor (LDAP_MATCHING_RULE_IN_CHAIN).",
+    )
+    required_group: str | None = Field(
+        default=None, description="Solo pueden entrar los miembros de este grupo (DN o nombre)."
+    )
+    auto_create_users: bool = Field(
+        default=True, description="Crear el usuario en el primer acceso."
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_lists(cls, data: object) -> object:
+        if isinstance(data, dict):
+            for key in ("urls", "extra_attributes"):
+                if key in data:
+                    data[key] = _split_list(data[key])
+        return data
+
+    @model_validator(mode="after")
+    def _check(self) -> LdapSettings:
+        if not self.enabled:
+            return self
+        if not self.urls:
+            raise ValueError("CM_LDAP__URLS es obligatorio si LDAP está activado")
+        if self.bind_mode == LdapBindMode.DIRECT and not self.user_dn_template:
+            raise ValueError("El modo direct necesita CM_LDAP__USER_DN_TEMPLATE")
+        if self.bind_mode == LdapBindMode.SEARCH and not (self.bind_dn and self.bind_password):
+            raise ValueError("El modo search necesita CM_LDAP__BIND_DN y CM_LDAP__BIND_PASSWORD")
+        if not self.user_search_base:
+            raise ValueError("CM_LDAP__USER_SEARCH_BASE es obligatorio si LDAP está activado")
+        return self
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="CM_",
@@ -104,6 +204,7 @@ class Settings(BaseSettings):
     database: DatabaseSettings = DatabaseSettings()
     redis: RedisSettings = RedisSettings()
     auth: AuthSettings = AuthSettings()
+    ldap: LdapSettings = LdapSettings()
 
     @property
     def cookie_secure(self) -> bool:

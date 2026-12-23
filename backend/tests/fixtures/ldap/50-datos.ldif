@@ -34,3 +34,27 @@ dn: cn=administradores,ou=grupos,dc=example,dc=org
 objectClass: groupOfNames
 cn: administradores
 member: uid=ana,ou=usuarios,dc=example,dc=org
+
+dn: uid=marta,ou=usuarios,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: marta
+cn: Marta Ruiz
+sn: Ruiz
+userPassword: marta-pass
+
+dn: uid=pedro,ou=usuarios,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: pedro
+cn: Pedro LDAP
+sn: LDAP
+userPassword: pedro-ldap-pass
+
+dn: cn=comerciales,ou=grupos,dc=example,dc=org
+objectClass: groupOfNames
+cn: comerciales
+member: uid=ana,ou=usuarios,dc=example,dc=org
+
+dn: cn=direccion,ou=grupos,dc=example,dc=org
+objectClass: groupOfNames
+cn: direccion
+member: cn=comerciales,ou=grupos,dc=example,dc=org

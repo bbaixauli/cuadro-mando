@@ -62,16 +62,24 @@ class _NameMixin(BaseModel):
         return value
 
 
+LdapGroups = Annotated[
+    list[Annotated[str, Field(min_length=1, max_length=500)]],
+    Field(description="Grupos LDAP (DN o nombre) cuyos miembros reciben el rol al iniciar sesión."),
+]
+
+
 class RoleCreate(_NameMixin):
     name: Annotated[str, RoleName]
     description: Annotated[str, Description] | None = None
     permissions: list[Permission] = []
+    ldap_groups: LdapGroups = []
 
 
 class RoleUpdate(_NameMixin):
     name: Annotated[str, RoleName] | None = None
     description: Annotated[str, Description] | None = None
     permissions: list[Permission] | None = None
+    ldap_groups: LdapGroups | None = None
 
 
 class RoleOut(BaseModel):
@@ -79,6 +87,7 @@ class RoleOut(BaseModel):
     name: str
     description: str | None
     permissions: list[Permission]
+    ldap_groups: list[str]
     user_count: int
 
 
@@ -121,6 +130,7 @@ def _out(role: Role, user_count: int) -> RoleOut:
         name=role.name,
         description=role.description,
         permissions=sorted(global_permissions(role.permissions)),
+        ldap_groups=role.ldap_groups,
         user_count=user_count,
     )
 
@@ -183,6 +193,7 @@ def create_role(body: RoleCreate, db: SessionDep, actor: RolesAdmin) -> RoleDeta
     ensure_role_name_free(db, body.name)
     role = Role(name=body.name, description=body.description or None)
     role.permissions = set(body.permissions)
+    role.ldap_groups = body.ldap_groups
     db.add(role)
     db.flush()
     log.info("rol_creado", rol=role.name, permisos=sorted(role.permissions), por=actor.username)
@@ -212,6 +223,8 @@ def update_role(role_id: int, body: RoleUpdate, db: SessionDep, actor: RolesAdmi
     if changes.get("permissions") is not None:
         ensure_can_grant(actor, changes["permissions"])
         role.permissions = set(changes["permissions"])
+    if changes.get("ldap_groups") is not None:
+        role.ldap_groups = changes["ldap_groups"]
     db.flush()
     log.info("rol_modificado", rol=role.name, cambios=list(changes), por=actor.username)
     return _detail(db, role)
