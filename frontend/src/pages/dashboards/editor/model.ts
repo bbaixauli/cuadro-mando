@@ -3,7 +3,8 @@
  * comprobaciones que el servidor hará al guardar, para avisar antes.
  */
 
-import type { DashboardComponent, DashboardSpec } from '../../../api/dashboards'
+import type { DashboardComponent, DashboardSpec, GlobalFilter } from '../../../api/dashboards'
+import type { Dataset } from '../../../api/datasets'
 
 export type ComponentType = DashboardComponent['type']
 export type ComponentData = NonNullable<DashboardComponent['data']>
@@ -107,15 +108,31 @@ export function duplicateComponent(
   return { spec: { ...spec, components: [...spec.components, copy] }, id: copyId }
 }
 
+/**
+ * Cambia un componente. Si deja de tener datos o cambia de dataset, los filtros dejan de
+ * apuntarle: sus columnas ya no valen.
+ */
 export function updateComponent(
   spec: DashboardSpec,
   id: string,
   update: (component: DashboardComponent) => DashboardComponent,
 ): DashboardSpec {
-  return {
-    ...spec,
-    components: spec.components.map((c) => (c.id === id ? update(c) : c)),
+  const before = spec.components.find((c) => c.id === id)
+  const components = spec.components.map((c) => (c.id === id ? update(c) : c))
+  const after = components.find((c) => c.id === id)
+  const next = { ...spec, components }
+  if (before && after && before.data?.dataset_id !== after.data?.dataset_id) {
+    return { ...next, filters: dropTargets(next.filters, id) }
   }
+  return next
+}
+
+function dropTargets(filters: GlobalFilter[], componentId: string): GlobalFilter[] {
+  return filters.map((f) =>
+    f.targets.some((t) => t.component_id === componentId)
+      ? { ...f, targets: f.targets.filter((t) => t.component_id !== componentId) }
+      : f,
+  )
 }
 
 /** Cambia el tipo conservando lo que tenga sentido (dataset y medidas). */
@@ -142,10 +159,7 @@ export function removeComponent(spec: DashboardSpec, id: string): DashboardSpec 
   return {
     ...spec,
     components: spec.components.filter((c) => c.id !== id),
-    filters: spec.filters.map((f) => ({
-      ...f,
-      targets: f.targets.filter((t) => t.component_id !== id),
-    })),
+    filters: dropTargets(spec.filters, id),
   }
 }
 
@@ -207,4 +221,119 @@ export function specIssues(spec: DashboardSpec): Map<string, Issue[]> {
 /** Las medidas se llaman `m0`, `m1`… en los resultados. */
 export function measureAlias(index: number): string {
   return `m${index}`
+}
+
+// --- Filtros globales -------------------------------------------------------------------------
+
+export type FilterType = GlobalFilter['type']
+export const FILTER_TYPES: FilterType[] = ['date_range', 'values', 'number_range']
+export const MAX_FILTERS = 20
+
+const DATE_TYPES = new Set(['date', 'datetime'])
+
+/** Columna de un componente a la que conviene enlazar un filtro, si hay una evidente. */
+function suggestColumn(
+  filter: GlobalFilter,
+  component: DashboardComponent,
+  datasets: readonly Dataset[],
+): string | null {
+  const dataset = datasets.find((d) => d.id === component.data?.dataset_id)
+  if (!dataset) return null
+  if (filter.type === 'date_range') {
+    const dates = dataset.columns.filter((c) => DATE_TYPES.has(c.type))
+    return dates.length === 1 ? (dates[0]?.name ?? null) : null
+  }
+  if (filter.type === 'values') {
+    const name = filter.source?.column ?? filter.source?.value_column
+    return dataset.columns.some((c) => c.name === name) ? (name ?? null) : null
+  }
+  return null
+}
+
+/** Enlaza el filtro con los componentes que aún no lo están y tienen una columna evidente. */
+export function suggestTargets(
+  spec: DashboardSpec,
+  filter: GlobalFilter,
+  datasets: readonly Dataset[],
+): GlobalFilter {
+  const linked = new Set(filter.targets.map((t) => t.component_id))
+  const extra = spec.components.flatMap((c) => {
+    if (!c.data || linked.has(c.id)) return []
+    const column = suggestColumn(filter, c, datasets)
+    return column ? [{ component_id: c.id, column }] : []
+  })
+  return extra.length ? { ...filter, targets: [...filter.targets, ...extra] } : filter
+}
+
+export function addFilter(
+  spec: DashboardSpec,
+  type: FilterType,
+  label: string,
+  datasets: readonly Dataset[],
+): { spec: DashboardSpec; id: string } {
+  const ids = new Set(spec.filters.map((f) => f.id))
+  let n = 1
+  while (ids.has(`filtro-${n}`)) n++
+  const id = `filtro-${n}`
+  const filter = suggestTargets(spec, { id, label, type, targets: [], source: null }, datasets)
+  return { spec: { ...spec, filters: [...spec.filters, filter] }, id }
+}
+
+export function updateFilter(
+  spec: DashboardSpec,
+  id: string,
+  update: (filter: GlobalFilter) => GlobalFilter,
+): DashboardSpec {
+  return { ...spec, filters: spec.filters.map((f) => (f.id === id ? update(f) : f)) }
+}
+
+export function removeFilter(spec: DashboardSpec, id: string): DashboardSpec {
+  return { ...spec, filters: spec.filters.filter((f) => f.id !== id) }
+}
+
+/** Otro tipo: el origen y el valor inicial ya no valen; los destinos se conservan. */
+export function changeFilterType(filter: GlobalFilter, type: FilterType): GlobalFilter {
+  if (type === filter.type) return filter
+  return { ...filter, type, source: null, default: null }
+}
+
+/** Enlaza el filtro con una columna del componente, o lo desenlaza (`null`). */
+export function setTarget(
+  filter: GlobalFilter,
+  componentId: string,
+  column: string | null,
+): GlobalFilter {
+  const others = filter.targets.filter((t) => t.component_id !== componentId)
+  if (!column) return { ...filter, targets: others }
+  // Se conserva el orden de los componentes.
+  const index = filter.targets.findIndex((t) => t.component_id === componentId)
+  const targets = [...others]
+  targets.splice(index < 0 ? targets.length : index, 0, { component_id: componentId, column })
+  return { ...filter, targets }
+}
+
+export type FilterIssue = 'label' | 'source' | 'targets'
+
+/** Problemas de un filtro: sin nombre, sin origen de valores o sin componentes. */
+export function filterIssues(filter: GlobalFilter): FilterIssue[] {
+  const issues: FilterIssue[] = []
+  if (!filter.label.trim()) issues.push('label')
+  const source = filter.source
+  if (
+    filter.type === 'values' &&
+    !(source && ((source.dataset_id && source.column) || (source.table_id && source.value_column)))
+  )
+    issues.push('source')
+  if (!filter.targets.length) issues.push('targets')
+  return issues
+}
+
+/** Filtros con problemas que impiden guardar (los que no apuntan a nada solo se avisan). */
+export function blockingFilterIssues(spec: DashboardSpec): Map<string, FilterIssue[]> {
+  const result = new Map<string, FilterIssue[]>()
+  for (const f of spec.filters) {
+    const issues = filterIssues(f).filter((i) => i !== 'targets')
+    if (issues.length) result.set(f.id, issues)
+  }
+  return result
 }

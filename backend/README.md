@@ -381,6 +381,17 @@ y en la pantalla *Cuadros de mando* (`cuadro_mando/dashboards/`).
   - Deshacer y rehacer (Ctrl+Z, Ctrl+Mayús+Z); escribir en un campo cuenta como un solo paso.
   - Guardar (Ctrl+S) con la revisión leída: ante un conflicto, se recarga la versión guardada o se sobrescribe con la propia.
   - Los componentes sin terminar se marcan y no dejan guardar; se avisa al salir con cambios sin guardar.
+  - Botón *Filtros*: añadir, configurar y quitar filtros globales (nombre, tipo, origen de los valores, columna de cada componente y valor inicial). Al crear un periodo o elegir el origen de una lista, se enlaza solo con los componentes que tienen una columna evidente (la única fecha, o la del mismo nombre). La barra de filtros del editor sirve para probarlos en la vista previa.
+- **Filtros en el visor**: barra encima de los componentes con un control por filtro: periodo
+  (todas las fechas, atajos con el intervalo que abarcan, o desde/hasta), lista de valores con
+  búsqueda y selección múltiple, y rango numérico (mínimo y máximo, al salir del campo o con
+  Intro). Parten del valor inicial y *Restablecer* vuelve a él. Cada componente recibe solo los
+  valores de los filtros que le afectan, así que cambiar uno no repite las consultas del resto.
+- **Opciones de los filtros de valores**: `GET /dashboards/{id}/filters/{fid}/values?q=&draft=`
+  (y `POST /dashboards/filter-values` con `{source, q}` para el editor) devuelve hasta 500
+  valores distintos que contienen `q`, con su etiqueta si salen de una tabla interna y
+  `truncated` si hay más. Sobre un dataset se aplica la seguridad de datos de quien pregunta: solo
+  ve los valores de sus filas.
 - **Borrador y publicación**: `PUT /dashboards/{id}` guarda el borrador y exige la `revision`
   leída: si alguien ha guardado después, responde 409 `revision_conflict`. `POST
   /{id}/publish` y `/unpublish`. Quien solo puede ver el cuadro ve la última versión publicada; sin

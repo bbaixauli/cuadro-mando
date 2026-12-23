@@ -174,13 +174,97 @@ describe('editor de cuadros de mando', () => {
     await anadirBarras()
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     expect(
-      await screen.findByText('Hay componentes sin terminar de configurar (marcados en amarillo).'),
+      await screen.findByText(
+        'Hay componentes o filtros sin terminar de configurar (marcados en amarillo).',
+      ),
     ).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Quitar bar-1' }))
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
     await waitFor(() =>
       expect(screen.getByText(/Añade componentes con el botón «Añadir»/)).toBeInTheDocument(),
     )
+  })
+
+  it('configura un filtro de valores enlazado y con valor inicial', async () => {
+    const barras = {
+      id: 'bar-1',
+      type: 'bar',
+      title: 'Por provincia',
+      position: { x: 0, y: 0, w: 6, h: 6 },
+      data: {
+        dataset_id: 7,
+        dimensions: ['provincia'],
+        measures: [{ func: 'count' }],
+        columns: [],
+        filters: [],
+        sort: [],
+        limit: 1000,
+      },
+      options: {},
+    }
+    const requests = mockFetch(
+      handlers({
+        'GET /api/v1/dashboards/5': () =>
+          jsonResponse({ ...cuadro, spec: { ...cuadro.spec, components: [barras] } }),
+        'POST /api/v1/dashboards/filter-values': () =>
+          jsonResponse({
+            options: [{ value: 'Alicante' }, { value: 'Valencia' }],
+            value_type: 'string',
+            truncated: false,
+          }),
+        'PUT /api/v1/dashboards/5': async (r) =>
+          jsonResponse({ ...cuadro, ...((await r.json()) as object), revision: 5 }),
+      }),
+    )
+    renderApp({ path: '/cuadros/5/editar' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Filtros' }))
+    const cajon = await screen.findByRole('dialog', { name: 'Filtros globales' })
+    await userEvent.click(within(cajon).getByRole('button', { name: 'Añadir filtro' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Lista de valores' }))
+    const filtro = within(cajon).getByRole('group', { name: 'Lista de valores' })
+    expect(within(filtro).getByText('Elige de dónde salen los valores del filtro.')).toBeVisible()
+
+    // Sin origen no se puede guardar.
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText(/filtros sin terminar/)).toBeInTheDocument()
+
+    const abierto = await screen.findByRole('dialog', { name: 'Filtros globales' })
+    const tarjeta = within(abierto).getByRole('group', { name: 'Lista de valores' })
+    await userEvent.clear(within(tarjeta).getByRole('textbox', { name: 'Nombre' }))
+    await userEvent.type(within(tarjeta).getByRole('textbox', { name: 'Nombre' }), 'Provincia')
+    await userEvent.click(within(tarjeta).getByRole('combobox', { name: 'Dataset' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Ventas' }))
+    await userEvent.click(within(tarjeta).getByRole('combobox', { name: 'Columna' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Provincia (provincia)' }))
+    // Se enlaza solo con la columna del mismo nombre.
+    expect(within(tarjeta).getByRole('combobox', { name: 'Por provincia' })).toHaveValue(
+      'Provincia (provincia)',
+    )
+    await userEvent.click(within(tarjeta).getByRole('combobox', { name: 'Provincia (inicial)' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Valencia' }))
+
+    // La vista previa ya usa el filtro con su valor inicial.
+    await waitFor(async () => {
+      const previa = requests.filter((r) => r.url.endsWith('/dashboards/preview')).at(-1)!
+      expect(await previa.clone().json()).toMatchObject({ values: { 'filtro-1': ['Valencia'] } })
+    })
+
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('Cambios guardados')).toBeInTheDocument()
+    const put = requests.find((r) => r.method === 'PUT')!
+    const cuerpo = (await put.json()) as { spec: DashboardDetail['spec'] }
+    expect(cuerpo.spec.filters).toEqual([
+      {
+        id: 'filtro-1',
+        label: 'Provincia',
+        type: 'values',
+        targets: [{ component_id: 'bar-1', column: 'provincia' }],
+        source: { dataset_id: 7, column: 'provincia' },
+        default: ['Valencia'],
+      },
+    ])
   })
 
   it('sin permiso de edición lleva a la vista', async () => {
