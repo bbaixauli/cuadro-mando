@@ -238,4 +238,42 @@ describe('administración de usuarios', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
   })
+
+  it('permite ver la aplicación como otro usuario, en solo lectura, y salir', async () => {
+    const luis = makeUser({ id: 2, username: 'luis', display_name: 'Luis' })
+    const { handlers } = usersApi([admin, luis])
+    const requests = mockFetch({
+      ...handlers,
+      'POST /api/v1/auth/view-as': () => jsonResponse({ user: luis, permissions: [] }),
+    })
+    const { router } = renderApp({ path: '/admin/usuarios' })
+
+    // No se ofrece verse a uno mismo.
+    await userEvent.click(await screen.findByRole('button', { name: 'Acciones: jefa' }))
+    expect(
+      screen.queryByRole('menuitem', { name: 'Ver como este usuario' }),
+    ).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Acciones: luis' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Ver como este usuario' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(
+      await screen.findByText('Estás viendo la aplicación como Luis (luis), en solo lectura.'),
+    ).toBeInTheDocument()
+    // El menú usa los permisos de luis (sin administración) y las peticiones llevan la cabecera.
+    expect(screen.queryByRole('link', { name: 'Usuarios' })).not.toBeInTheDocument()
+    await waitFor(() => expect(requests.some((r) => r.headers.get('X-View-As') === '2')).toBe(true))
+    expect(
+      requests
+        .filter((r) => new URL(r.url).pathname.startsWith('/api/v1/auth/'))
+        .every((r) => !r.headers.has('X-View-As')),
+    ).toBe(true)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salir de «ver como»' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/usuarios'))
+    expect(screen.queryByText(/Estás viendo la aplicación como/)).not.toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Usuarios' })).toBeInTheDocument()
+  })
 })

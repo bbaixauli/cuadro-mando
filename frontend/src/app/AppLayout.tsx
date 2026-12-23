@@ -6,6 +6,7 @@ import { ExportsWatcher } from './ExportsWatcher'
 import { useCan } from '../api/auth'
 import { navItems } from './nav'
 import { UserMenu } from './UserMenu'
+import { ViewAsBanner } from './ViewAsBanner'
 
 export function AppLayout() {
   const { t } = useTranslation()
@@ -55,6 +56,7 @@ export function AppLayout() {
       </AppShell.Navbar>
 
       <AppShell.Main>
+        <ViewAsBanner />
         <Outlet />
         <ExportsWatcher />
       </AppShell.Main>

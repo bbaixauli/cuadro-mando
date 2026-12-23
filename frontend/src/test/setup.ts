@@ -30,6 +30,7 @@ window.HTMLElement.prototype.scrollIntoView = vi.fn()
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  sessionStorage.clear()
   // El almacén de notificaciones de Mantine es global: sin limpiarlo pasan de una prueba a otra.
   notifications.clean()
   notifications.cleanQueue()

@@ -1,7 +1,7 @@
 import { Center, Loader } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
-import { type Permission, useMe } from '../api/auth'
+import { type Permission, useMe, usePermissions } from '../api/auth'
 
 /**
  * Protege las rutas: sin sesión redirige al login (recordando la página) y, si el usuario debe
@@ -17,6 +17,7 @@ export function RequireAuth({
   allowPendingPassword?: boolean
 }) {
   const me = useMe()
+  const permissions = usePermissions()
   const location = useLocation()
 
   if (me.isPending) {
@@ -33,7 +34,7 @@ export function RequireAuth({
   if (me.data.user.must_change_password && !allowPendingPassword) {
     return <Navigate to="/cambiar-password" replace />
   }
-  if (permission && !me.data.permissions.includes(permission)) {
+  if (permission && !(permissions ?? me.data.permissions).includes(permission)) {
     return <Navigate to="/" replace />
   }
   return children

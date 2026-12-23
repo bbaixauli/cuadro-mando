@@ -23,6 +23,25 @@ const csrfMiddleware: Middleware = {
   },
 }
 
+/**
+ * «Ver como usuario»: añade la cabecera con el usuario que se está viendo (salvo en la propia
+ * autenticación, que sigue siendo la del administrador).
+ */
+const viewAsMiddleware: Middleware = {
+  onRequest({ request }) {
+    if (new URL(request.url).pathname.startsWith('/api/v1/auth/')) return undefined
+    const raw = sessionStorage.getItem('cm_view_as')
+    if (!raw) return undefined
+    try {
+      const id = (JSON.parse(raw) as { user: { id: number } }).user.id
+      request.headers.set('X-View-As', String(id))
+    } catch {
+      return undefined
+    }
+    return request
+  },
+}
+
 /** Convierte cualquier respuesta no 2xx en `ApiError` y los fallos de red en `NetworkError`. */
 const errorMiddleware: Middleware = {
   async onResponse({ response }) {
@@ -53,7 +72,7 @@ export const api = createClient<paths>({
   // Resuelve fetch en cada llamada (permite sustituirlo en pruebas).
   fetch: (request) => globalThis.fetch(request),
 })
-api.use(csrfMiddleware, errorMiddleware)
+api.use(csrfMiddleware, viewAsMiddleware, errorMiddleware)
 
 /** Devuelve `data` o lanza el error; para usar en `queryFn` de TanStack Query. */
 export function unwrap<T>(result: { data?: T; error?: unknown }): T {

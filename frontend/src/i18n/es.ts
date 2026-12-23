@@ -8,6 +8,12 @@ export const es = {
     save: 'Guardar',
     delete: 'Borrar',
   },
+  viewAs: {
+    banner: 'Estás viendo la aplicación como {{name}} ({{username}}), en solo lectura.',
+    exit: 'Salir de «ver como»',
+    action: 'Ver como este usuario',
+    started: 'Ahora ves la aplicación como {{name}}',
+  },
   nav: {
     home: 'Inicio',
     users: 'Usuarios',
@@ -173,6 +179,7 @@ export const es = {
       'user.update': 'Modificación de usuario',
       'user.password_reset': 'Contraseña establecida',
       'user.unlock': 'Desbloqueo de usuario',
+      'security.view_as': 'Ver como usuario',
       'user.service_account_create': 'Alta de cuenta de servicio',
       'role.create': 'Alta de rol',
       'role.update': 'Modificación de rol',

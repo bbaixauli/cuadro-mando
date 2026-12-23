@@ -362,3 +362,56 @@ def test_agregacion_con_columna_desconocida(escenario: Escenario) -> None:
         json={"row_security": False, "aggregation_rules": [{"group_by": ["nope"]}]},
     )
     assert respuesta.status_code == 422
+
+
+# --- Ver como usuario (#23) ----------------------------------------------------------------------
+
+
+def test_ver_como_usuario(
+    escenario: Escenario,
+    add_user: AddUser,
+    add_role: AddRole,
+    new_client: NewClient,
+    migrated_engine: Engine,
+) -> None:
+    e = escenario
+    _configurar(e)
+    gestor_id = add_user("gestor")
+    add_role("Gestores", ["users.manage"], users=[gestor_id])
+    gestor = new_client()
+    login(gestor, "gestor", USER_PASSWORD)
+    ana_id = int(e.clients["ana"].get("/api/v1/auth/me").json()["user"]["id"])
+    url = f"/api/v1/datasets/{e.dataset}"
+
+    inicio = gestor.post("/api/v1/auth/view-as", json={"user_id": ana_id})
+    assert inicio.status_code == 200, inicio.text
+    assert inicio.json()["user"]["username"] == "ana"
+    como_ana = {"X-View-As": str(ana_id)}
+    # Sin la cabecera, el gestor no tiene acceso a la consulta; con ella, ve lo que ve ana.
+    assert gestor.get(url).status_code == 404
+    assert gestor.get(url, headers=como_ana).json()["policy"]["row_filter"] is True
+    vista = gestor.post(
+        f"{url}/query",
+        json={"group_by": ["provincia"], "aggregates": [{"func": "count", "alias": "n"}]},
+        headers=como_ana,
+    )
+    assert vista.status_code == 200, vista.text
+    assert vista.json()["rows"] == [["Valencia", 100]]
+    # Solo lectura: nada que modifique, ni descargas.
+    escribir = gestor.put(f"{url}/security", json={"row_security": False}, headers=como_ana)
+    assert escribir.status_code == 403
+    assert escribir.json()["error"]["code"] == "view_as_read_only"
+    assert gestor.post(f"{url}/export", json={"format": "csv"}, headers=como_ana).status_code == 403
+    # Quien no gestiona usuarios no puede usarlo.
+    marta = e.clients["marta"]
+    assert marta.post("/api/v1/auth/view-as", json={"user_id": ana_id}).status_code == 403
+    assert marta.get(url, headers=como_ana).status_code == 403
+    assert gestor.get(url, headers={"X-View-As": "999999"}).status_code == 404
+    # Un administrador que no es superusuario no puede ver como un superusuario.
+    jefe_id = add_user("superjefe", is_superuser=True)
+    assert gestor.post("/api/v1/auth/view-as", json={"user_id": jefe_id}).status_code == 403
+    assert gestor.get(url, headers={"X-View-As": str(jefe_id)}).status_code == 403
+
+    with Session(migrated_engine) as db:
+        evento = db.scalars(select(AuditEvent).where(AuditEvent.action == "security.view_as")).one()
+    assert (evento.username, evento.object_name) == ("gestor", "ana")

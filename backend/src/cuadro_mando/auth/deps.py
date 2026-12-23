@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from typing import Annotated, Any
 
@@ -27,6 +28,18 @@ SESSION_COOKIE = "cm_session"
 CSRF_COOKIE = "cm_csrf"
 CSRF_HEADER = "X-CSRF-Token"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+VIEW_AS_HEADER = "X-View-As"
+VIEW_AS_POST_ALLOWED = re.compile(r"^/api/v1/datasets/\d+/query$")
+"""Rutas POST de solo lectura que se permiten en modo «ver como usuario»."""
+
+
+def _check_view_as_read_only(request: Request) -> None:
+    if VIEW_AS_HEADER not in request.headers or request.method in SAFE_METHODS:
+        return
+    if not (request.method == "POST" and VIEW_AS_POST_ALLOWED.match(request.url.path)):
+        raise ForbiddenError(
+            "En modo «ver como usuario» solo se puede consultar", code="view_as_read_only"
+        )
 
 
 def get_user_session(request: Request, db: SessionDep, settings: SettingsDep) -> UserSession:
@@ -35,6 +48,7 @@ def get_user_session(request: Request, db: SessionDep, settings: SettingsDep) ->
     session = resolve_session(db, settings.auth, token) if token else None
     if session is None:
         raise NotAuthenticatedError
+    _check_view_as_read_only(request)
     if request.method not in SAFE_METHODS:
         header = request.headers.get(CSRF_HEADER, "")
         if not secrets.compare_digest(header, session.csrf_token):
@@ -69,8 +83,26 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 SuperUser = Annotated[User, Depends(get_superuser)]
 
 
-def get_principal(user: CurrentUser) -> Principal:
-    return Principal.of(user)
+def check_view_as_target(admin: User, target: User) -> None:
+    """Un administrador que no es superusuario no puede ver como un superusuario (vería todo)."""
+    if target.is_superuser and not admin.is_superuser:
+        raise ForbiddenError("Solo un superusuario puede ver la aplicación como otro superusuario")
+
+
+def get_principal(request: Request, user: CurrentUser, db: SessionDep) -> Principal:
+    """Usuario de la sesión o, con ``X-View-As`` y permiso de gestionar usuarios, el usuario que
+    el administrador está viendo (solo lectura: ver ``_check_view_as_read_only``)."""
+    header = request.headers.get(VIEW_AS_HEADER)
+    if not header:
+        return Principal.of(user)
+    if not Principal.of(user).has(Permission.USERS_MANAGE):
+        raise ForbiddenError("No tienes permiso para ver la aplicación como otro usuario")
+    target = db.get(User, int(header)) if header.isdigit() else None
+    if target is None or not target.is_active:
+        raise NotFoundError("El usuario no existe o está desactivado")
+    check_view_as_target(user, target)
+    structlog.contextvars.bind_contextvars(view_as=target.username)
+    return Principal.of(target, impersonator=user)
 
 
 CurrentPrincipal = Annotated[Principal, Depends(get_principal)]
@@ -134,7 +166,7 @@ def get_api_principal(request: Request, db: SessionDep, settings: SettingsDep) -
         request.state.api_token = token
         return Principal.of(token.user, token_scopes=frozenset(token.scopes.split()))
     user = get_user_session(request, db, settings).user
-    return Principal.of(get_current_user(user))
+    return get_principal(request, get_current_user(user), db)
 
 
 ApiPrincipal = Annotated[Principal, Depends(get_api_principal)]

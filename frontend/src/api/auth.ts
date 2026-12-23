@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from './client'
 import { ApiError } from './errors'
 import type { components } from './schema'
+import { stopViewAs, useViewAs } from './viewAs'
 
 export type User = components['schemas']['UserOut']
 export type Me = components['schemas']['MeResponse']
@@ -27,10 +28,16 @@ export function useMe() {
   })
 }
 
+/** Permisos globales efectivos: los del usuario que se está viendo en modo «ver como». */
+export function usePermissions(): Permission[] | undefined {
+  const me = useMe()
+  const viewAs = useViewAs()
+  return viewAs ? viewAs.permissions : me.data?.permissions
+}
+
 /** Devuelve una función que indica si el usuario actual tiene un permiso global. */
 export function useCan() {
-  const me = useMe()
-  const permissions = me.data?.permissions
+  const permissions = usePermissions()
   return (permission: Permission) => permissions?.includes(permission) ?? false
 }
 
@@ -54,6 +61,7 @@ export function useLogout() {
       await api.POST('/api/v1/auth/logout')
     },
     onSettled: () => {
+      stopViewAs()
       queryClient.clear()
       queryClient.setQueryData(meKey, null)
     },

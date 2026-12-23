@@ -337,6 +337,20 @@ solo puede consultar **datos agregados**.
 - `GET /api/v1/datasets/{id}` incluye `policy`: lo que se aplica al usuario actual, para que la UI
   se adapte.
 
+### Ver como usuario
+
+Un administrador (`users.manage`) puede comprobar qué ve otro usuario: en *Usuarios* →
+*Ver como este usuario*. Se hace con `POST /api/v1/auth/view-as` `{user_id}`, que se audita como
+`security.view_as` y devuelve el usuario y sus permisos. Después, las peticiones con la cabecera
+`X-View-As: <id>` se evalúan con los permisos, roles y seguridad de datos de ese usuario.
+
+- Es **de solo lectura**: solo se admiten GET/HEAD/OPTIONS y las consultas a datasets
+  (`POST /datasets/{id}/query`). Cualquier otra petición (incluidas las descargas) da 403
+  `view_as_read_only`.
+- Solo un superusuario puede ver como otro superusuario. El usuario debe estar activo.
+- Solo funciona con la sesión web, no con tokens de API. La UI muestra un aviso permanente con la
+  opción de salir.
+
 ## Descargas
 
 `POST /api/v1/datasets/{id}/export` (permiso `download`) exporta el resultado de una consulta

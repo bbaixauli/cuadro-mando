@@ -28,6 +28,7 @@ class AuditAction(StrEnum):
     USER_UPDATE = "user.update"
     USER_PASSWORD_RESET = "user.password_reset"
     USER_UNLOCK = "user.unlock"
+    VIEW_AS = "security.view_as"
     SERVICE_ACCOUNT_CREATE = "user.service_account_create"
     ROLE_CREATE = "role.create"
     ROLE_UPDATE = "role.update"
