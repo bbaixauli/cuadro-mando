@@ -1,8 +1,13 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { DashboardDetail, DashboardSummary } from '../../api/dashboards'
 import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../../test/render'
+
+// ECharts necesita medir el DOM: aquí basta con su nombre accesible.
+vi.mock('../../charts/EChart', () => ({
+  EChart: ({ label }: { label: string }) => <figure aria-label={label} />,
+}))
 
 const resumen: DashboardSummary = {
   id: 4,
@@ -126,8 +131,12 @@ describe('cuadros de mando', () => {
         }),
     })
     renderApp({ path: '/cuadros/4' })
-    const tarjeta = await screen.findByLabelText('Por provincia')
-    expect(await within(tarjeta).findByText('Valencia')).toBeInTheDocument()
+    const tarjeta = await screen.findByRole('region', { name: 'Por provincia' })
+    expect(
+      await within(tarjeta).findByRole('figure', { name: 'Gráfico: Por provincia' }),
+    ).toBeInTheDocument()
+    await userEvent.click(within(tarjeta).getByRole('button', { name: 'Ver como tabla' }))
+    expect(within(tarjeta).getByText('Valencia')).toBeInTheDocument()
     expect(within(tarjeta).getByText('Importe')).toBeInTheDocument()
     expect(screen.getByText('Datos de marzo')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Publicar' })).not.toBeInTheDocument()

@@ -358,6 +358,22 @@ y en la pantalla *Cuadros de mando* (`cuadro_mando/dashboards/`).
     `yesterday`, `this_week`, `{"preset": "last_n_days", "n": 30}`), que se calculan con la zona
     horaria `CM_WORKER__TIMEZONE`. Las opciones de un filtro de valores salen de una columna de un
     dataset o de una tabla interna (`source`).
+- **Visualización** (frontend, `src/charts/`, con ECharts y TanStack Table): cada tipo usa los
+  datos así:
+  - `kpi`: valor de la primera medida; con una dimensión, el último punto frente al anterior y
+    una línea de tendencia (`options.up_is_good: false` si subir es malo).
+  - `line`, `bar` y `area`: la primera dimensión en el eje; la segunda, si la hay, da las series.
+    Opciones `stacked` y `horizontal`.
+  - `pie`: hasta seis porciones con nombre y el resto en «Otros»; `donut` para anillo.
+  - `pivot`: filas por las primeras dimensiones y columnas por la última, con totales si las
+    medidas se pueden sumar.
+  - `table`: ordenable por columna.
+  - `text`: Markdown sin HTML incrustado.
+
+  Formatos en castellano (`es-ES`); las fechas mensuales se muestran como «ene 2026». Cada serie
+  conserva su color en todo el cuadro, sobre una paleta de ocho posiciones validada para
+  daltonismo en modo claro y oscuro; pasadas ocho series, el resto se agrupa en «Otros». Los
+  gráficos se pueden ver como tabla.
 - **Borrador y publicación**: `PUT /dashboards/{id}` guarda el borrador y exige la `revision`
   leída: si alguien ha guardado después, responde 409 `revision_conflict`. `POST
   /{id}/publish` y `/unpublish`. Quien solo puede ver el cuadro ve la última versión publicada; sin
