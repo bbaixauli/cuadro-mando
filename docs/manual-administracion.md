@@ -1,0 +1,337 @@
+# Manual de administración
+
+Para quien gestiona la aplicación desde dentro: usuarios, roles y permisos, conexiones a las
+fuentes de datos, seguridad de los datos, ejecuciones, tokens y auditoría. La instalación y la
+configuración del servidor están en el [manual de despliegue](manual-despliegue.md) y en la
+[referencia de configuración](configuracion.md).
+
+Las opciones de administración aparecen en el menú lateral, en *Administración*, según los permisos
+de cada uno: *Usuarios*, *Roles*, *Conexiones*, *Auditoría* y *Estado del sistema*.
+
+## Primeros pasos
+
+1. Entra con `admin` y la contraseña inicial; la aplicación pide cambiarla.
+2. **Conexiones**: da de alta un servidor, una credencial y una conexión, y pruébala (ver
+   [Conexiones](#conexiones-a-las-fuentes-de-datos)).
+3. **Roles**: crea los roles con sus permisos globales (p. ej. «Analistas» con *Crear consultas* y
+   *Crear cuadros de mando*, y «Lectores» sin permisos globales). Con LDAP, asócialos a grupos del
+   directorio.
+4. **Usuarios**: da de alta los locales y asígnales roles. Los del directorio entran directamente si
+   LDAP está configurado.
+5. Comparte las consultas y los cuadros con los roles que deban verlos (*Compartir* en cada uno).
+6. Revisa *Estado del sistema*: todo debe estar en verde o con avisos entendidos.
+
+## Usuarios
+
+*Administración → Usuarios* (permiso *Gestionar usuarios*). Cada usuario tiene un **origen**:
+
+| Origen | Cómo entra | Contraseña |
+| --- | --- | --- |
+| **Local** | Usuario y contraseña de la aplicación | La pone un administrador (*Contraseña inicial*) y el usuario debe cambiarla al entrar |
+| **LDAP** | Usuario y contraseña del directorio | La del directorio; la aplicación nunca la guarda |
+| **Cuenta de servicio** | No inicia sesión: solo usa [tokens de API](#tokens-de-api-y-cuentas-de-servicio) | Ninguna |
+
+- **Bloqueo**: tras `CM_AUTH__MAX_FAILED_LOGINS` intentos fallidos (5) la cuenta se bloquea
+  `CM_AUTH__LOCKOUT_MINUTES` (15). *Desbloquear* la libera antes.
+- **Establecer contraseña** (usuarios locales): cierra sus sesiones y le obliga a cambiarla al
+  entrar.
+- **Desactivar** un usuario le impide entrar y anula sus tokens, pero conserva lo que ha creado y su
+  rastro en la auditoría.
+- **Atributos**: datos adicionales del usuario (`nombre=valor1, valor2`, uno por línea), usados por
+  las [reglas de fila](#seguridad-de-fila). En los usuarios LDAP vienen del directorio
+  (`CM_LDAP__EXTRA_ATTRIBUTES`) y no se editan.
+- **Superusuario**: tiene todos los permisos y no está sujeto a la seguridad de los datos. Solo otro
+  superusuario puede crearlo o modificarlo.
+- Las contraseñas locales deben tener al menos `CM_AUTH__PASSWORD_MIN_LENGTH` caracteres (12) y
+  `CM_AUTH__PASSWORD_MIN_CLASSES` tipos de carácter (3 de: minúsculas, mayúsculas, dígitos, otros).
+
+### Ver como otro usuario
+
+*Usuarios → Ver como este usuario* muestra la aplicación con los permisos, roles y seguridad de datos
+de ese usuario: sirve para comprobar qué ve sin pedirle la contraseña.
+
+- Es de **solo lectura**: no se puede modificar nada ni descargar.
+- Una barra fija avisa de que se está viendo como otro usuario y permite salir.
+- Queda en la auditoría (`security.view_as`). Solo un superusuario puede ver como otro superusuario.
+
+## Roles y permisos
+
+Los permisos se dan a **roles** y los roles a usuarios. Hay dos clases de permisos.
+
+**Globales** (*Administración → Roles*, permiso *Gestionar roles*):
+
+| Permiso | Permite |
+| --- | --- |
+| Gestionar usuarios | Crear y modificar usuarios, asignarles roles y *ver como* |
+| Gestionar roles | Crear y modificar roles y sus permisos |
+| Gestionar conexiones | Servidores, credenciales y conexiones; *Estado del sistema*; probar el LLM |
+| Crear consultas | Definir consultas nuevas sobre las conexiones activas |
+| Crear cuadros de mando | Diseñar cuadros de mando nuevos |
+| Gestionar tablas internas | Crear tablas internas y modificar su estructura |
+| Ver auditoría | Consultar la auditoría y el cuadro de uso |
+
+**Sobre cada objeto** (consultas, datasets, tablas internas y cuadros de mando), desde el diálogo
+*Compartir* del propio objeto:
+
+| Permiso | Permite |
+| --- | --- |
+| Ver | Verlo y consultar sus datos (con la seguridad de los datos) |
+| Ejecutar | Lanzar una consulta contra la fuente, si admite ejecución bajo demanda |
+| Descargar | Descargar sus datos (CSV, Excel, JSON) y usarlo con tokens de API |
+| Editar | Modificarlo y compartirlo; incluye todos los anteriores |
+
+- Quien crea un objeto es su **propietario** y tiene todos los permisos sobre él.
+- **Nadie concede lo que no tiene**: un administrador que no es superusuario solo puede dar a un rol
+  permisos globales que él tiene, asignar roles cuyos permisos tiene todos y compartir un objeto con
+  permisos que él tiene sobre ese objeto.
+- En la ficha de cada rol, *Permisos sobre objetos* lista lo que se le ha compartido y permite
+  quitarlo.
+- Borrar un rol se lo quita a sus usuarios y elimina sus permisos sobre objetos.
+
+## Usuarios del directorio (LDAP)
+
+Con LDAP activado (`CM_LDAP__*`, ver la [referencia](configuracion.md#ldap--active-directory)),
+quien no existe como usuario local se valida contra el directorio. Los usuarios locales se validan
+siempre en local, así que `admin` sigue entrando aunque el directorio no responda.
+
+- **Alta automática**: en el primer acceso se crea el usuario, salvo con
+  `CM_LDAP__AUTO_CREATE_USERS=false`; entonces hay que darlo de alta antes (con origen LDAP).
+- **Datos**: nombre, correo y atributos se copian del directorio en cada acceso.
+- **Roles por grupos**: en *Roles*, el campo *Grupos LDAP* admite el DN o el nombre de uno o varios
+  grupos (sin distinguir mayúsculas; incluye grupos anidados). En cada acceso, los roles con grupos
+  se conceden o se quitan según la pertenencia. Los roles sin grupos se asignan a mano y no se
+  tocan.
+- **Grupo requerido**: con `CM_LDAP__REQUIRED_GROUP` solo entran sus miembros.
+
+### Probar LDAP
+
+*Usuarios* o *Roles* → **Probar LDAP** revisa por pasos la configuración, cada servidor (DNS,
+puerto, TLS, rootDSE), la cuenta de servicio y las bases de búsqueda. Con un nombre de usuario,
+además:
+
+- busca su DN (si el filtro no lo encuentra, prueba otros atributos y dice con cuál aparece);
+- comprueba la contraseña, si se indica (con el motivo exacto de Active Directory: contraseña
+  caducada, cuenta deshabilitada, bloqueada…);
+- muestra sus grupos y los roles que recibiría.
+
+No inicia sesión, no crea el usuario ni guarda la contraseña. Queda auditado (`ldap.test`).
+
+### Un usuario del dominio no puede entrar
+
+1. *Probar LDAP* con su usuario y contraseña: el paso que falla dice la causa y qué revisar.
+2. *Auditoría*, acción *Inicio de sesión* con resultado fallido: cada intento guarda el motivo.
+3. En los logs de la API (`docker compose logs api`):
+
+| Evento | Causa probable |
+| --- | --- |
+| `ldap_servidor_no_disponible`, `ldap_no_disponible` | Red, puerto o certificado: la CA interna va en `deploy/certs/` (montada en `/certs`) o en `CM_LDAP__CA_FILE` |
+| `ldap_cuenta_de_servicio_rechazada` | `CM_LDAP__BIND_DN` o `CM_LDAP__BIND_PASSWORD` |
+| `ldap_usuario_no_encontrado` | La búsqueda no devuelve al usuario: revisa la base y el filtro del evento. En AD, `(sAMAccountName={username})`, y el usuario se escribe sin `DOMINIO\` |
+| `ldap_credenciales_invalidas` | Contraseña incorrecta, o cuenta deshabilitada o caducada en el directorio |
+| `ldap_fuera_del_grupo_requerido` | No pertenece a `CM_LDAP__REQUIRED_GROUP` |
+| `ldap_usuario_no_dado_de_alta` | `CM_LDAP__AUTO_CREATE_USERS=false` y el usuario no existe en la aplicación |
+
+Si no aparece ningún evento LDAP, la configuración no llega al contenedor: `docker compose exec api
+env` debe mostrar las `CM_LDAP__*`.
+
+## Conexiones a las fuentes de datos
+
+*Administración → Conexiones* (permiso *Gestionar conexiones*) tiene tres pestañas:
+
+- **Servidores**: motor, host, puerto, base de datos o servicio, y TLS.
+- **Credenciales**: usuario y contraseña, que se guarda cifrada y no se vuelve a mostrar. Una misma
+  credencial puede servir para varios servidores.
+- **Conexiones**: un servidor y una credencial, con un esquema por defecto opcional y sus límites.
+  Solo las conexiones **activas** se pueden usar en consultas.
+
+No se puede borrar un servidor ni una credencial que use alguna conexión.
+
+**Usa un usuario de solo lectura** en la fuente. La aplicación ya abre las sesiones en modo de
+solo lectura en PostgreSQL y MySQL, y solo admite sentencias `SELECT`/`WITH`, pero en Oracle no
+hay sesiones de solo lectura: sus permisos son la única garantía.
+
+### Por motor
+
+**PostgreSQL**: host, puerto (5432) y base de datos.
+
+**Oracle**:
+
+- **Conectar por** *Nombre de servicio* (por defecto; el `SERVICE_NAME` del `tnsnames.ora`, p. ej.
+  `ORCLPDB1`) o *SID* (el `SID=` del `tnsnames.ora`, p. ej. `ORCL`). Si el listener responde
+  `DPY-6001: Service … is not registered`, el valor es un SID: cambia *Conectar por*.
+- El driver es `python-oracledb` en modo *thin* (no necesita Oracle Instant Client). Requiere Oracle
+  ≥ 12.1 y **no admite** el cifrado nativo de Oracle (Native Network Encryption) ni los verificadores
+  de contraseña antiguos (10G). Si el servidor exige cifrado, usa TLS (TCPS).
+- **TLS (TCPS)**: con un modo TLS se conecta por TCPS al puerto indicado (normalmente 2484, no
+  1521). Con *TLS verificando el certificado* se comprueba además que el nombre del certificado
+  coincide con el servidor.
+
+**MySQL / MariaDB**: host, puerto (3306) y base de datos.
+
+### TLS y CA
+
+| Modo | Qué hace |
+| --- | --- |
+| Sin TLS | Tráfico sin cifrar |
+| TLS verificando el certificado | Cifra y comprueba la CA y el nombre del servidor. La CA propia se pega en *CA (PEM)*; vacío, las del sistema (que incluyen las montadas en `/certs`) |
+| TLS sin verificar (inseguro) | Cifra sin comprobar la identidad del servidor. Solo para pruebas: se marca como inseguro y queda auditado |
+
+### Probar servidor y conexión
+
+- **Probar servidor** (sin credencial) comprueba por pasos que el host se resuelve, que el puerto
+  responde, que quien responde es **el motor elegido** y el TLS (CA, caducidad, nombre). En Oracle
+  comprueba además el servicio o el SID; para ello intenta entrar con el usuario inexistente
+  `cm_diagnostico`, que puede aparecer en la auditoría de la BBDD de origen.
+- **Probar conexión** añade el usuario y la contraseña, el esquema por defecto y la lectura del
+  catálogo (tablas visibles).
+
+Cada paso que falla trae la causa probable y qué revisar. Recuerda que `localhost` es el propio
+contenedor de la aplicación, no el servidor anfitrión.
+
+Errores frecuentes:
+
+| Error | Causa |
+| --- | --- |
+| `ORA-12514`, `DPY-6001` | El servicio no existe en ese listener: revisa el nombre o prueba con SID |
+| `ORA-12505`, `DPY-6003` | El SID no existe: revisa el valor o prueba con nombre de servicio |
+| `ORA-01017` | Usuario o contraseña incorrectos |
+| `ORA-28000` / `ORA-28001` | Cuenta bloqueada / contraseña caducada en Oracle |
+| `ORA-12541`, `DPY-6005` | Nada escucha en ese host y puerto (listener parado, puerto equivocado o cortafuegos) |
+| `DPY-3001` | El servidor exige cifrado nativo de Oracle: usa TCPS |
+| `DPY-3015` | Verificador de contraseña 10G: hay que regenerar la contraseña en Oracle |
+| `no pg_hba.conf entry` | PostgreSQL no admite conexiones desde la IP de la aplicación |
+| MySQL `1045` / `1130` | Credenciales incorrectas / el host de la aplicación no tiene acceso |
+
+La lista completa, con qué revisar en cada caso, está en [errores conocidos](errores-conocidos.md).
+
+### Límites
+
+Protegen la fuente. Cada conexión puede fijar los suyos; vacíos, se usan los de la instalación
+(`CM_CONNECTIONS__*`):
+
+| Límite | Por defecto | Efecto |
+| --- | --- | --- |
+| Consultas simultáneas | 4 | Ejecuciones a la vez contra esa conexión, entre todos los workers; el resto espera su turno |
+| Tiempo máximo (s) | 600 | Pasado ese tiempo la consulta se interrumpe y la ejecución falla |
+| Filas como máximo | 5 000 000 | El resultado se corta y se marca como truncado |
+
+## Seguridad de los datos
+
+Se configura por dataset, en la pestaña *Seguridad* de la consulta o de la tabla interna (permiso
+*Editar*), y se aplica en el servidor en todas las vías: visor, cuadros de mando, descargas, API y
+análisis con el LLM. Están exentos los superusuarios, quien puede editar la consulta y los *roles
+exentos*.
+
+### Seguridad de fila
+
+Con *Activar la seguridad de fila*, cada usuario solo ve las filas que le corresponden. Cada regla es
+«columna IN (valores)», para un rol o para *Todos los usuarios*, y los valores salen de:
+
+- un **atributo** del usuario (usuario, correo, nombre o sus atributos, p. ej. `department` del
+  directorio);
+- una lista de **valores fijos**;
+- una **tabla de mapeo** (tabla interna): los valores de la *columna con los valores* en las filas
+  cuya *columna del usuario* es su nombre de usuario (u otro atributo).
+
+Un usuario ve las filas que cumplen **todas** las reglas de **alguno** de sus roles; con varios
+roles, la unión. **Sin ninguna regla que le aplique, no ve nada.**
+
+Ejemplo: tabla interna «Delegados» con las columnas `usuario` y `provincia`, y una regla para
+*Todos los usuarios*: `provincia` IN (tabla «Delegados», columna del usuario `usuario`, columna de
+valores `provincia`). Cada delegado ve solo sus provincias; para cambiarlo basta con editar la
+tabla.
+
+### Reglas de agregación
+
+Quien tenga un rol con regla de agregación solo ve **datos agregados**: debe agrupar, solo puede
+agrupar y filtrar por las *columnas permitidas* y, con un *tamaño mínimo de grupo*, no ve los grupos
+con menos filas. Con varios roles se aplica lo más permisivo.
+
+### Envío al LLM
+
+Si las funciones con LLM están activas, en la misma pestaña se decide si los datos del dataset
+pueden enviarse para su análisis:
+
+- *Según la política*, *Permitir* o *No permitir*. Sin decidir, se sigue `CM_LLM__DATA_POLICY`:
+  `strict` (por defecto) no envía; `local` sí.
+- **Columnas enmascaradas**: sus valores nunca se envían (ni en estadísticas, ni en la muestra, ni en
+  los cuadros, ni como ejemplos a los asistentes).
+
+El LLM recibe solo lo que el usuario que pide el análisis puede ver, con su seguridad de fila y de
+agregación. Cada análisis queda auditado (`llm.request`), sin el contenido.
+
+## Ejecución de las consultas
+
+Las consultas se ejecutan en segundo plano, en los **workers**, y su resultado se guarda como un
+*snapshot* del dataset. Los visores y las descargas leen el último snapshot, no la fuente.
+
+- **Planificación** (pestaña *Planificación* de la consulta): frecuencia (cron), zona horaria,
+  valores de los parámetros y reintentos.
+- **Ejecutar**: quien edita la consulta puede lanzarla cuando quiera desde la cabecera o la
+  planificación, con los valores de los parámetros que elija.
+- **Ejecución bajo demanda** (desactivada por defecto): permite que quien tenga el permiso
+  *Ejecutar* sobre la consulta la lance, con un **intervalo mínimo** entre ejecuciones (300 s por
+  defecto) para no sobrecargar la fuente.
+- **Reintentos**: si falla la fuente, se reintenta con espera creciente (por defecto 3 veces, de
+  30 s a 15 min).
+- **Historial**: cada ejecución con su origen, quién la lanzó, valores, duración, filas y error. Una
+  ejecución en cola o en curso se puede cancelar.
+- Se conservan los últimos `CM_DATASETS__KEEP_SNAPSHOTS` resultados correctos de cada dataset (3).
+
+Si las ejecuciones se quedan en cola, revisa *Estado del sistema → Workers y planificador*.
+
+## Tokens de API y cuentas de servicio
+
+Los **tokens** permiten a otras aplicaciones descargar datos o cargar tablas internas con los
+permisos de un usuario.
+
+- Cada usuario crea los suyos en su menú → *Tokens de API*, con un nombre, una caducidad (máximo
+  `CM_AUTH__API_TOKEN_MAX_DAYS`, 365 días) y sus **ámbitos**: *Lectura* (descargas) o *Carga*
+  (tablas internas). El valor se muestra una sola vez.
+- El token actúa con los permisos de su usuario, limitados por sus ámbitos. Deja de valer si se
+  revoca, si caduca o si el usuario se desactiva. La lista muestra el último uso.
+- Para integraciones, usa una **cuenta de servicio** (*Usuarios → Nueva cuenta de servicio*): no
+  inicia sesión, recibe roles como cualquier usuario y sus tokens los crea un administrador.
+- Los tokens no sirven para administrar: eso exige sesión web.
+
+Cada llamada con un token queda en la auditoría (`api.call`), salvo con `CM_AUDIT__API_CALLS=false`.
+
+## Auditoría
+
+*Administración → Auditoría* (permiso *Ver auditoría*) muestra, con filtros por usuario, acción,
+resultado, objeto y fechas:
+
+- inicios y cierres de sesión (los fallidos, con el motivo) y cambios de contraseña;
+- todos los cambios de administración: usuarios, roles, permisos, conexiones, seguridad de datos y
+  tokens;
+- el uso: cuadros vistos, consultas ejecutadas (con duración, filas y error), descargas, llamadas a
+  la API y peticiones al LLM.
+
+Nunca se guardan contraseñas, valores de tokens ni el contenido enviado al LLM. Los eventos no se
+pueden modificar; se conservan `CM_AUDIT__RETENTION_DAYS` días (365; 0, siempre) y *Descargar*
+exporta la selección (CSV, Excel o JSON).
+
+El cuadro de mando **«Uso de la aplicación»**, enlazado desde la auditoría, resume los usuarios
+activos, las vistas, las descargas, las ejecuciones y los errores. Se actualiza cada 15 minutos.
+Lo ven quienes tienen *Ver auditoría* y se puede compartir con otros roles.
+
+## Estado del sistema y diagnóstico
+
+*Administración → Estado del sistema* (permiso *Gestionar conexiones*) comprueba a la vez:
+
+| Apartado | Qué comprueba |
+| --- | --- |
+| BBDD interna | Conexión y migraciones al día |
+| Almacenamiento | Escritura y lectura; espacio libre |
+| Cifrado de credenciales | Clave maestra; credenciales que no se pueden descifrar o pendientes de rotar |
+| Redis | Conexión, memoria y política de expulsión |
+| Workers y planificador | Que están vivos y los trabajos en cola |
+| LDAP y LLM | Los mismos pasos que *Probar LDAP* y *Probar LLM* |
+| Fuentes de datos | Cada conexión activa (los pasos de *Probar conexión*) |
+
+Los apartados que fallan se muestran abiertos, con la causa y qué revisar. Si la aplicación no
+arranca o no se puede entrar, la misma comprobación está en la línea de comandos (`diag`, ver el
+[manual de despliegue](manual-despliegue.md#diagnóstico)).
+
+**Probar LLM** (en *Conexiones*) revisa la configuración del LLM, la red, la clave y que responde
+cada modelo configurado, también con las funciones desactivadas.

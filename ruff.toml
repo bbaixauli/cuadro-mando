@@ -1,0 +1,2 @@
+# Ruff fuera de backend/ (p. ej. tools/): las mismas reglas que el backend.
+extend = "backend/pyproject.toml"

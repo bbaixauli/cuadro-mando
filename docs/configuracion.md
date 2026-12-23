@@ -29,7 +29,7 @@ siempre coincide con la versión instalada. Tras cambiar un ajuste, regenérala 
   bucket…) el backend no arranca y el log dice qué variable falla. Si arranca con una configuración
   dudosa (LDAP sin TLS, sin clave maestra, cookies sin HTTPS en producción…), lo avisa en el log
   al arrancar. `cuadro-mando-diag` revisa la configuración y prueba cada integración; consulta
-  [Diagnóstico de problemas](../deploy/README.md#diagnóstico-de-problemas) y
+  [Diagnóstico de problemas](manual-despliegue.md#diagnóstico) y
   [errores conocidos](errores-conocidos.md).
 
 ### Valores distintos en docker compose
@@ -156,7 +156,7 @@ CA_DIR=deploy/certs
 CERTS_DIR=./deploy/certs
 ```
 
-Más detalles en [Entornos corporativos](../deploy/README.md#entornos-corporativos-proxy-y-cas-propias).
+Más detalles en [Entornos corporativos](manual-despliegue.md#entornos-corporativos-proxy-y-cas-propias).
 
 ### Producción
 
@@ -416,6 +416,16 @@ añade una CA propia a las del sistema (que ya incluyen las montadas en `/certs`
 | `CM_LLM__COMPONENT_ROWS` | entero, ≥ 1 y ≤ 5000 | — | Filas por componente al analizar un cuadro. Sin valor, el de la política: 50 (strict) o 200 (local). |
 | `CM_LLM__EXAMPLE_VALUES` | entero, ≥ 0 y ≤ 20 | — | Valores de ejemplo por columna en los asistentes (solo en modo local). Sin valor, el de la política: 0 (strict) o 5 (local). |
 | `CM_LLM__CONTEXT_CHARS` | entero, ≥ 1000 y ≤ 1000000 | — | Tamaño máximo del contexto del análisis. Sin valor, el de la política: 30000 (strict) o 60000 (local). |
+
+## Variables de las imágenes
+
+Las leen los puntos de entrada de los contenedores al arrancar, no la aplicación.
+
+| Variable | Descripción |
+| --- | --- |
+| `CM_MIGRATE_ON_START` | Backend: con `true`, la orden `api` aplica las migraciones antes de arrancar (útil sin un servicio `migrate` aparte, p. ej. en Kubernetes con una réplica). |
+| `CM_EXTRA_CA_DIR` | Backend: carpeta con CAs en PEM que se añaden a las del sistema al arrancar; por defecto `/certs`. |
+| `API_UPSTREAM` | Frontend: URL de la API a la que nginx reenvía `/api` y `/health`; por defecto `http://api:8000`. En Kubernetes, el nombre completo del servicio. |
 
 ## Variables de docker compose
 

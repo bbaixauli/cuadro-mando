@@ -68,6 +68,17 @@ COMPOSE_VARIABLES: dict[str, str] = {
 }
 
 
+#: Variables que leen los puntos de entrada de las imágenes (no la aplicación).
+IMAGE_VARIABLES: dict[str, str] = {
+    "CM_MIGRATE_ON_START": "Backend: con `true`, la orden `api` aplica las migraciones antes de "
+    "arrancar (útil sin un servicio `migrate` aparte, p. ej. en Kubernetes con una réplica).",
+    "CM_EXTRA_CA_DIR": "Backend: carpeta con CAs en PEM que se añaden a las del sistema al "
+    "arrancar; por defecto `/certs`.",
+    "API_UPSTREAM": "Frontend: URL de la API a la que nginx reenvía `/api` y `/health`; por "
+    "defecto `http://api:8000`. En Kubernetes, el nombre completo del servicio.",
+}
+
+
 def _env(prefix: str, name: str) -> str:
     return f"{prefix}{name.upper()}"
 
@@ -193,6 +204,14 @@ def reference_markdown() -> str:
             out += [doc, ""]
         out += [*_table(model, prefix), ""]
     out += [
+        "## Variables de las imágenes",
+        "",
+        "Las leen los puntos de entrada de los contenedores al arrancar, no la aplicación.",
+        "",
+        "| Variable | Descripción |",
+        "| --- | --- |",
+        *(f"| `{name}` | {_cell(text)} |" for name, text in IMAGE_VARIABLES.items()),
+        "",
         "## Variables de docker compose",
         "",
         "No las lee la aplicación: las usa `compose.yaml` al construir y arrancar los servicios.",

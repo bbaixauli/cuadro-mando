@@ -10,6 +10,7 @@ import pytest
 from cuadro_mando.config_reference import (
     COMPOSE_VARIABLES,
     END,
+    IMAGE_VARIABLES,
     START,
     main,
     reference_markdown,
@@ -53,6 +54,16 @@ def test_compose_solo_usa_variables_documentadas() -> None:
     assert not desconocidas, f"Añade a COMPOSE_VARIABLES (config_reference.py): {desconocidas}"
     sobrantes = set(COMPOSE_VARIABLES) - used
     assert not sobrantes, f"COMPOSE_VARIABLES que ya no usa compose: {sobrantes}"
+
+
+def test_las_variables_de_las_imagenes_estan_documentadas() -> None:
+    entrypoint = (ROOT / "deploy" / "docker" / "backend-entrypoint.sh").read_text(encoding="utf-8")
+    nginx = (ROOT / "deploy" / "nginx" / "default.conf.template").read_text(encoding="utf-8")
+    used = set(re.findall(r"\$\{(CM_[A-Z0-9_]+)", entrypoint)) | {"API_UPSTREAM"}
+    assert "API_UPSTREAM" in nginx
+    assert {"CM_MIGRATE_ON_START", "CM_EXTRA_CA_DIR"} <= used
+    assert used == set(IMAGE_VARIABLES)
+    assert not set(IMAGE_VARIABLES) & set(variables())
 
 
 def test_render_sustituye_solo_lo_generado(tmp_path: Path) -> None:

@@ -100,19 +100,8 @@ Las variables `CM_LDAP__*` y ejemplos para Active Directory y OpenLDAP están en
   dice con cuál aparece), la contraseña si se indica (con los subcódigos de AD: 52e, 533, 775…),
   sus grupos, el grupo requerido y los roles que recibiría. No inicia sesión, no crea el usuario y no
   guarda la contraseña; queda auditado como `ldap.test`.
-- **Diagnóstico de un login que falla**: `docker compose logs api` (en Windows, filtra con `| findstr /i "ldap login_fallido"`).
-  Antes de nada, comprueba que la configuración llega: `docker compose exec api env` debe mostrar las `CM_LDAP__*`.
-
-  | Evento | Causa probable |
-  |---|---|
-  | `ldap_servidor_no_disponible`, `ldap_no_disponible` | Red, puerto o certificado: una CA interna va en `deploy/certs/` (montada en `/certs`) o en `CM_LDAP__CA_FILE` |
-  | `ldap_cuenta_de_servicio_rechazada` | `CM_LDAP__BIND_DN` o `CM_LDAP__BIND_PASSWORD` |
-  | `ldap_usuario_no_encontrado` | La búsqueda no devuelve al usuario: revisa `base` y `filtro` en el propio evento. En AD, `(sAMAccountName={username})`, y el usuario se escribe sin `DOMINIO\` |
-  | `ldap_credenciales_invalidas` | Contraseña incorrecta, o cuenta deshabilitada o caducada en el directorio |
-  | `ldap_fuera_del_grupo_requerido` | No pertenece a `CM_LDAP__REQUIRED_GROUP` |
-  | `ldap_usuario_no_dado_de_alta` | `CM_LDAP__AUTO_CREATE_USERS=false` y el usuario no existe en la aplicación |
-
-  Cada intento fallido queda además en *Auditoría* (`auth.login`, con el motivo).
+- **Diagnóstico de un login que falla**: eventos de log y causas en el
+  [manual de administración](../docs/manual-administracion.md#un-usuario-del-dominio-no-puede-entrar).
 - Librería: `ldap3`, Python puro (no necesita libldap en la imagen). No publica versiones desde
   2021, pero es estable y suficiente; `python-ldap` o `bonsai` son alternativas si hiciera falta.
 
@@ -574,7 +563,7 @@ Cada apartado trae sus pasos con pistas; los que fallan se muestran abiertos.
 
 - **`cuadro-mando-diag`**: los mismos apartados desde la línea de comandos (`--only`, `--json`,
   `-v`; `--ldap-user U --ask-password` prueba además un usuario de LDAP). Ver
-  [deploy/README.md](../deploy/README.md#diagnóstico-de-problemas).
+  [deploy/README.md](../docs/manual-despliegue.md#diagnóstico).
 - **Al arrancar**, la API registra `configuracion_revisable` por cada problema de configuración que
   se puede detectar sin conectar (`diagnostics/config.py`).
 - **Catálogo de errores**: [docs/errores-conocidos.md](../docs/errores-conocidos.md), generado con
@@ -595,16 +584,8 @@ por la auditoría. La clave son 32 bytes en base64:
 Sin clave, la aplicación arranca, pero no se pueden crear credenciales (503
 `secrets_not_configured`). Si se pierde la clave, hay que volver a introducir las contraseñas.
 
-**Rotación**:
-
-1. Genera una clave nueva. Ponla en `CM_SECRETS__MASTER_KEY` y pasa la actual a
-   `CM_SECRETS__PREVIOUS_KEYS`.
-2. Reinicia la API: descifra con cualquiera de las dos y cifra con la nueva. En la lista, las
-   credenciales pendientes aparecen como «cifrada con una clave anterior».
-3. Ejecuta `cuadro-mando-db rotate-secrets` (por ejemplo,
-   `docker compose run --rm migrate cuadro-mando-db rotate-secrets`), que cifra de nuevo con la
-   clave actual todos los secretos.
-4. Quita la clave anterior de `CM_SECRETS__PREVIOUS_KEYS` y reinicia.
+La rotación de la clave se explica en el
+[manual de despliegue](../docs/manual-despliegue.md#secretos).
 
 ## Auditoría
 
