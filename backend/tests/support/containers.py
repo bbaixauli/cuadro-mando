@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -257,6 +258,9 @@ def ldap(tmp_dir: Path) -> Iterator[LdapParams]:
         return
 
     certs = create_server_cert(tmp_dir / "certs", [LDAP_TLS_HOSTNAME, "localhost"])
+    # Sin dhparam.pem, la imagen genera unos parámetros DH de 2048 bits al arrancar: a veces
+    # tarda más que la espera. Se usa el grupo estándar ffdhe2048 (RFC 7919), que es público.
+    shutil.copyfile(FIXTURES / "tls" / "ffdhe2048.pem", certs.ca_file.parent / "dhparam.pem")
     container = (
         DockerContainer(
             IMAGES["ldap"],
