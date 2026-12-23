@@ -87,11 +87,98 @@ function queriesApi(
         truncated: false,
         cached_at: '2026-12-01T10:00:00Z',
       }),
+    'GET /api/v1/llm/status': () =>
+      jsonResponse({
+        enabled: false,
+        use_cases: { sql: false, dashboard: false, analysis: false },
+      }),
     ...extra,
   }
 }
 
 describe('consultas', () => {
+  it('el asistente propone SQL, que se revisa antes de llevarlo al editor', async () => {
+    const requests = mockFetch(
+      queriesApi(['queries.create'], {
+        'GET /api/v1/llm/status': () =>
+          jsonResponse({
+            enabled: true,
+            use_cases: { sql: true, dashboard: false, analysis: false },
+          }),
+        'GET /api/v1/connections/3/schemas/public/tables': () =>
+          jsonResponse({
+            schema_name: 'public',
+            tables: [
+              { name: 'pedidos', kind: 'table', comment: 'Pedidos de venta', columns: [] },
+              { name: 'clientes', kind: 'table', comment: null, columns: [] },
+            ],
+            truncated: false,
+            cached_at: '2026-12-01T10:00:00Z',
+          }),
+        'POST /api/v1/assistant/sql': () =>
+          jsonResponse({
+            sql: 'SELECT provincia, sum(importe) AS total FROM public.pedidos GROUP BY provincia',
+            explanation: 'Suma el importe de los pedidos por provincia.',
+            valid: true,
+            errors: [],
+            placeholders: [],
+            unknown_tables: ['public.devoluciones'],
+            context_truncated: false,
+            model: 'sql-coder',
+            truncated: false,
+          }),
+      }),
+    )
+    renderApp({ path: '/consultas/7' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Asistente' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Asistente de consultas' })
+    await waitFor(() =>
+      expect(within(dialog).getByRole('combobox', { name: 'Esquema' })).toHaveValue('public'),
+    )
+    await userEvent.click(within(dialog).getByRole('combobox', { name: /Tablas de contexto/ }))
+    await userEvent.click(await screen.findByRole('option', { name: 'pedidos — Pedidos de venta' }))
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: '¿Qué debe obtener la consulta?' }),
+      'Importe por provincia',
+    )
+    expect(
+      within(dialog).getByRole('checkbox', { name: /Modificar la consulta actual/ }),
+    ).toBeChecked()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Generar' }))
+
+    expect(
+      await within(dialog).findByText('Suma el importe de los pedidos por provincia.'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Usa tablas que no estaban en el contexto: public.devoluciones.'),
+    ).toBeInTheDocument()
+    const post = requests.find((r) => r.url.endsWith('/api/v1/assistant/sql'))
+    expect(await post?.json()).toEqual({
+      connection_id: 3,
+      prompt: 'Importe por provincia',
+      tables: [{ schema_name: 'public', name: 'pedidos' }],
+      current_sql: detail.sql,
+      parameters: ['minimo'],
+    })
+    // Hasta aceptarla, el editor conserva su SQL.
+    expect(screen.getByLabelText('Sentencia SQL')).toHaveValue(detail.sql)
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Usar esta consulta' }))
+    await waitFor(() =>
+      expect(screen.getByLabelText('Sentencia SQL')).toHaveValue(
+        'SELECT provincia, sum(importe) AS total FROM public.pedidos GROUP BY provincia',
+      ),
+    )
+  })
+
+  it('sin LLM no hay asistente', async () => {
+    mockFetch(queriesApi())
+    renderApp({ path: '/consultas/7' })
+    await screen.findByRole('button', { name: 'Validar' })
+    expect(screen.queryByRole('button', { name: 'Asistente' })).not.toBeInTheDocument()
+  })
+
   it('lista las consultas visibles', async () => {
     mockFetch(queriesApi())
     renderApp({ path: '/consultas' })

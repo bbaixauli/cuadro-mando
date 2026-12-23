@@ -643,6 +643,20 @@ Las funciones con LLM usan un proxy **LiteLLM** con su API compatible con OpenAI
   - `GET /api/v1/llm/status` dice si está activado y qué casos de uso tienen modelo; la interfaz lo usa para mostrar u ocultar las funciones.
   - `POST /api/v1/llm/test` (`connections.manage`) hace una petición mínima. En la interfaz es el botón «Probar LLM» de *Conexiones*.
 
+### Asistente de consultas
+
+`POST /api/v1/assistant/sql` propone SQL a partir de una petición en lenguaje natural. Requiere
+`queries.create` o `connections.manage` y un modelo para `sql`.
+
+- **Contexto**: solo la **estructura** de las tablas elegidas (hasta 30): nombres, tipos, nulabilidad y comentarios. **Nunca se envían datos.**
+  - Sale de la caché del explorador de esquemas.
+  - Se recorta a 60 000 caracteres y a 300 columnas por tabla.
+  - Se puede incluir el SQL actual, para modificarlo, y los parámetros ya declarados, para que los reutilice.
+- **Respuesta**: el modelo devuelve JSON con `sql` y `explanation`. También se aceptan bloques de código.
+- **Validación**: el SQL pasa por las mismas reglas que el editor (una sola sentencia de lectura). Se devuelven sus parámetros y se señalan las tablas usadas que no estaban en el contexto (`unknown_tables`).
+- **Revisión**: la propuesta **nunca se ejecuta ni se guarda**. En el editor de consultas, el botón «Asistente» la muestra con su explicación, y «Usar esta consulta» la lleva al editor para validarla, probarla y guardarla.
+- **Auditoría**: queda un evento `llm.request` con la conexión como objeto y el número de tablas de contexto.
+
 ## BBDD interna
 
 PostgreSQL u Oracle ≥ 19c, configurada con `CM_DATABASE__URL`. Las reglas de portabilidad de modelos y

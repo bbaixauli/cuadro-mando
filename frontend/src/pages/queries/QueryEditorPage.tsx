@@ -15,7 +15,13 @@ import {
   Title,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { IconArrowLeft, IconCheck, IconDeviceFloppy, IconShare } from '@tabler/icons-react'
+import {
+  IconArrowLeft,
+  IconCheck,
+  IconDeviceFloppy,
+  IconShare,
+  IconSparkles,
+} from '@tabler/icons-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -40,6 +46,8 @@ import { mergeColumns, toJson, type Values } from './queryValues'
 import { DataPanel } from './DataPanel'
 import { SchedulePanel } from './SchedulePanel'
 import { SecurityPanel } from './SecurityPanel'
+import { SqlAssistant } from './SqlAssistant'
+import { useLlmStatus } from '../../api/llm'
 
 /** Crear (``/consultas/nueva``) o editar (``/consultas/:id``) una consulta. */
 export function QueryEditorPage() {
@@ -74,9 +82,17 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
   const [values, setValues] = useState<Values>({})
   const [limit, setLimit] = useState(100)
   const [sharing, setSharing] = useState(false)
+  const [assisting, setAssisting] = useState(false)
+  const llm = useLlmStatus()
 
   const canEdit = initial ? initial.permissions.includes('edit') : can('queries.create')
   const readOnly = !canEdit
+  // El asistente lee el esquema de la conexión: quien crea consultas o gestiona conexiones.
+  const canAssist =
+    canEdit &&
+    connectionId !== null &&
+    (can('queries.create') || can('connections.manage')) &&
+    llm.data?.use_cases.sql === true
   const engine: ServerEngine | undefined =
     connections.data?.find((c) => c.id === connectionId)?.engine ?? initial?.connection.engine
   const connectionOptions = (connections.data ?? []).map((c) => ({
@@ -245,16 +261,28 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
                   <Text size="xs" c="dimmed">
                     {t('queries.sqlHelp')}
                   </Text>
-                  <Button
-                    size="xs"
-                    variant="light"
-                    leftSection={<IconCheck size={14} />}
-                    onClick={() => runValidate()}
-                    loading={validate.isPending}
-                    disabled={connectionId === null || !sql.trim()}
-                  >
-                    {t('queries.validate')}
-                  </Button>
+                  <Group gap="xs">
+                    {canAssist && (
+                      <Button
+                        size="xs"
+                        variant="light"
+                        leftSection={<IconSparkles size={14} />}
+                        onClick={() => setAssisting(true)}
+                      >
+                        {t('queries.assistant.open')}
+                      </Button>
+                    )}
+                    <Button
+                      size="xs"
+                      variant="light"
+                      leftSection={<IconCheck size={14} />}
+                      onClick={() => runValidate()}
+                      loading={validate.isPending}
+                      disabled={connectionId === null || !sql.trim()}
+                    >
+                      {t('queries.validate')}
+                    </Button>
+                  </Group>
                 </Group>
                 {validate.error && <Alert color="red">{errorMessage(validate.error, t)}</Alert>}
                 {validation && (
@@ -353,6 +381,21 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
             canRun={connectionId !== null && sql.trim() !== ''}
           />
         </Card>
+      )}
+
+      {canAssist && assisting && (
+        <SqlAssistant
+          connectionId={connectionId}
+          currentSql={sql}
+          parameters={parameters.map((p) => p.name)}
+          opened
+          onClose={() => setAssisting(false)}
+          onAccept={(proposed) => {
+            setSql(proposed)
+            validate.reset()
+            notifications.show({ color: 'blue', message: t('queries.assistant.accepted') })
+          }}
+        />
       )}
 
       {initial && (

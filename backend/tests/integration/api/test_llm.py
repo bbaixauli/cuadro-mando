@@ -27,8 +27,8 @@ def llm() -> Iterator[FakeLlm]:
         yield server
 
 
-@pytest.fixture
-def settings(internal_db: DbParams, redis_url: str, tmp_path: Path, llm: FakeLlm) -> Settings:
+def llm_settings(internal_db: DbParams, redis_url: str, tmp_path: Path, llm: FakeLlm) -> Settings:
+    """Configuración de las pruebas de API con el LLM simulado (también para otros módulos)."""
     return make_settings(
         database={"url": internal_db.sqlalchemy_url},
         redis={"url": redis_url},
@@ -42,6 +42,11 @@ def settings(internal_db: DbParams, redis_url: str, tmp_path: Path, llm: FakeLlm
             "model_sql": "sql-coder",
         },
     )
+
+
+@pytest.fixture
+def settings(internal_db: DbParams, redis_url: str, tmp_path: Path, llm: FakeLlm) -> Settings:
+    return llm_settings(internal_db, redis_url, tmp_path, llm)
 
 
 def _llm_events(engine: Engine) -> list[AuditEvent]:
