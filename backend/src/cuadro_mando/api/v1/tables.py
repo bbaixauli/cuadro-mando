@@ -13,18 +13,26 @@ from http import HTTPStatus
 from typing import Annotated, Any
 
 import structlog
-from fastapi import APIRouter, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
-from cuadro_mando.api.errors import AppError, ConflictError, ErrorResponse, NotFoundError
+from cuadro_mando.api.errors import (
+    AppError,
+    ConflictError,
+    ErrorResponse,
+    ForbiddenError,
+    NotFoundError,
+)
 from cuadro_mando.api.v1.queries import OwnerRef
 from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
 from cuadro_mando.auth.authz import accessible_object_ids, delete_object_grants, object_permissions
-from cuadro_mando.auth.deps import CurrentPrincipal, require, require_object
+from cuadro_mando.auth.deps import require, require_object, require_scope
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Permission, Principal
+from cuadro_mando.auth.tokens import TokenScope
+from cuadro_mando.config import Settings
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import Dataset, DatasetRowRule, InternalTable, InternalTableRow
 from cuadro_mando.tables.schema import TableColumn, TableDefinition
@@ -35,6 +43,7 @@ from cuadro_mando.tables.service import (
     definition,
     delete_files,
     import_rows,
+    numbered,
     publish,
     read_file,
     redefine,
@@ -54,12 +63,13 @@ router = APIRouter(
 )
 
 TableCreator = Annotated[Principal, require(Permission.TABLES_MANAGE)]
-TableViewer = Annotated[
-    Principal, require_object(ObjectType.TABLE, ObjectPermission.VIEW, "table_id")
-]
 TableEditor = Annotated[
     Principal, require_object(ObjectType.TABLE, ObjectPermission.EDIT, "table_id")
 ]
+TableReader = Annotated[Principal, require_scope(TokenScope.READ, TokenScope.UPLOAD)]
+"""Sesión web o token con ámbito ``read`` o ``upload`` (para consultar la definición)."""
+TableUploader = Annotated[Principal, require_scope(TokenScope.UPLOAD)]
+"""Sesión web o token con ámbito ``upload``."""
 
 
 class InvalidTableDataError(AppError):
@@ -110,11 +120,30 @@ class ImportOut(BaseModel):
     deleted: int
 
 
-def _get(db: Session, table_id: int) -> InternalTable:
-    table = db.get(InternalTable, table_id)
+def _get(db: Session, table_id: int, *, lock: bool = False) -> InternalTable:
+    """La tabla; con ``lock``, bloqueada hasta el final de la transacción (``FOR UPDATE``): los
+    cambios en una misma tabla se aplican de uno en uno y cada snapshot ve un estado completo."""
+    table = db.get(InternalTable, table_id, with_for_update=lock or None)
     if table is None:
         raise NotFoundError("La tabla no existe")
     return table
+
+
+def _authorized(
+    db: Session,
+    principal: Principal,
+    table_id: int,
+    wanted: ObjectPermission,
+    *,
+    lock: bool = False,
+) -> InternalTable:
+    """Para los endpoints que aceptan tokens: 404 sin ningún permiso, 403 sin ``wanted``."""
+    granted = object_permissions(db, principal, ObjectType.TABLE, table_id)
+    if not granted:
+        raise NotFoundError("La tabla no existe")
+    if wanted not in granted:
+        raise ForbiddenError("No tienes permiso para esta operación")
+    return _get(db, table_id, lock=lock)
 
 
 def _ensure_name_free(db: Session, name: str, exclude: int | None = None) -> None:
@@ -183,7 +212,7 @@ def _data_error(exc: TableDataError) -> InvalidTableDataError:
 
 
 @router.get("", response_model=list[TableSummary], summary="Listar tablas internas")
-def list_tables(db: SessionDep, principal: CurrentPrincipal) -> list[TableSummary]:
+def list_tables(db: SessionDep, principal: TableReader) -> list[TableSummary]:
     """Las tablas que el usuario puede ver."""
     stmt = select(InternalTable).order_by(func.lower(InternalTable.name))
     ids = accessible_object_ids(db, principal, ObjectType.TABLE, ObjectPermission.VIEW)
@@ -226,8 +255,8 @@ def create_table(
 
 
 @router.get("/{table_id}", response_model=TableDetail, summary="Obtener una tabla interna")
-def get_table(table_id: int, db: SessionDep, principal: TableViewer) -> TableDetail:
-    return _detail(db, principal, _get(db, table_id))
+def get_table(table_id: int, db: SessionDep, principal: TableReader) -> TableDetail:
+    return _detail(db, principal, _authorized(db, principal, table_id, ObjectPermission.VIEW))
 
 
 @router.put(
@@ -247,7 +276,7 @@ def update_table(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     actor: TableEditor,
     audit: AuditDep,
 ) -> TableDetail:
-    table = _get(db, table_id)
+    table = _get(db, table_id, lock=True)
     _ensure_name_free(db, body.name, exclude=table.id)
     spec = TableDefinition(columns=body.columns, key_columns=body.key_columns)
     _ensure_rules_keep_columns(db, table, spec)
@@ -283,7 +312,7 @@ def _ensure_rules_keep_columns(db: Session, table: InternalTable, spec: TableDef
 def delete_table(
     request: Request, table_id: int, db: SessionDep, actor: TableEditor, audit: AuditDep
 ) -> None:
-    table = _get(db, table_id)
+    table = _get(db, table_id, lock=True)
     in_use = db.scalar(select(func.count()).where(DatasetRowRule.table_id == table.id))
     if in_use:
         raise ConflictError(
@@ -309,15 +338,15 @@ def delete_table(
     summary="Filas de una tabla interna",
     description="En orden de alta. `q` busca el texto en cualquier columna.",
 )
-def list_rows(
+def list_rows(  # noqa: PLR0917 (ruta, filtros y dependencias)
     table_id: int,
     db: SessionDep,
-    _: TableViewer,
+    principal: TableReader,
     q: Annotated[str | None, Query(max_length=200)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> RowsPage:
-    table = _get(db, table_id)
+    table = _authorized(db, principal, table_id, ObjectPermission.VIEW)
     stmt = (
         select(InternalTableRow)
         .where(InternalTableRow.table_id == table.id)
@@ -365,7 +394,7 @@ def create_row(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     actor: TableEditor,
     audit: AuditDep,
 ) -> RowOut:
-    table = _get(db, table_id)
+    table = _get(db, table_id, lock=True)
     try:
         row = add_row(db, table, body.values, settings.tables.max_rows)
     except TableDataError as exc:
@@ -390,7 +419,7 @@ def put_row(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     actor: TableEditor,
     audit: AuditDep,
 ) -> RowOut:
-    table = _get(db, table_id)
+    table = _get(db, table_id, lock=True)
     row = _row(db, table, row_id)
     try:
         update_row(db, table, row, body.values)
@@ -412,7 +441,7 @@ def delete_row(  # noqa: PLR0917 (petición, ruta y dependencias)
     actor: TableEditor,
     audit: AuditDep,
 ) -> None:
-    table = _get(db, table_id)
+    table = _get(db, table_id, lock=True)
     row = _row(db, table, row_id)
     key = row.row_key
     db.delete(row)
@@ -421,53 +450,121 @@ def delete_row(  # noqa: PLR0917 (petición, ruta y dependencias)
     _audit(audit, AuditAction.TABLE_ROWS, actor, table, {"op": "delete", "key": key})
 
 
+def _too_large(limit: int) -> AppError:
+    return AppError(
+        f"Los datos superan el máximo de {_size(limit)}",
+        code="file_too_large",
+        status_code=HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+    )
+
+
+def _apply(  # noqa: PLR0917 (petición, tabla, filas y contexto)
+    request: Request,
+    db: Session,
+    settings: Settings,
+    actor: Principal,
+    audit: AuditDep,
+    table: InternalTable,
+    rows: list[tuple[int, dict[str, Any]]],
+    mode: ImportMode,
+    source: str | None,
+) -> ImportOut:
+    """Aplica una carga (todo o nada), publica el dataset y la audita."""
+    try:
+        result = import_rows(db, table, rows, mode, settings.tables.max_rows)
+    except TableDataError as exc:
+        raise _data_error(exc) from exc
+    publish(db, _storage(request), table, actor.username)
+    detail: dict[str, Any] = {
+        "mode": mode.value,
+        "file": source,
+        "inserted": result.inserted,
+        "updated": result.updated,
+        "deleted": result.deleted,
+    }
+    token = getattr(request.state, "api_token", None)
+    if token is not None:
+        detail["token"] = token.prefix
+    _audit(audit, AuditAction.TABLE_IMPORT, actor, table, detail)
+    log.info("tabla_cargada", tabla=table.name, filas=result.inserted + result.updated)
+    return ImportOut(inserted=result.inserted, updated=result.updated, deleted=result.deleted)
+
+
+MODES_HELP = (
+    "Modos: `replace` (sustituye todas las filas), `append` (añade; una clave existente es un "
+    "error) y `upsert` (añade o actualiza por clave). Todo o nada: con algún error no se carga "
+    "nada y `detail.errors` indica la fila y el problema. Acepta tokens de API con ámbito "
+    "`upload` (y permiso `edit` sobre la tabla). Las cargas a una misma tabla se aplican de una "
+    "en una."
+)
+
+
 @router.post(
     "/{table_id}/import",
     response_model=ImportOut,
-    summary="Importar filas desde CSV o Excel",
-    description="La primera fila son los nombres (o etiquetas) de las columnas. Modos: `replace` "
-    "(sustituye todas las filas), `append` (añade; una clave existente es un error) y `upsert` "
-    "(añade o actualiza por clave). Todo o nada: con algún error no se importa nada y "
-    "`detail.errors` indica la línea del fichero y el problema.",
+    summary="Importar filas desde un fichero CSV, Excel o JSON",
+    description="CSV y Excel: la primera fila son los nombres (o etiquetas) de las columnas. "
+    "JSON: una lista de objetos. " + MODES_HELP,
     responses={413: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
 )
 def import_table(  # noqa: PLR0917 (petición, ruta, formulario y dependencias)
     request: Request,
     table_id: int,
-    file: Annotated[UploadFile, File(description="Fichero CSV o Excel (.xlsx).")],
+    file: Annotated[UploadFile, File(description="Fichero CSV, Excel (.xlsx) o JSON.")],
     db: SessionDep,
     settings: SettingsDep,
-    actor: TableEditor,
+    actor: TableUploader,
     audit: AuditDep,
     mode: Annotated[ImportMode, Form()] = ImportMode.UPSERT,
 ) -> ImportOut:
-    table = _get(db, table_id)
+    table = _authorized(db, actor, table_id, ObjectPermission.EDIT, lock=True)
     limit = settings.tables.import_max_bytes
     content = file.file.read(limit + 1)
     if len(content) > limit:
-        raise AppError(
-            f"El fichero supera el máximo de {_size(limit)}",
-            code="file_too_large",
-            status_code=HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
-        )
+        raise _too_large(limit)
     try:
         rows = read_file(content, file.filename or "", definition(table))
-        result = import_rows(db, table, rows, mode, settings.tables.max_rows)
     except TableDataError as exc:
         raise _data_error(exc) from exc
-    publish(db, _storage(request), table, actor.username)
-    _audit(
-        audit,
-        AuditAction.TABLE_IMPORT,
-        actor,
-        table,
-        {
-            "mode": mode.value,
-            "file": file.filename,
-            "inserted": result.inserted,
-            "updated": result.updated,
-            "deleted": result.deleted,
-        },
+    return _apply(request, db, settings, actor, audit, table, rows, mode, file.filename)
+
+
+class LoadIn(BaseModel):
+    mode: ImportMode = ImportMode.APPEND
+    rows: list[Any] = Field(
+        description="Filas: objetos con los valores por nombre de columna.",
+        examples=[[{"codigo": "V1", "nombre": "Valencia", "plazas": 12}]],
     )
-    log.info("tabla_importada", tabla=table.name, filas=result.inserted + result.updated)
-    return ImportOut(inserted=result.inserted, updated=result.updated, deleted=result.deleted)
+
+
+def _check_size(request: Request, settings: SettingsDep) -> None:
+    """Rechaza antes de leerlo un cuerpo mayor que el máximo (por su ``Content-Length``)."""
+    length = request.headers.get("content-length", "")
+    limit = settings.tables.import_max_bytes
+    if length.isdigit() and int(length) > limit:
+        raise _too_large(limit)
+
+
+@router.post(
+    "/{table_id}/load",
+    response_model=ImportOut,
+    summary="Cargar filas en JSON (API)",
+    description="Para integraciones que envían los datos directamente. " + MODES_HELP,
+    responses={413: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+    dependencies=[Depends(_check_size)],
+)
+def load_table(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
+    request: Request,
+    table_id: int,
+    body: LoadIn,
+    db: SessionDep,
+    settings: SettingsDep,
+    actor: TableUploader,
+    audit: AuditDep,
+) -> ImportOut:
+    table = _authorized(db, actor, table_id, ObjectPermission.EDIT, lock=True)
+    try:
+        rows = numbered(body.rows)
+    except TableDataError as exc:
+        raise _data_error(exc) from exc
+    return _apply(request, db, settings, actor, audit, table, rows, body.mode, None)

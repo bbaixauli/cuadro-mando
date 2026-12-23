@@ -414,7 +414,7 @@ export const es = {
     },
     import: {
       title: 'Importar filas',
-      help: 'CSV (separado por comas o punto y coma) o Excel (.xlsx). La primera fila debe tener los nombres o las etiquetas de las columnas. Si hay algún error no se importa nada.',
+      help: 'CSV (separado por comas o punto y coma), Excel (.xlsx) o JSON (lista de objetos). En CSV y Excel, la primera fila debe tener los nombres o las etiquetas de las columnas. Si hay algún error no se importa nada.',
       file: 'Fichero',
       mode: 'Modo',
       modes: {

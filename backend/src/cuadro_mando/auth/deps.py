@@ -172,15 +172,16 @@ def get_api_principal(request: Request, db: SessionDep, settings: SettingsDep) -
 ApiPrincipal = Annotated[Principal, Depends(get_api_principal)]
 
 
-def require_scope(scope: TokenScope) -> Any:
-    """Dependencia de los endpoints que aceptan tokens de API: exige ``scope`` al token.
+def require_scope(*scopes: TokenScope) -> Any:
+    """Dependencia de los endpoints que aceptan tokens de API: exige al token alguno de
+    ``scopes``.
 
     Con sesión web no se exige ámbito (sí los permisos, que se comprueban aparte).
     """
 
     def check(principal: ApiPrincipal) -> Principal:
-        if principal.token_scopes is not None and scope not in principal.token_scopes:
-            raise InsufficientScopeError(scope)
+        if principal.token_scopes is not None and not principal.token_scopes & set(scopes):
+            raise InsufficientScopeError(" o ".join(scopes))
         return principal
 
     return Depends(check)

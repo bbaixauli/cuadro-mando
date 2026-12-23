@@ -315,6 +315,20 @@ Datos mantenidos desde la aplicación (catálogos, mapeos usuario→valores, fes
   detectado, UTF-8 o Windows-1252) o Excel; la cabecera son los nombres o las etiquetas. Modos
   `upsert` (por defecto), `append` y `replace`. Todo o nada: con algún error no se importa nada y
   se devuelve la línea y el problema de cada fila.
+- **Carga por API** (sistemas externos): `POST /tables/{id}/load` con `{"mode": …, "rows":
+  [{…}, …]}` (por defecto `append`) o `POST /tables/{id}/import` con un fichero CSV, Excel o JSON.
+  Aceptan **tokens de API con ámbito `upload`** (y permiso `edit` sobre la tabla); la definición
+  se consulta con `GET /tables/{id}` (ámbito `read` o `upload`). La definición de la tabla es el
+  esquema declarado: cada fila se valida contra ella y los errores se devuelven por fila
+  (posición en `rows`, empezando en 1). Las cargas son atómicas y, en una misma tabla, se aplican
+  de una en una (bloqueo de la fila de la tabla), así que cada snapshot ve un estado completo.
+  Un cuerpo mayor que `CM_TABLES__IMPORT_MAX_BYTES` da 413.
+
+  ```bash
+  curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{"mode": "replace", "rows": [{"codigo": "V1", "nombre": "Valencia"}]}' \
+    https://cuadro.example/api/v1/tables/3/load
+  ```
 - **Dataset**: cada cambio publica un snapshot Parquet de la tabla (`dataset_id`), que se consulta,
   descarga y protege con la seguridad de datos como cualquier otro.
 - **Permisos**: crear exige `tables.manage`; después, permisos por tabla (`ObjectType.TABLE`,

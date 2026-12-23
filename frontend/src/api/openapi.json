@@ -8112,8 +8112,8 @@
         "tags": [
           "tablas internas"
         ],
-        "summary": "Importar filas desde CSV o Excel",
-        "description": "La primera fila son los nombres (o etiquetas) de las columnas. Modos: `replace` (sustituye todas las filas), `append` (añade; una clave existente es un error) y `upsert` (añade o actualiza por clave). Todo o nada: con algún error no se importa nada y `detail.errors` indica la línea del fichero y el problema.",
+        "summary": "Importar filas desde un fichero CSV, Excel o JSON",
+        "description": "CSV y Excel: la primera fila son los nombres (o etiquetas) de las columnas. JSON: una lista de objetos. Modos: `replace` (sustituye todas las filas), `append` (añade; una clave existente es un error) y `upsert` (añade o actualiza por clave). Todo o nada: con algún error no se carga nada y `detail.errors` indica la fila y el problema. Acepta tokens de API con ámbito `upload` (y permiso `edit` sobre la tabla). Las cargas a una misma tabla se aplican de una en una.",
         "operationId": "import_table_api_v1_tables__table_id__import_post",
         "parameters": [
           {
@@ -8132,6 +8132,119 @@
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_import_table_api_v1_tables__table_id__import_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          }
+        }
+      }
+    },
+    "/api/v1/tables/{table_id}/load": {
+      "post": {
+        "tags": [
+          "tablas internas"
+        ],
+        "summary": "Cargar filas en JSON (API)",
+        "description": "Para integraciones que envían los datos directamente. Modos: `replace` (sustituye todas las filas), `append` (añade; una clave existente es un error) y `upsert` (añade o actualiza por clave). Todo o nada: con algún error no se carga nada y `detail.errors` indica la fila y el problema. Acepta tokens de API con ámbito `upload` (y permiso `edit` sobre la tabla). Las cargas a una misma tabla se aplican de una en una.",
+        "operationId": "load_table_api_v1_tables__table_id__load_post",
+        "parameters": [
+          {
+            "name": "table_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Table Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoadIn"
               }
             }
           }
@@ -8630,7 +8743,7 @@
             "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
-            "description": "Fichero CSV o Excel (.xlsx)."
+            "description": "Fichero CSV, Excel (.xlsx) o JSON."
           },
           "mode": {
             "$ref": "#/components/schemas/ImportMode",
@@ -10333,6 +10446,34 @@
           "ldap_enabled"
         ],
         "title": "InfoResponse"
+      },
+      "LoadIn": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ImportMode",
+            "default": "append"
+          },
+          "rows": {
+            "items": {},
+            "type": "array",
+            "title": "Rows",
+            "description": "Filas: objetos con los valores por nombre de columna.",
+            "examples": [
+              [
+                {
+                  "codigo": "V1",
+                  "nombre": "Valencia",
+                  "plazas": 12
+                }
+              ]
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "title": "LoadIn"
       },
       "LoginRequest": {
         "properties": {
