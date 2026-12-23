@@ -37,6 +37,7 @@ const security: Security = {
   attributes: ['username', 'email', 'display_name', 'provincia'],
   aggregation_rules: [],
   tables: [{ id: 5, name: 'Mapa', columns: ['usuario', 'provincia'] }],
+  llm: { allowed: false, masked_columns: [] },
 }
 
 const sharing = {
@@ -160,6 +161,45 @@ describe('seguridad de fila', () => {
         table_value_column: 'provincia',
       },
     ])
+  })
+
+  it('permite el envío al LLM con columnas enmascaradas', async () => {
+    const requests = mockFetch({
+      ...sessionHandlers(makeUser(), ['queries.create']),
+      'GET /api/v1/queries/7': () => jsonResponse(detail),
+      'GET /api/v1/datasets/11/security': () => jsonResponse(security),
+      'GET /api/v1/sharing/query/7': () => jsonResponse(sharing),
+      'GET /api/v1/llm/status': () =>
+        jsonResponse({ enabled: true, use_cases: { sql: true, dashboard: true, analysis: true } }),
+      'PUT /api/v1/datasets/11/security/llm': async (r) =>
+        jsonResponse({ ...security, llm: await r.json() }),
+    })
+    renderApp({ path: '/consultas/7' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Seguridad' }))
+
+    await userEvent.click(
+      await screen.findByRole('switch', { name: 'Permitir enviar datos de este dataset al LLM' }),
+    )
+    await userEvent.click(screen.getByRole('combobox', { name: /Columnas enmascaradas/ }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Importe' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar envío al LLM' }))
+
+    expect(await screen.findByText('Envío al LLM guardado')).toBeInTheDocument()
+    const put = requests.find((r) => r.url.endsWith('/security/llm'))!
+    expect(await put.json()).toEqual({ allowed: true, masked_columns: ['importe'] })
+  })
+
+  it('sin LLM activado no se ofrece el envío', async () => {
+    mockFetch({
+      ...sessionHandlers(makeUser(), ['queries.create']),
+      'GET /api/v1/queries/7': () => jsonResponse(detail),
+      'GET /api/v1/datasets/11/security': () => jsonResponse(security),
+      'GET /api/v1/sharing/query/7': () => jsonResponse(sharing),
+    })
+    renderApp({ path: '/consultas/7' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Seguridad' }))
+    await screen.findByRole('button', { name: 'Guardar seguridad' })
+    expect(screen.queryByText('Envío al LLM')).not.toBeInTheDocument()
   })
 
   it('sin reglas avisa de que nadie verá datos', async () => {

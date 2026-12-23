@@ -6919,6 +6919,109 @@
         }
       }
     },
+    "/api/v1/datasets/{dataset_id}/security/llm": {
+      "put": {
+        "tags": [
+          "seguridad de datos"
+        ],
+        "summary": "Configurar el envío al LLM",
+        "description": "Si los datos del dataset se pueden analizar con el LLM y qué columnas se enmascaran (sus valores nunca se envían).",
+        "operationId": "put_llm_access_api_v1_datasets__dataset_id__security_llm_put",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmAccessIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/v1/queries/{query_id}/schedule": {
       "get": {
         "tags": [
@@ -10544,6 +10647,282 @@
           }
         }
       }
+    },
+    "/api/v1/assistant/analysis/datasets/{dataset_id}": {
+      "post": {
+        "tags": [
+          "asistente"
+        ],
+        "summary": "Analizar un dataset con el LLM",
+        "description": "Solo si el dataset lo permite. Se envían agregados (recuento, estadísticas y valores frecuentes) y una muestra acotada si la seguridad no exige agregación; siempre con la seguridad del usuario y sin las columnas enmascaradas.",
+        "operationId": "analyze_dataset_api_v1_assistant_analysis_datasets__dataset_id__post",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        }
+      }
+    },
+    "/api/v1/assistant/analysis/dashboards/{dashboard_id}": {
+      "post": {
+        "tags": [
+          "asistente"
+        ],
+        "summary": "Analizar un cuadro de mando con el LLM",
+        "description": "Envía los datos de los componentes (ya agregados, con los filtros indicados y la seguridad del usuario) cuyos datasets permiten el envío al LLM, sin columnas enmascaradas. Los demás se omiten.",
+        "operationId": "analyze_dashboard_api_v1_assistant_analysis_dashboards__dashboard_id__post",
+        "parameters": [
+          {
+            "name": "dashboard_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Dashboard Id"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Draft"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardAnalysisRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10693,6 +11072,111 @@
           "max"
         ],
         "title": "AggregateFunc"
+      },
+      "AnalysisRequest": {
+        "properties": {
+          "question": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question",
+            "description": "Pregunta concreta (si no, análisis general)."
+          }
+        },
+        "type": "object",
+        "title": "AnalysisRequest"
+      },
+      "AnalysisResult": {
+        "properties": {
+          "analysis": {
+            "type": "string",
+            "title": "Analysis",
+            "description": "Análisis en Markdown."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "sent": {
+            "$ref": "#/components/schemas/AnalysisSent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "analysis",
+          "model",
+          "truncated",
+          "sent"
+        ],
+        "title": "AnalysisResult"
+      },
+      "AnalysisSent": {
+        "properties": {
+          "rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "masked": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Masked"
+          },
+          "sample_rows": {
+            "type": "integer",
+            "title": "Sample Rows"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skipped",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "columns",
+          "masked",
+          "sample_rows",
+          "notes"
+        ],
+        "title": "AnalysisSent",
+        "description": "Qué se ha enviado al LLM."
       },
       "AuditAction": {
         "type": "string",
@@ -12142,6 +12626,32 @@
         "type": "object",
         "title": "CredentialUpdate"
       },
+      "DashboardAnalysisRequest": {
+        "properties": {
+          "question": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question",
+            "description": "Pregunta concreta (si no, análisis general)."
+          },
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values",
+            "description": "Valores de los filtros globales (si faltan, el inicial).",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "title": "DashboardAnalysisRequest"
+      },
       "DashboardAssistRequest": {
         "properties": {
           "prompt": {
@@ -12716,6 +13226,11 @@
             },
             "type": "array",
             "title": "Permissions"
+          },
+          "llm_allowed": {
+            "type": "boolean",
+            "title": "Llm Allowed",
+            "default": false
           },
           "policy": {
             "anyOf": [
@@ -13506,6 +14021,58 @@
           "ldap_enabled"
         ],
         "title": "InfoResponse"
+      },
+      "LlmAccessIn": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed",
+            "description": "Permitir enviar al LLM agregados o una muestra acotada."
+          },
+          "masked_columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Masked Columns",
+            "description": "Columnas cuyos valores nunca se envían.",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowed"
+        ],
+        "title": "LlmAccessIn"
+      },
+      "LlmAccessOut": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed",
+            "description": "Permitir enviar al LLM agregados o una muestra acotada."
+          },
+          "masked_columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Masked Columns",
+            "description": "Columnas cuyos valores nunca se envían.",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowed"
+        ],
+        "title": "LlmAccessOut"
       },
       "LlmStatus": {
         "properties": {
@@ -15441,6 +16008,9 @@
             },
             "type": "array",
             "title": "Tables"
+          },
+          "llm": {
+            "$ref": "#/components/schemas/LlmAccessOut"
           }
         },
         "type": "object",
@@ -15451,7 +16021,8 @@
           "aggregation_rules",
           "columns",
           "attributes",
-          "tables"
+          "tables",
+          "llm"
         ],
         "title": "SecurityOut"
       },

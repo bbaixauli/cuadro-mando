@@ -2,6 +2,7 @@ import { Alert, Group, Loader, Stack, Table, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../../api/errors'
 import { useDatasetRows } from '../../api/exports'
+import { AnalyzeDatasetButton } from '../../components/AnalysisModal'
 import type { QueryDetail } from '../../api/savedQueries'
 import { errorMessage } from '../../app/errorMessage'
 import { DownloadMenu } from '../../components/DownloadMenu'
@@ -61,7 +62,10 @@ export function DatasetPanel({
           {(data.total ?? 0) > data.rows.length &&
             ` ${t('downloads.showing', { count: data.rows.length })}`}
         </Text>
-        {canDownload && <DownloadMenu datasetId={datasetId} />}
+        <Group gap="xs">
+          <AnalyzeDatasetButton datasetId={datasetId} />
+          {canDownload && <DownloadMenu datasetId={datasetId} />}
+        </Group>
       </Group>
       <Table.ScrollContainer minWidth={500}>
         <Table striped withTableBorder aria-label={t('downloads.dataTable')}>

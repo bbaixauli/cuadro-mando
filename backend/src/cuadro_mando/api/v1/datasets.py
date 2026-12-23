@@ -131,6 +131,8 @@ class DatasetOut(BaseModel):
     columns: list[DatasetColumn]
     """Columnas del snapshot actual, con la etiqueta y el formato definidos en la consulta."""
     permissions: list[ObjectPermission]
+    llm_allowed: bool = False
+    """Si se puede analizar con el LLM (agregados o una muestra acotada)."""
     policy: PolicyOut | None = None
     """Solo en ``GET /datasets/{id}``."""
 
@@ -205,6 +207,7 @@ def _out(db: Session, dataset: Dataset, permissions: frozenset[ObjectPermission]
         current_snapshot=SnapshotOut.of(snapshot) if snapshot else None,
         columns=_columns(dataset, snapshot),
         permissions=sorted(permissions, key=list(ObjectPermission).index),
+        llm_allowed=dataset.llm_allowed,
     )
 
 

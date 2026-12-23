@@ -21,12 +21,15 @@ import {
   IconMinimize,
   IconPencil,
   IconRefresh,
+  IconSparkles,
   IconShare,
   IconTrash,
 } from '@tabler/icons-react'
 import { type UseQueryResult, useQueries } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLlmStatus } from '../../api/llm'
+import { AnalysisModal } from '../../components/AnalysisModal'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   type ComponentData,
@@ -97,6 +100,8 @@ function DashboardView({
   const [sharing, setSharing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const fullscreen = useFullscreenElement<HTMLDivElement>()
+  const llm = useLlmStatus()
+  const [analyzing, setAnalyzing] = useState(false)
   const canEdit = dashboard.permissions.includes('edit')
   const { spec } = dashboard
 
@@ -254,6 +259,18 @@ function DashboardView({
                   ))}
                 </Menu.Dropdown>
               </Menu>
+              {llm.data?.use_cases.analysis && !fullscreen.fullscreen && (
+                <Tooltip label={t('analysis.open')}>
+                  <ActionIcon
+                    variant="default"
+                    size="lg"
+                    aria-label={t('analysis.open')}
+                    onClick={() => setAnalyzing(true)}
+                  >
+                    <IconSparkles size={18} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
               <Tooltip label={t('dashboards.viewer.refresh')}>
                 <ActionIcon
                   variant="default"
@@ -277,6 +294,15 @@ function DashboardView({
               </Tooltip>
             </Group>
           </Group>
+
+          {analyzing && (
+            <AnalysisModal
+              target={{ kind: 'dashboard', id: dashboard.id, values, draft: dashboard.draft }}
+              title={dashboard.name}
+              opened
+              onClose={() => setAnalyzing(false)}
+            />
+          )}
 
           <FilterBar
             filters={spec.filters}

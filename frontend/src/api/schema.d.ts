@@ -1023,6 +1023,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets/{dataset_id}/security/llm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Configurar el envío al LLM
+         * @description Si los datos del dataset se pueden analizar con el LLM y qué columnas se enmascaran (sus valores nunca se envían).
+         */
+        put: operations["put_llm_access_api_v1_datasets__dataset_id__security_llm_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/queries/{query_id}/schedule": {
         parameters: {
             query?: never;
@@ -1538,6 +1558,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/analysis/datasets/{dataset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analizar un dataset con el LLM
+         * @description Solo si el dataset lo permite. Se envían agregados (recuento, estadísticas y valores frecuentes) y una muestra acotada si la seguridad no exige agregación; siempre con la seguridad del usuario y sin las columnas enmascaradas.
+         */
+        post: operations["analyze_dataset_api_v1_assistant_analysis_datasets__dataset_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/analysis/dashboards/{dashboard_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analizar un cuadro de mando con el LLM
+         * @description Envía los datos de los componentes (ya agregados, con los filtros indicados y la seguridad del usuario) cuyos datasets permiten el envío al LLM, sin columnas enmascaradas. Los demás se omiten.
+         */
+        post: operations["analyze_dashboard_api_v1_assistant_analysis_dashboards__dashboard_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1598,6 +1658,48 @@ export interface components {
          * @enum {string}
          */
         AggregateFunc: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+        /** AnalysisRequest */
+        AnalysisRequest: {
+            /**
+             * Question
+             * @description Pregunta concreta (si no, análisis general).
+             */
+            question?: string | null;
+        };
+        /** AnalysisResult */
+        AnalysisResult: {
+            /**
+             * Analysis
+             * @description Análisis en Markdown.
+             */
+            analysis: string;
+            /** Model */
+            model: string;
+            /** Truncated */
+            truncated: boolean;
+            sent: components["schemas"]["AnalysisSent"];
+        };
+        /**
+         * AnalysisSent
+         * @description Qué se ha enviado al LLM.
+         */
+        AnalysisSent: {
+            /** Rows */
+            rows: number | null;
+            /** Columns */
+            columns: string[];
+            /** Masked */
+            masked: string[];
+            /** Sample Rows */
+            sample_rows: number;
+            /** Notes */
+            notes: string[];
+            /**
+             * Skipped
+             * @default []
+             */
+            skipped: string[];
+        };
         /**
          * AuditAction
          * @enum {string}
@@ -2057,6 +2159,22 @@ export interface components {
              */
             password?: string | null;
         };
+        /** DashboardAnalysisRequest */
+        DashboardAnalysisRequest: {
+            /**
+             * Question
+             * @description Pregunta concreta (si no, análisis general).
+             */
+            question?: string | null;
+            /**
+             * Values
+             * @description Valores de los filtros globales (si faltan, el inicial).
+             * @default {}
+             */
+            values: {
+                [key: string]: unknown;
+            };
+        };
         /** DashboardAssistRequest */
         DashboardAssistRequest: {
             /**
@@ -2287,6 +2405,11 @@ export interface components {
             columns: components["schemas"]["DatasetColumn"][];
             /** Permissions */
             permissions: components["schemas"]["ObjectPermission"][];
+            /**
+             * Llm Allowed
+             * @default false
+             */
+            llm_allowed: boolean;
             policy?: components["schemas"]["PolicyOut"] | null;
         };
         /** DatasetQuery */
@@ -2596,6 +2719,34 @@ export interface components {
             environment: string;
             /** Ldap Enabled */
             ldap_enabled: boolean;
+        };
+        /** LlmAccessIn */
+        LlmAccessIn: {
+            /**
+             * Allowed
+             * @description Permitir enviar al LLM agregados o una muestra acotada.
+             */
+            allowed: boolean;
+            /**
+             * Masked Columns
+             * @description Columnas cuyos valores nunca se envían.
+             * @default []
+             */
+            masked_columns: string[];
+        };
+        /** LlmAccessOut */
+        LlmAccessOut: {
+            /**
+             * Allowed
+             * @description Permitir enviar al LLM agregados o una muestra acotada.
+             */
+            allowed: boolean;
+            /**
+             * Masked Columns
+             * @description Columnas cuyos valores nunca se envían.
+             * @default []
+             */
+            masked_columns: string[];
         };
         /** LlmStatus */
         LlmStatus: {
@@ -3248,6 +3399,7 @@ export interface components {
             attributes: string[];
             /** Tables */
             tables: components["schemas"]["TableRef-Output"][];
+            llm: components["schemas"]["LlmAccessOut"];
         };
         /** ServerCreate */
         ServerCreate: {
@@ -9296,6 +9448,86 @@ export interface operations {
             };
         };
     };
+    put_llm_access_api_v1_datasets__dataset_id__security_llm_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LlmAccessIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_schedule_api_v1_queries__query_id__schedule_get: {
         parameters: {
             query?: never;
@@ -12105,6 +12337,222 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardAssistResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    analyze_dataset_api_v1_assistant_analysis_datasets__dataset_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalysisRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    analyze_dashboard_api_v1_assistant_analysis_dashboards__dashboard_id__post: {
+        parameters: {
+            query?: {
+                draft?: boolean;
+            };
+            header?: never;
+            path: {
+                dashboard_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardAnalysisRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisResult"];
                 };
             };
             /** @description Bad Request */

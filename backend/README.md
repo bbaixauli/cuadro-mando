@@ -671,6 +671,28 @@ Las funciones con LLM usan un proxy **LiteLLM** con su API compatible con OpenAI
 - **Revisión**: no se crea nada. En *Cuadros de mando*, «Con el asistente» muestra la propuesta (componentes, filtros y explicación) y permite cambiar el nombre. Después crea el cuadro **como borrador** y lo abre en el editor.
 - **Auditoría**: un evento `llm.request` por petición al modelo (`attempt` 1 o 2), con el número de datasets.
 
+### Análisis de datos con LLM
+
+Requiere un modelo para `analysis` y, sobre todo, que el dataset lo **permita**.
+
+- **Permiso por dataset**: está desactivado por defecto. Lo configura quien edita el dataset en la pestaña *Seguridad* de la consulta o la tabla (`PUT /api/v1/datasets/{id}/security/llm`, auditado como `dataset.security`):
+  - «Permitir enviar datos de este dataset al LLM»;
+  - **columnas enmascaradas**: sus valores nunca se envían, ni en estadísticas, ni en la muestra, ni en los cuadros.
+- **Dataset** (`POST /api/v1/assistant/analysis/datasets/{id}`, con pregunta opcional). Se envía un perfil calculado con la **seguridad del usuario** (filas visibles, agregación obligatoria y grupos mínimos):
+  - el recuento de filas;
+  - por columna: suma, media, mínimo, máximo y valores distintos;
+  - los 10 valores más frecuentes de hasta 12 columnas de texto;
+  - una **muestra de hasta 20 filas**.
+- **Agregación obligatoria**: si la seguridad del usuario exige datos agregados, no se envían ni mínimos, ni máximos, ni muestra, porque podrían revelar valores individuales. Los valores frecuentes solo son de columnas por las que se puede agrupar y de grupos con el tamaño mínimo.
+- **Cuadro** (`POST /api/v1/assistant/analysis/dashboards/{id}`, con los valores de los filtros). Se envían los datos de los componentes tal como los ve el usuario, que ya son agregados y llevan los filtros y su seguridad:
+  - hasta 50 filas por componente;
+  - solo de los datasets que lo permiten y sin columnas enmascaradas, ni las medidas sobre ellas;
+  - los demás componentes se omiten y se indica cuáles.
+- **Límites**: 60 columnas, 80 caracteres por valor y 30 000 caracteres de contexto.
+- **Respuesta**: el análisis en Markdown y **qué se ha enviado** (filas, muestra, columnas enmascaradas y componentes omitidos), que la interfaz muestra bajo el análisis.
+- **Auditoría**: cada análisis es un evento `llm.request` sobre el dataset o el cuadro. Guarda el número de filas y de columnas, las enmascaradas, las filas de muestra y si había pregunta.
+- **Interfaz**: el botón «Analizar con LLM» aparece en los datos de la consulta o la tabla y en el visor de cuadros, con los filtros actuales.
+
 ## BBDD interna
 
 PostgreSQL u Oracle ≥ 19c, configurada con `CM_DATABASE__URL`. Las reglas de portabilidad de modelos y

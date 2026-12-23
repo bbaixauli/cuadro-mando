@@ -718,7 +718,39 @@ export const es = {
       problem: 'Problema',
     },
   },
+  analysis: {
+    open: 'Analizar con LLM',
+    title: 'Análisis con LLM: {{title}}',
+    introDataset:
+      'Se envían al LLM agregados del dataset (recuento, estadísticas y valores más frecuentes) y, si su seguridad lo permite, una muestra de hasta 20 filas; siempre con tu seguridad de datos y sin las columnas enmascaradas.',
+    introDashboard:
+      'Se envían al LLM los datos de los componentes tal como los ves, con los filtros actuales, solo de los datasets que lo permiten y sin las columnas enmascaradas.',
+    question: 'Pregunta (opcional)',
+    questionPlaceholder: '¿Qué destaca? ¿Hay algo anómalo?',
+    run: 'Analizar',
+    result: 'Análisis',
+    replyTruncated: 'La respuesta se ha cortado por el límite de tokens.',
+    sent: 'Qué se ha enviado',
+    sentRows: 'Agregados de {{rows}} filas visibles para ti',
+    sentComponentRows: '{{rows}} filas de datos de los componentes',
+    sentSample_one: 'Una muestra de {{count}} fila',
+    sentSample_other: 'Una muestra de {{count}} filas',
+    sentMasked: 'Columnas enmascaradas, no enviadas: {{names}}',
+    sentSkipped: 'Componentes no incluidos: {{names}}',
+    model: 'Modelo: {{model}}',
+  },
   security: {
+    llm: {
+      title: 'Envío al LLM',
+      intro:
+        'Permite analizar estos datos con el LLM. Solo se envían agregados y, si la seguridad no exige agregación, una muestra de hasta 20 filas, calculados con la seguridad de quien pide el análisis. Cada análisis queda auditado.',
+      allowed: 'Permitir enviar datos de este dataset al LLM',
+      masked: 'Columnas enmascaradas',
+      maskedHelp:
+        'Sus valores nunca se envían: ni en estadísticas, ni en la muestra, ni en los cuadros.',
+      save: 'Guardar envío al LLM',
+      saved: 'Envío al LLM guardado',
+    },
     title: 'Seguridad de fila',
     help: 'Limita qué filas ve cada usuario: columna IN (valores), con los valores de un atributo del usuario, una lista fija o una tabla interna de mapeo. Un usuario ve las filas que cumplen todas las reglas de alguno de sus roles (o las de «Todos los usuarios»). Quien edita la consulta o la tabla, los superusuarios y los roles exentos lo ven todo.',
     noDataset: 'Ejecuta la consulta una vez para configurar su seguridad.',

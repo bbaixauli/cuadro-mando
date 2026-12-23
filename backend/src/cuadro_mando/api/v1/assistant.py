@@ -5,20 +5,42 @@ Las propuestas se devuelven para revisión: nunca se guardan ni se ejecutan sola
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+import json
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import AppError, ErrorResponse
 from cuadro_mando.api.v1.connections import ConnectionsReader
-from cuadro_mando.api.v1.dashboards import DashboardCreator
-from cuadro_mando.api.v1.datasets import _columns, _current
+from cuadro_mando.api.v1.dashboards import (
+    ComponentDataOut,
+    DashboardCreator,
+    DashboardViewer,
+    _visible_spec,
+    component_data,
+)
+from cuadro_mando.api.v1.dashboards import _get as get_dashboard
+from cuadro_mando.api.v1.datasets import NoSnapshotError, _columns, _current
 from cuadro_mando.api.v1.datasets import _get as get_dataset
 from cuadro_mando.api.v1.explorer import load_tables
 from cuadro_mando.audit import AuditDep, AuditObjectType
-from cuadro_mando.auth.permissions import ObjectPermission
-from cuadro_mando.dashboards.spec import DashboardSpec
-from cuadro_mando.db.models import ServerEngine
+from cuadro_mando.auth.authz import object_permissions
+from cuadro_mando.auth.deps import CurrentPrincipal
+from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principal
+from cuadro_mando.dashboards.spec import Component, ComponentType, DashboardSpec
+from cuadro_mando.datasets.security import data_policy
+from cuadro_mando.datasets.storage import Storage
+from cuadro_mando.db.models import Dataset, ServerEngine
+from cuadro_mando.llm.analysis import (
+    AnalysisContext,
+    ColumnInfo,
+    ComponentResult,
+    analysis_messages,
+    dashboard_context,
+    dataset_context,
+)
 from cuadro_mando.llm.client import LlmDisabledError, LlmError, LlmUseCase
 from cuadro_mando.llm.dashboard_assistant import (
     DatasetColumnInfo,
@@ -36,6 +58,7 @@ from cuadro_mando.llm.sql_assistant import (
     parse_reply,
     sql_messages,
 )
+from cuadro_mando.queries.params import ColumnType
 
 router = APIRouter(
     prefix="/assistant",
@@ -285,4 +308,225 @@ def assist_dashboard(
         issues=proposal.issues,
         model=reply.model,
         attempts=attempts,
+    )
+
+
+# --- Análisis de datos ---------------------------------------------------------------------
+
+
+class LlmNotAllowedError(AppError):
+    status_code = 403
+    code = "llm_not_allowed"
+
+
+class AnalysisRequest(BaseModel):
+    question: str | None = Field(
+        default=None, max_length=2000, description="Pregunta concreta (si no, análisis general)."
+    )
+
+
+class DashboardAnalysisRequest(AnalysisRequest):
+    values: dict[str, Any] = Field(
+        default={}, description="Valores de los filtros globales (si faltan, el inicial)."
+    )
+
+
+class AnalysisSent(BaseModel):
+    """Qué se ha enviado al LLM."""
+
+    rows: int | None
+    columns: list[str]
+    masked: list[str]
+    sample_rows: int
+    notes: list[str]
+    skipped: list[str] = []
+
+
+class AnalysisResult(BaseModel):
+    analysis: str = Field(description="Análisis en Markdown.")
+    model: str
+    truncated: bool
+    sent: AnalysisSent
+
+
+def _analyze(  # noqa: PLR0917 (contexto, objeto y dependencias)
+    client: LlmClientDep,
+    audit: AuditDep,
+    principal: Principal,
+    context: AnalysisContext,
+    question: str | None,
+    object_type: AuditObjectType,
+    object_id: int,
+    object_name: str,
+    skipped: list[str] | None = None,
+) -> AnalysisResult:
+    reply = ask(
+        client,
+        audit,
+        principal.user,
+        analysis_messages(context, question),
+        use_case=LlmUseCase.ANALYSIS,
+        object_type=object_type,
+        object_id=object_id,
+        object_name=object_name,
+        detail={**context.summary(), "question": bool(question and question.strip())},
+    )
+    return AnalysisResult(
+        analysis=reply.content.strip(),
+        model=reply.model,
+        truncated=reply.truncated,
+        sent=AnalysisSent(
+            rows=context.rows,
+            columns=context.columns,
+            masked=context.masked,
+            sample_rows=context.sample_rows,
+            notes=context.notes,
+            skipped=skipped or [],
+        ),
+    )
+
+
+def _require_analysis(client: LlmClientDep) -> None:
+    if not client.available(LlmUseCase.ANALYSIS):
+        raise LlmDisabledError("El análisis con LLM no está activado.")
+
+
+@router.post(
+    "/analysis/datasets/{dataset_id}",
+    response_model=AnalysisResult,
+    summary="Analizar un dataset con el LLM",
+    description=(
+        "Solo si el dataset lo permite. Se envían agregados (recuento, estadísticas y valores "
+        "frecuentes) y una muestra acotada si la seguridad no exige agregación; siempre con la "
+        "seguridad del usuario y sin las columnas enmascaradas."
+    ),
+)
+def analyze_dataset(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
+    request: Request,
+    dataset_id: int,
+    body: AnalysisRequest,
+    db: SessionDep,
+    settings: SettingsDep,
+    client: LlmClientDep,
+    audit: AuditDep,
+    principal: CurrentPrincipal,
+) -> AnalysisResult:
+    _require_analysis(client)
+    dataset, granted = get_dataset(db, principal, dataset_id, ObjectPermission.VIEW)
+    if not dataset.llm_allowed:
+        raise LlmNotAllowedError("Los datos de este dataset no se pueden enviar al LLM.")
+    snapshot = _current(db, dataset)
+    if snapshot is None or snapshot.path is None:
+        raise NoSnapshotError
+    storage: Storage = request.app.state.storage
+    context = dataset_context(
+        dataset.name,
+        [ColumnInfo(c.name, ColumnType(c.type), c.label) for c in _columns(dataset, snapshot)],
+        storage.dataset(snapshot.path),
+        settings.datasets,
+        data_policy(db, principal, dataset, granted),
+        set(dataset.llm_masked_columns or []),
+    )
+    return _analyze(
+        client,
+        audit,
+        principal,
+        context,
+        body.question,
+        AuditObjectType.DATASET,
+        dataset.id,
+        dataset.name,
+    )
+
+
+def _component_result(
+    component: Component, data: ComponentDataOut, masked: set[str]
+) -> ComponentResult:
+    """Quita las columnas enmascaradas: dimensiones, columnas y medidas sobre ellas."""
+    assert component.data is not None  # noqa: S101
+    measures = {f"m{i}": m.column for i, m in enumerate(component.data.measures)}
+    keep, headers, dropped = [], [], []
+    for index, column in enumerate(data.columns):
+        source = measures.get(column.name, column.name)
+        if source is not None and source in masked:
+            dropped.append(source)
+            continue
+        keep.append(index)
+        headers.append(column.label or column.name)
+    return ComponentResult(
+        title=component.title or component.id,
+        type=str(component.type),
+        headers=headers,
+        rows=[[row[i] for i in keep] for row in data.rows],
+        dropped=dropped,
+    )
+
+
+@router.post(
+    "/analysis/dashboards/{dashboard_id}",
+    response_model=AnalysisResult,
+    summary="Analizar un cuadro de mando con el LLM",
+    description=(
+        "Envía los datos de los componentes (ya agregados, con los filtros indicados y la "
+        "seguridad del usuario) cuyos datasets permiten el envío al LLM, sin columnas "
+        "enmascaradas. Los demás se omiten."
+    ),
+)
+def analyze_dashboard(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
+    request: Request,
+    dashboard_id: int,
+    body: DashboardAnalysisRequest,
+    db: SessionDep,
+    settings: SettingsDep,
+    client: LlmClientDep,
+    audit: AuditDep,
+    principal: DashboardViewer,
+    draft: Annotated[bool, Query()] = False,
+) -> AnalysisResult:
+    _require_analysis(client)
+    dashboard = get_dashboard(db, dashboard_id)
+    permissions = object_permissions(db, principal, ObjectType.DASHBOARD, dashboard.id)
+    raw, _ = _visible_spec(dashboard, permissions, draft)
+    spec = DashboardSpec.model_validate(raw)
+    results: list[ComponentResult] = []
+    skipped: list[str] = []
+    texts = [
+        c.text.strip()[:2000] for c in spec.components if c.type == ComponentType.TEXT and c.text
+    ]
+    for component in spec.components:
+        if component.data is None:
+            continue
+        title = component.title or component.id
+        dataset = db.get(Dataset, component.data.dataset_id)
+        if dataset is None or not dataset.llm_allowed:
+            skipped.append(title)
+            continue
+        try:
+            data = component_data(
+                request, db, settings, principal, component, spec.filters, body.values
+            )
+        except AppError:
+            skipped.append(title)
+            continue
+        results.append(_component_result(component, data, set(dataset.llm_masked_columns or [])))
+    if not results:
+        raise LlmNotAllowedError(
+            "Ningún componente de este cuadro tiene datos que se puedan enviar al LLM."
+        )
+    filters = [
+        f"{f.label}: {json.dumps(body.values[f.id], ensure_ascii=False, default=str)}"
+        for f in spec.filters
+        if body.values.get(f.id) not in (None, [], {})
+    ]
+    context = dashboard_context(dashboard.name, filters, results, skipped, texts)
+    return _analyze(
+        client,
+        audit,
+        principal,
+        context,
+        body.question,
+        AuditObjectType.DASHBOARD,
+        dashboard.id,
+        dashboard.name,
+        skipped,
     )

@@ -21,12 +21,14 @@ import { notifications } from '@mantine/notifications'
 import { IconDeviceFloppy, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLlmStatus } from '../../api/llm'
 import type { QueryDetail } from '../../api/savedQueries'
 import {
   type AggRuleIn,
   type RowRuleIn,
   type Security,
   useSaveSecurity,
+  useSaveLlmAccess,
   useSecurity,
 } from '../../api/security'
 import { type ObjectType, useSharing } from '../../api/sharing'
@@ -64,12 +66,68 @@ export function DatasetSecurityPanel({
   if (security.error) return <Alert color="red">{errorMessage(security.error, t)}</Alert>
   const roles = (sharing.data?.roles ?? []).map((r) => ({ value: String(r.id), label: r.name }))
   return (
-    <SecurityForm
-      key={JSON.stringify(security.data)}
-      datasetId={datasetId}
-      initial={security.data}
-      roles={roles}
-    />
+    <Stack>
+      <SecurityForm
+        key={JSON.stringify({ ...security.data, llm: null })}
+        datasetId={datasetId}
+        initial={security.data}
+        roles={roles}
+      />
+      {/* Sin clave que dependa de sus datos: al guardar no se vuelve a montar (y avisa). */}
+      <LlmAccessCard datasetId={datasetId} initial={security.data} />
+    </Stack>
+  )
+}
+
+/** Envío al LLM: si se puede analizar el dataset y qué columnas nunca se envían. */
+function LlmAccessCard({ datasetId, initial }: { datasetId: number; initial: Security }) {
+  const { t } = useTranslation()
+  const llm = useLlmStatus()
+  const save = useSaveLlmAccess(datasetId)
+  const [allowed, setAllowed] = useState(initial.llm.allowed)
+  const [masked, setMasked] = useState(initial.llm.masked_columns)
+  if (!llm.data?.enabled) return null
+  const columns = initial.columns.map((c) => ({ value: c.name, label: c.label || c.name }))
+  return (
+    <Card withBorder>
+      <Stack>
+        <Title order={5}>{t('security.llm.title')}</Title>
+        <Text size="sm" c="dimmed">
+          {t('security.llm.intro')}
+        </Text>
+        <Switch
+          label={t('security.llm.allowed')}
+          checked={allowed}
+          onChange={(e) => setAllowed(e.currentTarget.checked)}
+        />
+        <MultiSelect
+          label={t('security.llm.masked')}
+          description={t('security.llm.maskedHelp')}
+          data={columns}
+          value={masked}
+          onChange={setMasked}
+          searchable
+          disabled={!allowed}
+        />
+        <Group justify="flex-end">
+          <Button
+            onClick={() =>
+              save.mutate(
+                { allowed, masked_columns: masked },
+                {
+                  onSuccess: () =>
+                    notifications.show({ color: 'green', message: t('security.llm.saved') }),
+                },
+              )
+            }
+            loading={save.isPending}
+          >
+            {t('security.llm.save')}
+          </Button>
+        </Group>
+        {save.error && <Alert color="red">{errorMessage(save.error, t)}</Alert>}
+      </Stack>
+    </Card>
   )
 }
 

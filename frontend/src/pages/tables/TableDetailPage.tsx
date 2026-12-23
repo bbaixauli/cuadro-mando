@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { type TableDetail, useSaveTable, useTable } from '../../api/tables'
 import { errorMessage } from '../../app/errorMessage'
+import { AnalyzeDatasetButton } from '../../components/AnalysisModal'
 import { DownloadMenu } from '../../components/DownloadMenu'
 import { ShareModal } from '../../components/ShareModal'
 import { NotFoundPage } from '../NotFoundPage'
@@ -48,6 +49,10 @@ function TableView({ table }: { table: TableDetail }) {
           )}
         </div>
         <Group gap="xs">
+          {/* Quien edita ve la rejilla de filas, no el panel de datos con su botón. */}
+          {canEdit && table.dataset_id !== null && (
+            <AnalyzeDatasetButton datasetId={table.dataset_id} />
+          )}
           {canDownload && table.dataset_id !== null && (
             <DownloadMenu datasetId={table.dataset_id} />
           )}
