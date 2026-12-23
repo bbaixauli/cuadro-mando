@@ -5,6 +5,7 @@ from __future__ import annotations
 import socket
 
 import pytest
+from structlog.testing import capture_logs
 
 from cuadro_mando.auth.ldap import LdapAuthenticator, LdapUnavailableError
 from cuadro_mando.config import LdapSettings
@@ -159,3 +160,21 @@ def test_cuenta_de_servicio_rechazada(ldap_server: LdapParams) -> None:
         LdapAuthenticator(_settings(ldap_server, bind_password="mala")).authenticate(
             "ana", "ana-pass"
         )
+
+
+def test_los_logs_distinguen_usuario_no_encontrado_de_contrasena(ldap_server: LdapParams) -> None:
+    """Para diagnosticar un login fallido: filtro o base de búsqueda mal frente a contraseña."""
+    authenticator = LdapAuthenticator(_settings(ldap_server))
+    with capture_logs() as logs:
+        assert authenticator.authenticate("nadie", "ana-pass") is None
+        assert authenticator.authenticate("ana", "incorrecta") is None
+    eventos = [e for e in logs if e["event"].startswith("ldap_")]
+    assert [e["event"] for e in eventos] == [
+        "ldap_usuario_no_encontrado",
+        "ldap_credenciales_invalidas",
+    ]
+    assert eventos[0]["filtro"] == "(uid=nadie)"
+    assert eventos[0]["base"] == f"ou=usuarios,{ldap_server.base_dn}"
+    assert eventos[1]["dn"] == f"uid=ana,ou=usuarios,{ldap_server.base_dn}"
+    assert "ana-pass" not in str(logs)
+    assert "incorrecta" not in str(logs)

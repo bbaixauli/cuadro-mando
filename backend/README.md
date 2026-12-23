@@ -130,6 +130,19 @@ administrador local sigue entrando si el directorio cae (en ese caso el login LD
 - **Seguridad**: se rechazan contraseñas vacías (serían un bind anónimo), los nombres de usuario solo
   admiten `A-Z a-z 0-9 . _ @ -` y los valores se escapan en los filtros. Los intentos fallidos
   bloquean la cuenta igual que con los usuarios locales.
+- **Diagnóstico de un login que falla**: `docker compose logs api` (en Windows, filtra con `| findstr /i "ldap login_fallido"`).
+  Antes de nada, comprueba que la configuración llega: `docker compose exec api env` debe mostrar las `CM_LDAP__*`.
+
+  | Evento | Causa probable |
+  |---|---|
+  | `ldap_servidor_no_disponible`, `ldap_no_disponible` | Red, puerto o certificado: una CA interna va en `deploy/certs/` (montada en `/certs`) o en `CM_LDAP__CA_FILE` |
+  | `ldap_cuenta_de_servicio_rechazada` | `CM_LDAP__BIND_DN` o `CM_LDAP__BIND_PASSWORD` |
+  | `ldap_usuario_no_encontrado` | La búsqueda no devuelve al usuario: revisa `base` y `filtro` en el propio evento. En AD, `(sAMAccountName={username})`, y el usuario se escribe sin `DOMINIO\` |
+  | `ldap_credenciales_invalidas` | Contraseña incorrecta, o cuenta deshabilitada o caducada en el directorio |
+  | `ldap_fuera_del_grupo_requerido` | No pertenece a `CM_LDAP__REQUIRED_GROUP` |
+  | `ldap_usuario_no_dado_de_alta` | `CM_LDAP__AUTO_CREATE_USERS=false` y el usuario no existe en la aplicación |
+
+  Cada intento fallido queda además en *Auditoría* (`auth.login`, con el motivo).
 - Librería: `ldap3`, Python puro (no necesita libldap en la imagen). No publica versiones desde
   2021, pero es estable y suficiente; `python-ldap` o `bonsai` son alternativas si hiciera falta.
 
