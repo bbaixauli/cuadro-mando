@@ -11,6 +11,9 @@ export function useLlmStatus() {
     queryKey: ['llm', 'status'],
     queryFn: async () => unwrap(await api.GET('/api/v1/llm/status')),
     staleTime: 5 * 60_000,
+    retry: false,
+    // Sin estado (p. ej. un backend anterior), las funciones con LLM simplemente no aparecen.
+    meta: { silent: true },
   })
 }
 

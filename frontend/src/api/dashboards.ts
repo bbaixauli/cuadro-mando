@@ -158,7 +158,7 @@ function useInvalidate() {
 export function useCreateDashboard() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async (body: { name: string; description?: string | null }) =>
+    mutationFn: async (body: { name: string; description?: string | null; spec?: DashboardSpec }) =>
       unwrap(await api.POST('/api/v1/dashboards', { body: { spec: EMPTY_SPEC, ...body } })),
     onSuccess: invalidate,
     meta: { silent: true },

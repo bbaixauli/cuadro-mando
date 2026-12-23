@@ -4,6 +4,7 @@ Responde a ``POST /v1/chat/completions`` de forma determinista según el caso de
 (cabecera ``X-Cuadro-Mando-Use-Case``):
 
 - ``sql``: cuenta las filas de la primera tabla del esquema que recibe como contexto.
+- ``dashboard``: un KPI con el número de filas y una tabla con las columnas del primer dataset.
 - ``test`` y el resto: «OK».
 
 ``GET /health`` sirve para el healthcheck del contenedor.
@@ -18,6 +19,8 @@ from typing import Any
 
 PORT = 4000
 FIRST_TABLE = re.compile(r"^(\S+\.\S+) \((?:tabla|vista)\)", re.MULTILINE)
+FIRST_DATASET = re.compile(r"^Dataset (\d+): (.+)$", re.MULTILINE)
+COLUMN = re.compile(r"^  (\S+) \(", re.MULTILINE)
 
 
 def _sql_reply(messages: list[dict[str, Any]]) -> str:
@@ -32,14 +35,54 @@ def _sql_reply(messages: list[dict[str, Any]]) -> str:
     )
 
 
+def _dashboard_reply(messages: list[dict[str, Any]]) -> str:
+    context = messages[1]["content"] if len(messages) > 1 else ""
+    match = FIRST_DATASET.search(context)
+    if not match:
+        return "{}"
+    dataset_id, name = int(match.group(1)), match.group(2)
+    rest = context[match.end() :].split("\n\n", 1)[0]
+    columns = COLUMN.findall(rest)[:6]
+    spec = {
+        "version": 1,
+        "components": [
+            {
+                "id": "filas",
+                "type": "kpi",
+                "title": "Filas",
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+                "data": {"dataset_id": dataset_id, "measures": [{"func": "count"}]},
+            },
+            {
+                "id": "detalle",
+                "type": "table",
+                "title": "Detalle",
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+                "data": {"dataset_id": dataset_id, "columns": columns, "limit": 100},
+            },
+        ],
+        "filters": [],
+    }
+    return json.dumps(
+        {
+            "name": f"Resumen de {name}",
+            "description": f"Filas y detalle de {name}.",
+            "explanation": "Un indicador con el número de filas y una tabla con el detalle.",
+            "spec": spec,
+        }
+    )
+
+
 def _content(use_case: str, body: dict[str, Any]) -> str:
     if use_case == "sql":
         return _sql_reply(body.get("messages", []))
+    if use_case == "dashboard":
+        return _dashboard_reply(body.get("messages", []))
     return "OK"
 
 
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: Any) -> None:
         pass
 
     def _send(self, status: int, payload: dict[str, Any]) -> None:
@@ -70,10 +113,14 @@ class Handler(BaseHTTPRequestHandler):
                         "finish_reason": "stop",
                     }
                 ],
-                "usage": {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+                "usage": {
+                    "prompt_tokens": 100,
+                    "completion_tokens": 20,
+                    "total_tokens": 120,
+                },
             },
         )
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

@@ -1518,6 +1518,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Proponer un cuadro de mando a partir de una descripción
+         * @description Envía al LLM las columnas de los datasets elegidos (nunca datos) y la descripción, y devuelve una especificación validada para abrirla en el editor. Si la primera propuesta no es válida, se pide una corrección. No crea el cuadro.
+         */
+        post: operations["assist_dashboard_api_v1_assistant_dashboard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2036,6 +2056,41 @@ export interface components {
              * @description Sin valor se mantiene la actual.
              */
             password?: string | null;
+        };
+        /** DashboardAssistRequest */
+        DashboardAssistRequest: {
+            /**
+             * Prompt
+             * @description Qué debe mostrar el cuadro.
+             */
+            prompt: string;
+            /**
+             * Dataset Ids
+             * @description Datasets que puede usar.
+             */
+            dataset_ids: number[];
+        };
+        /** DashboardAssistResult */
+        DashboardAssistResult: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Explanation */
+            explanation: string;
+            spec: components["schemas"]["DashboardSpec"];
+            /**
+             * Issues
+             * @description Problemas que quedan por revisar en el editor.
+             */
+            issues: string[];
+            /** Model */
+            model: string;
+            /**
+             * Attempts
+             * @description Peticiones al LLM (2 si hubo que corregir la primera).
+             */
+            attempts: number;
         };
         /** DashboardCreate */
         DashboardCreate: {
@@ -11945,6 +12000,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SqlAssistResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    assist_dashboard_api_v1_assistant_dashboard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardAssistRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardAssistResult"];
                 };
             };
             /** @description Bad Request */

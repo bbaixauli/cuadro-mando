@@ -7,7 +7,6 @@ sentencia de lectura) y se devuelve para revisión: el asistente nunca ejecuta n
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
 
@@ -17,6 +16,7 @@ from sqlglot.errors import SqlglotError
 
 from cuadro_mando.db.models import ServerEngine
 from cuadro_mando.llm.client import LlmError, Message
+from cuadro_mando.llm.replies import json_object
 from cuadro_mando.queries.sql import DIALECTS, SqlIssue, analyze
 
 MAX_CONTEXT_CHARS = 60_000
@@ -134,23 +134,13 @@ def sql_messages(
     ]
 
 
-_FENCE = re.compile(r"```(?:json|sql)?\s*\n?(.*?)```", re.DOTALL | re.IGNORECASE)
-
-
 def parse_reply(content: str) -> tuple[str, str]:
     """``(sql, explicación)`` de la respuesta: JSON, JSON entre ``` o un bloque ```sql."""
     text = content.strip()
-    candidates = [text, *(m.group(1).strip() for m in _FENCE.finditer(text))]
-    for candidate in candidates:
-        try:
-            payload = json.loads(candidate)
-        except ValueError:
-            continue
-        if isinstance(payload, dict) and isinstance(payload.get("sql"), str):
-            explanation = payload.get("explanation")
-            return payload["sql"].strip(), explanation.strip() if isinstance(
-                explanation, str
-            ) else ""
+    payload = json_object(text)
+    if payload is not None and isinstance(payload.get("sql"), str):
+        explanation = payload.get("explanation")
+        return payload["sql"].strip(), explanation.strip() if isinstance(explanation, str) else ""
     sql_block = re.search(r"```sql\s*\n?(.*?)```", text, re.DOTALL | re.IGNORECASE)
     if sql_block:
         rest = (text[: sql_block.start()] + text[sql_block.end() :]).strip()

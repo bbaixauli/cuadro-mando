@@ -103,6 +103,72 @@ describe('cuadros de mando', () => {
     expect(await screen.findByText(/Añade componentes con el botón/)).toBeVisible()
   })
 
+  it('el asistente propone un cuadro que se crea como borrador y se abre en el editor', async () => {
+    const propuesta = {
+      name: 'Ventas por provincia',
+      description: 'Importe por provincia.',
+      explanation: 'Un ranking por provincia.',
+      spec: { ...detalle.spec, components: [detalle.spec.components![0]!] },
+      issues: ['ventas: revisa el orden'],
+      model: 'general',
+      attempts: 1,
+    }
+    const requests = mockFetch({
+      ...sessionHandlers(makeUser(), ['dashboards.create']),
+      'GET /api/v1/dashboards': () => jsonResponse([]),
+      'GET /api/v1/llm/status': () =>
+        jsonResponse({
+          enabled: true,
+          use_cases: { sql: false, dashboard: true, analysis: false },
+        }),
+      'GET /api/v1/datasets': () =>
+        jsonResponse([
+          { id: 7, name: 'Ventas', columns: [{ name: 'importe', type: 'number' }] },
+          { id: 8, name: 'Sin datos', columns: [] },
+        ]),
+      'POST /api/v1/assistant/dashboard': () => jsonResponse(propuesta),
+      'POST /api/v1/dashboards': async (r) =>
+        jsonResponse({ ...detalle, id: 9, ...((await r.json()) as object) }, 201),
+      'GET /api/v1/dashboards/9': () => jsonResponse({ ...detalle, id: 9, draft: true }),
+    })
+    const { router } = renderApp({ path: '/cuadros' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Con el asistente' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Asistente de cuadros de mando' })
+    await userEvent.click(within(dialog).getByRole('combobox', { name: /Datasets/ }))
+    expect(screen.queryByRole('option', { name: 'Sin datos' })).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('option', { name: 'Ventas' }))
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: '¿Qué debe mostrar el cuadro?' }),
+      'Ventas por provincia',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Generar' }))
+
+    expect(await within(dialog).findByText('Un ranking por provincia.')).toBeInTheDocument()
+    expect(within(dialog).getByText('ventas: revisa el orden')).toBeInTheDocument()
+    const lista = within(dialog).getByRole('list', { name: 'Componentes propuestos' })
+    expect(within(lista).getByText('Barras')).toBeInTheDocument()
+    expect(within(lista).getByText('Por provincia')).toBeInTheDocument()
+    expect(requests.some((r) => r.method === 'POST' && r.url.endsWith('/dashboards'))).toBe(false)
+
+    const nombre = within(dialog).getByRole('textbox', { name: 'Nombre' })
+    expect(nombre).toHaveValue('Ventas por provincia')
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Comercial 2027')
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Crear borrador y abrir en el editor' }),
+    )
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cuadros/9/editar'))
+    const asistente = requests.find((r) => r.url.endsWith('/assistant/dashboard'))!
+    expect(await asistente.json()).toEqual({ prompt: 'Ventas por provincia', dataset_ids: [7] })
+    const post = requests.find((r) => r.method === 'POST' && r.url.endsWith('/dashboards'))!
+    expect(await post.json()).toEqual({
+      name: 'Comercial 2027',
+      description: 'Importe por provincia.',
+      spec: propuesta.spec,
+    })
+  })
+
   it('sin permiso de creación solo ve los cuadros', async () => {
     mockFetch({
       ...sessionHandlers(),
