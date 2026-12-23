@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from http import HTTPStatus
 
 from cuadro_mando.api.errors import AppError
@@ -14,8 +15,29 @@ class SourceError(AppError):
     code = "source_error"
 
     def __init__(self, exc: BaseException) -> None:
-        message = (str(exc).strip() or type(exc).__name__).splitlines()[0][:500]
-        super().__init__(f"Error de la base de datos de origen: {message}")
+        super().__init__(f"Error de la base de datos de origen: {describe(exc)}")
+
+
+MAX_MESSAGE = 1000
+
+
+def describe(exc: BaseException) -> str:
+    """Mensaje completo en una línea: todas sus líneas y las causas encadenadas que añadan algo.
+
+    Los drivers ponen la causa real en líneas siguientes o en ``__cause__`` (python-oracledb:
+    ``DPY-6005: cannot connect to database…`` y debajo ``[Errno 111] Connection refused``).
+    """
+    parts: list[str] = []
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        text = re.sub(r"\s+", " ", str(current)).strip() or type(current).__name__
+        if not any(text in part for part in parts):
+            parts.append(text)
+        current = current.__cause__ or current.__context__
+    message = " — ".join(parts)
+    return message if len(message) <= MAX_MESSAGE else message[: MAX_MESSAGE - 1] + "…"
 
 
 class ConnectionInactiveError(AppError):
