@@ -19,6 +19,7 @@ from cuadro_mando.api.v1 import (
     schedules,
     security,
     sharing,
+    system,
     tables,
     tokens,
     users,
@@ -44,3 +45,4 @@ router.include_router(tables.router)
 router.include_router(dashboards.router)
 router.include_router(llm.router)
 router.include_router(assistant.router)
+router.include_router(system.router)
