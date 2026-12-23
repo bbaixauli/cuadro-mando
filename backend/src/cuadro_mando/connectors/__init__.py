@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 import ssl
 import tempfile
-import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -20,7 +19,6 @@ import oracledb
 import psycopg
 import pymysql
 
-from cuadro_mando.connectors.errors import describe
 from cuadro_mando.db.models import ServerEngine, TlsMode
 
 
@@ -54,14 +52,6 @@ class ConnectionParams:
             f"ConnectionParams({self.engine}://{self.username}@{self.host}:{self.port}/"
             f"{self.database}, sid={self.use_sid}, tls={self.tls_mode}, schema={self.schema})"
         )
-
-
-@dataclass(frozen=True, slots=True)
-class ProbeResult:
-    ok: bool
-    duration_ms: int
-    server_version: str | None = None
-    error: str | None = None
 
 
 DEFAULT_PORTS = {ServerEngine.POSTGRESQL: 5432, ServerEngine.ORACLE: 1521, ServerEngine.MYSQL: 3306}
@@ -171,38 +161,6 @@ _CONNECT = {
     ServerEngine.MYSQL: _connect_mysql,
 }
 
-_PING = {
-    ServerEngine.POSTGRESQL: "SELECT version()",
-    ServerEngine.ORACLE: "SELECT banner FROM v$version WHERE ROWNUM = 1",
-    ServerEngine.MYSQL: "SELECT version()",
-}
-
 
 def connect(params: ConnectionParams) -> DbApiConnection:
     return _CONNECT[params.engine](params)
-
-
-def probe_connection(params: ConnectionParams) -> ProbeResult:
-    """Conecta, ejecuta una consulta trivial y devuelve la versión del servidor o el error."""
-    start = time.perf_counter()
-
-    def elapsed() -> int:
-        return round((time.perf_counter() - start) * 1000)
-
-    try:
-        conn = connect(params)
-    except Exception as exc:
-        return ProbeResult(ok=False, duration_ms=elapsed(), error=describe(exc))
-    try:
-        cursor = conn.cursor()
-        try:
-            cursor.execute(_PING[params.engine])
-            row = cursor.fetchone()
-        finally:
-            cursor.close()
-        version = str(row[0]).splitlines()[0][:200] if row else None
-        return ProbeResult(ok=True, duration_ms=elapsed(), server_version=version)
-    except Exception as exc:
-        return ProbeResult(ok=False, duration_ms=elapsed(), error=describe(exc))
-    finally:
-        conn.close()

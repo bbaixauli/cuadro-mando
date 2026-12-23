@@ -37,6 +37,7 @@ import {
   useCredentials,
   useServers,
   useTestConnection,
+  useTestServer,
 } from '../../api/connections'
 import {
   ConnectionModal,
@@ -93,7 +94,7 @@ export function ConnectionsPage() {
   const [credential, setCredential] = useState<Editing<Credential>>(null)
   const [connection, setConnection] = useState<Editing<Connection>>(null)
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null)
-  const [testing, setTesting] = useState<Connection | null>(null)
+  const [testing, setTesting] = useState<TestTarget | null>(null)
   const [exploring, setExploring] = useState<Connection | null>(null)
 
   const create = () => {
@@ -138,7 +139,7 @@ export function ConnectionsPage() {
         <Tabs.Panel value="connections" pt="md">
           <ConnectionsTable
             onEdit={setConnection}
-            onTest={setTesting}
+            onTest={(c) => setTesting({ kind: 'connection', id: c.id, name: c.name })}
             onExplore={setExploring}
             onDelete={(c) => setDeleting({ kind: 'connection', id: c.id, name: c.name })}
           />
@@ -146,6 +147,7 @@ export function ConnectionsPage() {
         <Tabs.Panel value="servers" pt="md">
           <ServersTable
             onEdit={setServer}
+            onTest={(s) => setTesting({ kind: 'server', id: s.id, name: s.name })}
             onDelete={(s) => setDeleting({ kind: 'server', id: s.id, name: s.name })}
           />
         </Tabs.Panel>
@@ -161,7 +163,7 @@ export function ConnectionsPage() {
       <CredentialModal credential={credential} onClose={() => setCredential(null)} />
       <ConnectionModal connection={connection} onClose={() => setConnection(null)} />
       <DeleteModal target={deleting} onClose={() => setDeleting(null)} />
-      <TestModal connection={testing} onClose={() => setTesting(null)} />
+      <TestModal target={testing} onClose={() => setTesting(null)} />
       <Drawer
         opened={exploring !== null}
         onClose={() => setExploring(null)}
@@ -264,9 +266,11 @@ function ConnectionsTable({
 
 function ServersTable({
   onEdit,
+  onTest,
   onDelete,
 }: {
   onEdit: (s: Server) => void
+  onTest: (s: Server) => void
   onDelete: (s: Server) => void
 }) {
   const { t } = useTranslation()
@@ -313,6 +317,12 @@ function ServersTable({
                 <Table.Td>{t('connections.usedBy', { count: s.connection_count })}</Table.Td>
                 <Table.Td>
                   <RowMenu name={s.name}>
+                    <Menu.Item
+                      leftSection={<IconPlugConnected size={16} />}
+                      onClick={() => onTest(s)}
+                    >
+                      {t('connections.server.test')}
+                    </Menu.Item>
                     <EditDeleteItems onEdit={() => onEdit(s)} onDelete={() => onDelete(s)} />
                   </RowMenu>
                 </Table.Td>
@@ -375,43 +385,45 @@ function CredentialsTable({
   )
 }
 
-/** Prueba de una conexión guardada: se lanza al abrir el modal. */
-function TestModal({
-  connection,
-  onClose,
-}: {
-  connection: Connection | null
-  onClose: () => void
-}) {
+/** Qué se prueba desde la lista: una conexión o un servidor guardados. */
+interface TestTarget {
+  kind: 'connection' | 'server'
+  id: number
+  name: string
+}
+
+function TestModal({ target, onClose }: { target: TestTarget | null; onClose: () => void }) {
   const { t } = useTranslation()
-  const test = useTestConnection()
-  const [tested, setTested] = useState<number | null>(null)
-  if (connection && tested !== connection.id) {
-    setTested(connection.id)
-    test.mutate(connection.id)
+  const connectionTest = useTestConnection()
+  const serverTest = useTestServer()
+  const test = target?.kind === 'server' ? serverTest : connectionTest
+  const [tested, setTested] = useState<TestTarget | null>(null)
+  if (target && tested !== target) {
+    setTested(target)
+    if (target.kind === 'server') serverTest.mutate(target.id)
+    else connectionTest.mutate(target.id)
   }
   const close = () => {
     setTested(null)
-    test.reset()
+    connectionTest.reset()
+    serverTest.reset()
     onClose()
   }
+  const title = target?.kind === 'server' ? t('connections.server.test') : t('connections.test')
   return (
     <Modal
-      opened={connection !== null}
+      opened={target !== null}
       onClose={close}
-      title={`${t('connections.test')}: ${connection?.name ?? ''}`}
+      title={`${title}: ${target?.name ?? ''}`}
+      size="lg"
     >
       <Stack>
         {test.isPending && <Text>{t('connections.testing')}</Text>}
-        <TestResultAlert result={test.data} />
+        <TestResultAlert result={test.data} subject={target?.kind} />
         {test.isError && (
           <TestResultAlert
-            result={{
-              ok: false,
-              duration_ms: 0,
-              server_version: null,
-              error: String(test.error.message),
-            }}
+            result={{ ok: false, duration_ms: 0, error: String(test.error.message) }}
+            subject={target?.kind}
           />
         )}
         <Group justify="flex-end">

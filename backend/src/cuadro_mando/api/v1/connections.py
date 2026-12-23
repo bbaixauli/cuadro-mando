@@ -23,7 +23,7 @@ from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType, AuditResu
 from cuadro_mando.auth.deps import require
 from cuadro_mando.auth.permissions import Permission, Principal
 from cuadro_mando.connections import encrypt_password, params_for
-from cuadro_mando.connectors import DEFAULT_PORTS, ProbeResult, probe_connection
+from cuadro_mando.connectors import DEFAULT_PORTS, ConnectionParams
 from cuadro_mando.crypto import SecretBox
 from cuadro_mando.db.base import Base
 from cuadro_mando.db.models import (
@@ -34,6 +34,8 @@ from cuadro_mando.db.models import (
     ServerEngine,
     TlsMode,
 )
+from cuadro_mando.diagnostics import Step, StepStatus
+from cuadro_mando.diagnostics.databases import ProbeResult, diagnose_server, probe_connection
 
 log = structlog.get_logger(__name__)
 router = APIRouter(
@@ -280,11 +282,39 @@ class ConnectionTest(BaseModel):
     default_schema: Annotated[str, Schema] | None = None
 
 
+class StepOut(BaseModel):
+    """Paso de un diagnóstico (DNS, TCP, TLS, servidor, autenticación…)."""
+
+    key: str
+    title: str
+    status: StepStatus
+    message: str
+    hint: str | None = Field(description="Causa probable y qué revisar, si se reconoce.")
+    code: str | None = Field(description="Error reconocido (p. ej. ORA-01017, TLS-CA).")
+    duration_ms: int
+    detail: dict[str, Any] = Field(description="Datos del paso (p. ej. el certificado TLS).")
+
+    @classmethod
+    def of(cls, step: Step) -> StepOut:
+        return cls(
+            key=step.key,
+            title=step.title,
+            status=step.status,
+            message=step.message,
+            hint=step.hint,
+            code=step.code,
+            duration_ms=step.duration_ms,
+            detail=step.detail,
+        )
+
+
 class ConnectionTestResult(BaseModel):
     ok: bool
     duration_ms: int
     server_version: str | None
     error: str | None
+    hint: str | None = Field(default=None, description="Pista del primer paso que falla.")
+    steps: list[StepOut] = Field(default=[], description="Pasos de la prueba, en orden.")
 
     @classmethod
     def of(cls, result: ProbeResult) -> ConnectionTestResult:
@@ -293,7 +323,29 @@ class ConnectionTestResult(BaseModel):
             duration_ms=result.duration_ms,
             server_version=result.server_version,
             error=result.error,
+            hint=result.hint,
+            steps=[StepOut.of(s) for s in result.steps],
         )
+
+
+class ServerTest(BaseModel):
+    """Datos de un servidor para probarlo sin guardarlo."""
+
+    engine: ServerEngine
+    host: Annotated[str, Host]
+    port: Annotated[int, Port] | None = None
+    database: Annotated[str, Field(min_length=1, max_length=128)]
+    use_sid: bool = False
+    tls_mode: TlsMode = TlsMode.DISABLE
+    ca_cert: Annotated[str, CaCert] | None = None
+
+    _ca = field_validator("ca_cert")(_check_ca)
+
+
+class ServerTestResult(BaseModel):
+    ok: bool
+    duration_ms: int
+    steps: list[StepOut]
 
 
 # --- Utilidades --------------------------------------------------------------------------------
@@ -383,6 +435,33 @@ def _run_test(
     return probe_connection(params)
 
 
+def _test_server(settings: SettingsDep, body: ServerTest) -> ServerTestResult:
+    timeout = settings.connections.test_timeout_seconds
+    params = ConnectionParams(
+        engine=body.engine,
+        host=body.host.strip(),
+        port=body.port or DEFAULT_PORTS[body.engine],
+        database=body.database.strip(),
+        username="",
+        password="",
+        tls_mode=body.tls_mode,
+        ca_cert=body.ca_cert,
+        timeout_seconds=timeout,
+        use_sid=body.use_sid and body.engine == ServerEngine.ORACLE,
+    )
+    diagnosis = diagnose_server(params, timeout)
+    return ServerTestResult(
+        ok=diagnosis.ok,
+        duration_ms=diagnosis.duration_ms,
+        steps=[StepOut.of(step) for step in diagnosis.steps],
+    )
+
+
+def _test_detail(result: ServerTestResult) -> dict[str, Any] | None:
+    failed = next((s for s in result.steps if s.status == StepStatus.FAILED), None)
+    return {"step": failed.key, "error": failed.message} if failed else None
+
+
 # --- Servidores --------------------------------------------------------------------------------
 
 
@@ -426,6 +505,68 @@ def create_server(
         {"engine": server.engine, "host": server.host, "tls_mode": server.tls_mode},
     )
     return ServerOut.of(server, 0)
+
+
+_SERVER_TEST_DESCRIPTION = (
+    "Sin credencial: resolución del nombre, conexión TCP, TLS (con el certificado) y que al "
+    "otro lado haya el motor indicado. En Oracle se comprueba si el valor existe como nombre "
+    "de servicio o como SID (con un acceso de un usuario inexistente) y se sugiere el otro si "
+    "procede. Responde 200 aunque falle: el resultado está en `steps`."
+)
+
+
+@router.post(
+    "/db-servers/test",
+    response_model=ServerTestResult,
+    summary="Probar un servidor sin guardarlo",
+    description=_SERVER_TEST_DESCRIPTION,
+)
+def test_unsaved_server(
+    body: ServerTest, settings: SettingsDep, actor: ConnectionsAdmin, audit: AuditDep
+) -> ServerTestResult:
+    result = _test_server(settings, body)
+    audit(
+        AuditAction.DB_SERVER_TEST,
+        actor.user,
+        result=AuditResult.SUCCESS if result.ok else AuditResult.FAILURE,
+        detail={"engine": body.engine, "host": body.host, **(_test_detail(result) or {})},
+    )
+    return result
+
+
+@router.post(
+    "/db-servers/{server_id}/test",
+    response_model=ServerTestResult,
+    summary="Probar un servidor",
+    description=_SERVER_TEST_DESCRIPTION,
+)
+def test_saved_server(
+    server_id: int, db: SessionDep, settings: SettingsDep, actor: ConnectionsAdmin, audit: AuditDep
+) -> ServerTestResult:
+    server = _server(db, server_id)
+    result = _test_server(
+        settings,
+        ServerTest(
+            engine=ServerEngine(server.engine),
+            host=server.host,
+            port=server.port,
+            database=server.database,
+            use_sid=server.use_sid,
+            tls_mode=TlsMode(server.tls_mode),
+            ca_cert=server.ca_cert,
+        ),
+    )
+    _audit(
+        audit,
+        AuditAction.DB_SERVER_TEST,
+        actor,
+        AuditObjectType.DB_SERVER,
+        server,
+        _test_detail(result),
+        result=AuditResult.SUCCESS if result.ok else AuditResult.FAILURE,
+    )
+    log.info("servidor_probado", servidor=server.name, ok=result.ok)
+    return result
 
 
 @router.get("/db-servers/{server_id}", response_model=ServerOut, summary="Obtener un servidor")
@@ -741,8 +882,9 @@ def delete_connection(
     "/connections/{connection_id}/test",
     response_model=ConnectionTestResult,
     summary="Probar una conexión",
-    description="Conecta y ejecuta una consulta trivial. El error del driver se devuelve en "
-    "`error` (la respuesta es 200 aunque falle la conexión).",
+    description="Prueba por pasos: los del servidor, autenticación, esquema por defecto y "
+    "permisos de lectura. El primer error y su pista van en `error` y `hint`, y el detalle en "
+    "`steps` (la respuesta es 200 aunque falle la conexión).",
 )
 def test_saved_connection(  # noqa: PLR0917 (parámetros de ruta y dependencias)
     request: Request,

@@ -15,6 +15,9 @@ export type ConnectionCreate = components['schemas']['ConnectionCreate']
 export type ConnectionUpdate = components['schemas']['ConnectionUpdate']
 export type ConnectionTest = components['schemas']['ConnectionTest']
 export type ConnectionTestResult = components['schemas']['ConnectionTestResult']
+export type ServerTest = components['schemas']['ServerTest']
+export type ServerTestResult = components['schemas']['ServerTestResult']
+export type DiagnosisStep = components['schemas']['StepOut']
 
 export const ENGINES: ServerEngine[] = ['postgresql', 'oracle', 'mysql']
 export const TLS_MODES: TlsMode[] = ['disable', 'verify', 'require']
@@ -146,6 +149,21 @@ export function useTestConnection() {
             }),
           )
         : unwrap(await api.POST('/api/v1/connections/test', { body: target })),
+    meta: { silent: true },
+  })
+}
+
+/** Prueba un servidor guardado (id) o los datos del formulario sin guardar: DNS, TCP, TLS, motor. */
+export function useTestServer() {
+  return useMutation({
+    mutationFn: async (target: number | ServerTest) =>
+      typeof target === 'number'
+        ? unwrap(
+            await api.POST('/api/v1/db-servers/{server_id}/test', {
+              params: { path: { server_id: target } },
+            }),
+          )
+        : unwrap(await api.POST('/api/v1/db-servers/test', { body: target })),
     meta: { silent: true },
   })
 }

@@ -3092,6 +3092,171 @@
         }
       }
     },
+    "/api/v1/db-servers/test": {
+      "post": {
+        "tags": [
+          "conexiones"
+        ],
+        "summary": "Probar un servidor sin guardarlo",
+        "description": "Sin credencial: resolución del nombre, conexión TCP, TLS (con el certificado) y que al otro lado haya el motor indicado. En Oracle se comprueba si el valor existe como nombre de servicio o como SID (con un acceso de un usuario inexistente) y se sugiere el otro si procede. Responde 200 aunque falle: el resultado está en `steps`.",
+        "operationId": "test_unsaved_server_api_v1_db_servers_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/db-servers/{server_id}/test": {
+      "post": {
+        "tags": [
+          "conexiones"
+        ],
+        "summary": "Probar un servidor",
+        "description": "Sin credencial: resolución del nombre, conexión TCP, TLS (con el certificado) y que al otro lado haya el motor indicado. En Oracle se comprueba si el valor existe como nombre de servicio o como SID (con un acceso de un usuario inexistente) y se sugiere el otro si procede. Responde 200 aunque falle: el resultado está en `steps`.",
+        "operationId": "test_saved_server_api_v1_db_servers__server_id__test_post",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Server Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
     "/api/v1/db-servers/{server_id}": {
       "get": {
         "tags": [
@@ -4308,7 +4473,7 @@
           "conexiones"
         ],
         "summary": "Probar una conexión",
-        "description": "Conecta y ejecuta una consulta trivial. El error del driver se devuelve en `error` (la respuesta es 200 aunque falle la conexión).",
+        "description": "Prueba por pasos: los del servidor, autenticación, esquema por defecto y permisos de lectura. El primer error y su pista van en `error` y `hint`, y el detalle en `steps` (la respuesta es 200 aunque falle la conexión).",
         "operationId": "test_saved_connection_api_v1_connections__connection_id__test_post",
         "parameters": [
           {
@@ -11198,6 +11363,7 @@
           "token.revoke",
           "db_server.create",
           "db_server.update",
+          "db_server.test",
           "db_server.delete",
           "db_credential.create",
           "db_credential.update",
@@ -12321,6 +12487,27 @@
               }
             ],
             "title": "Error"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint",
+            "description": "Pista del primer paso que falla."
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepOut"
+            },
+            "type": "array",
+            "title": "Steps",
+            "description": "Pasos de la prueba, en orden.",
+            "default": []
           }
         },
         "type": "object",
@@ -16329,6 +16516,94 @@
         ],
         "title": "ServerRef"
       },
+      "ServerTest": {
+        "properties": {
+          "engine": {
+            "$ref": "#/components/schemas/ServerEngine"
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:\\-\\[\\]]+$",
+            "title": "Host"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 65535.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "database": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Database"
+          },
+          "use_sid": {
+            "type": "boolean",
+            "title": "Use Sid",
+            "default": false
+          },
+          "tls_mode": {
+            "$ref": "#/components/schemas/TlsMode",
+            "default": "disable"
+          },
+          "ca_cert": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 65536
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ca Cert"
+          }
+        },
+        "type": "object",
+        "required": [
+          "engine",
+          "host",
+          "database"
+        ],
+        "title": "ServerTest",
+        "description": "Datos de un servidor para probarlo sin guardarlo."
+      },
+      "ServerTestResult": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepOut"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "duration_ms",
+          "steps"
+        ],
+        "title": "ServerTestResult"
+      },
       "ServerUpdate": {
         "properties": {
           "name": {
@@ -16851,6 +17126,82 @@
           "column"
         ],
         "title": "SqlIssueOut"
+      },
+      "StepOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StepStatus"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint",
+            "description": "Causa probable y qué revisar, si se reconoce."
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "Error reconocido (p. ej. ORA-01017, TLS-CA)."
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Detail",
+            "description": "Datos del paso (p. ej. el certificado TLS)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "status",
+          "message",
+          "hint",
+          "code",
+          "duration_ms",
+          "detail"
+        ],
+        "title": "StepOut",
+        "description": "Paso de un diagnóstico (DNS, TCP, TLS, servidor, autenticación…)."
+      },
+      "StepStatus": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warning",
+          "failed",
+          "skipped"
+        ],
+        "title": "StepStatus"
       },
       "TableColumn": {
         "properties": {
