@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test'
  * - `E2E_BASE_URL`: dirección del stack (por defecto http://localhost:8080, `make up`).
  * - `make test-compose` levanta un stack limpio, ejecuta las pruebas y lo para.
  * - El proyecto `setup` inicia sesión como administrador y guarda el estado en `.auth/admin.json`.
+ * - Con `CAPTURAS=1` se añade el proyecto `capturas`, que genera las capturas de la documentación
+ *   (`make docs-capturas`).
  */
 import { ADMIN_STATE } from './tests/support'
 
@@ -35,5 +37,15 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], storageState: ADMIN_STATE },
       dependencies: ['setup'],
     },
+    ...(process.env.CAPTURAS
+      ? [
+          {
+            name: 'capturas',
+            testDir: './capturas',
+            use: { ...devices['Desktop Chrome'], storageState: ADMIN_STATE },
+            dependencies: ['setup'],
+          },
+        ]
+      : []),
   ],
 })

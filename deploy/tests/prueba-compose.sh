@@ -3,6 +3,7 @@
 # E2E contra él y lo para.
 #
 # Uso: deploy/tests/prueba-compose.sh [oracle]     (HTTP_PORT, por defecto 18080)
+#      E2E_ARGS="--project=capturas" CAPTURAS=1 deploy/tests/prueba-compose.sh   (capturas)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -57,4 +58,5 @@ compose run --rm --no-deps -T api diag --only database storage secrets redis pro
     { echo "FALLO: diag encuentra errores en el stack" >&2; exit 1; }
 
 echo "==> Pruebas E2E contra $base"
-(cd e2e && E2E_BASE_URL="$base" npm test)
+# shellcheck disable=SC2086 # E2E_ARGS son argumentos de Playwright separados por espacios
+(cd e2e && E2E_BASE_URL="$base" npm test -- ${E2E_ARGS:-})

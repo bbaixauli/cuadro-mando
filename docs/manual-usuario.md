@@ -1,0 +1,196 @@
+# Manual de usuario
+
+Cómo se usa la aplicación: ver cuadros de mando, preparar consultas y cuadros, mantener tablas,
+descargar datos y usar las funciones con LLM. Lo que puede hacer cada uno depende de los permisos
+que le haya dado la administración (ver [manual de administración](manual-administracion.md)).
+
+## Acceso
+
+![Pantalla de acceso](img/login.png)
+
+- Entra con tu **usuario y contraseña de la aplicación** o, si la instalación usa el directorio
+  corporativo, con los **del dominio**: el usuario sin `DOMINIO\` delante.
+- La primera vez que entras con una contraseña que te ha dado un administrador, la aplicación te
+  pide cambiarla. También puedes cambiarla cuando quieras desde el menú de usuario (arriba a la
+  derecha) → *Cambiar contraseña*. Las contraseñas del dominio se cambian en el dominio.
+- La sesión se cierra tras 2 horas sin actividad y, en cualquier caso, a las 12 horas.
+- Varios intentos fallidos seguidos bloquean la cuenta unos minutos.
+
+![Inicio](img/inicio.png)
+
+El **menú lateral** muestra solo lo que puedes usar: *Cuadros de mando*, *Consultas*, *Tablas* y,
+si administras, *Administración*. En el menú de usuario están también *Mis exportaciones* y
+*Tokens de API*.
+
+## Cuadros de mando
+
+*Cuadros de mando* lista los que puedes ver. Un cuadro reúne indicadores, gráficos y tablas sobre
+uno o varios conjuntos de datos, con filtros comunes.
+
+![Cuadro de mando](img/cuadro.png)
+
+- **Filtros**: la barra superior tiene un control por filtro: periodo (atajos como «Este mes» o
+  fechas desde/hasta), lista de valores con búsqueda y selección múltiple, o rango numérico.
+  *Restablecer* vuelve a los valores iniciales.
+- **Compartir lo que ves**: los filtros elegidos quedan en la dirección de la página; quien abra
+  ese enlace verá lo mismo (con sus propios permisos).
+- **Fecha de los datos**: debajo del título. Los cuadros muestran el último resultado de cada
+  consulta, que se actualiza según su planificación, no en el momento.
+- **Actualizar** vuelve a pedir los datos; la **actualización automática** (cada 1, 5, 15 o 60
+  minutos) y la **pantalla completa** sirven para pantallas murales.
+- **Ver como tabla**: cada gráfico se puede ver como tabla, con las cifras exactas.
+- **Descargar** los datos de un componente (CSV, Excel o JSON), con los filtros aplicados, si
+  tienes permiso de descarga.
+- **Analizar con LLM** (si está disponible): ver [Funciones con LLM](#funciones-con-llm).
+
+Cada persona ve los datos que le corresponden: si la consulta tiene seguridad de fila, dos personas
+pueden ver cifras distintas en el mismo cuadro.
+
+### Crear y editar un cuadro
+
+Con permiso para crear cuadros, *Nuevo cuadro de mando* (o *Con el asistente*, si está el LLM)
+crea uno vacío y abre el editor.
+
+![Editor de cuadros de mando](img/editor-cuadro.png)
+
+- **Componentes**: indicador (KPI), línea, barras, área, tarta, tabla, tabla dinámica y texto. Se
+  colocan en una rejilla: se arrastran por el asa y se redimensionan por la esquina.
+- El **panel lateral** configura el componente seleccionado: título, datos (dimensiones y
+  medidas: suma, media, recuento…), formato, orden, límite y opciones (apilado, horizontal,
+  anillo…). La vista previa se actualiza al momento.
+- **Filtros**: añade los filtros comunes y elige a qué columna de cada componente se aplican.
+- **Deshacer y rehacer** (Ctrl+Z, Ctrl+Mayús+Z) y **guardar** (Ctrl+S). Si otra persona ha
+  guardado mientras editabas, la aplicación te deja elegir entre su versión y la tuya.
+- **Borrador y publicación**: lo que guardas es un borrador. Quien solo puede ver el cuadro ve la
+  **última versión publicada**; *Publicar* hace visibles los cambios.
+- *Duplicar* crea una copia; *Compartir* decide qué roles lo ven o lo editan. Quien lo ve necesita
+  además permiso para ver sus datos.
+
+## Consultas
+
+Una consulta es una sentencia SQL de **solo lectura** sobre una conexión a una base de datos. Su
+resultado se guarda y alimenta cuadros de mando, descargas y la API. Las crea quien tiene permiso
+para crear consultas.
+
+![Editor de consultas](img/consulta.png)
+
+- **SQL**: el editor colorea la sintaxis y autocompleta tablas y columnas. El **explorador de
+  esquema** de la derecha muestra las tablas de la conexión; un clic inserta el nombre.
+- Solo se admite una sentencia `SELECT` (o `WITH … SELECT`). *Validar* comprueba la sintaxis y
+  los parámetros.
+- **Parámetros**: escribe `:nombre` en el SQL (p. ej. `WHERE fecha >= :desde`) y defínelo en la
+  pestaña *Parámetros*: tipo, si es obligatorio, valor por defecto y valores permitidos (una lista
+  o una tabla interna). Los valores nunca se pegan en el SQL: se envían aparte, así que no hay
+  riesgo de inyección.
+- **Vista previa**: ejecuta la consulta con los valores que indiques y muestra las primeras filas.
+  Rellena también la pestaña *Columnas*, donde se pone a cada columna su etiqueta y su formato
+  (euros, porcentaje, fecha…), que usarán los cuadros y las descargas.
+- **Asistente** (si está el LLM): ver [Funciones con LLM](#funciones-con-llm).
+- **Guardar** y **Compartir** con los roles que deban verla, ejecutarla o descargarla.
+
+### Ejecución y planificación
+
+La vista previa no guarda nada. Para que los cuadros tengan datos, la consulta se **ejecuta**: la
+aplicación la lanza en segundo plano y guarda el resultado.
+
+![Planificación e historial](img/planificacion.png)
+
+- **Planificación** (pestaña *Planificación*): frecuencia («Laborables a las 6:00», «Cada hora»…
+  o una expresión cron), zona horaria, valores de los parámetros y reintentos si falla.
+- **Ejecutar**: lanza la consulta ahora. Si tiene parámetros, pide sus valores, con los de la
+  planificación ya puestos. Quien solo tiene permiso de ejecución puede lanzarla si la consulta
+  admite **ejecución bajo demanda**, y no más de una vez cada cierto tiempo.
+- **Historial**: cada ejecución con su estado, quién o qué la lanzó, los valores, la duración y las
+  filas. Una ejecución en cola o en curso se puede cancelar. Si una falla, los cuadros siguen
+  mostrando el último resultado correcto.
+
+### Datos y seguridad
+
+- La pestaña **Datos** muestra las primeras filas del último resultado y permite descargarlo.
+- La pestaña **Seguridad** (para quien edita) limita qué filas ve cada usuario y si los datos
+  pueden enviarse al LLM. Ver
+  [Seguridad de los datos](manual-administracion.md#seguridad-de-los-datos).
+
+## Tablas internas
+
+Datos que se mantienen desde la propia aplicación: catálogos, objetivos, festivos, el mapeo de
+delegados y provincias… Se usan como cualquier otro conjunto de datos (en cuadros, descargas y la
+API), en las listas de valores de los parámetros y en las reglas de seguridad.
+
+![Tabla interna](img/tabla.png)
+
+- *Tablas → Nueva tabla*: columnas con su tipo (texto, entero, número, sí/no, fecha, fecha y hora)
+  y una **clave** que identifica cada fila.
+- **Filas**: se editan en la propia rejilla; la aplicación valida el tipo y que la clave no se
+  repita. Admite formatos habituales (`1,5`, `1.234`, `31/12/2026`, `sí`).
+- **Importar** un CSV o un Excel: la primera fila son los nombres o las etiquetas de las columnas.
+  Se puede añadir, actualizar por la clave o sustituir todo. Si alguna fila tiene un error, no se
+  importa nada y se indica la línea y el problema.
+- Cambiar la definición convierte las filas existentes; si alguna no encaja, no se cambia nada.
+
+## Descargas
+
+- Desde la pestaña *Datos* de una consulta o tabla, o desde un componente de un cuadro: **CSV**
+  (separado por comas o por `;`), **Excel** (con formatos y autofiltro) o **JSON**.
+- Las descargas grandes las prepara el servidor: la aplicación avisa cuando están listas y quedan
+  en *Mis exportaciones* durante 24 horas.
+- Solo se descarga lo que puedes ver, con tu seguridad de datos aplicada.
+
+## Funciones con LLM
+
+Si la instalación tiene un modelo de lenguaje configurado, aparecen estas funciones. Cada una indica
+**qué datos se envían** antes de usarla, y todas quedan registradas.
+
+- **Asistente de consultas** (botón *Asistente* del editor de consultas): describe qué necesitas
+  («ventas por provincia del último mes») y elige las tablas de contexto. Propone una consulta con
+  su explicación, que puedes usar, validar y probar antes de guardar. Nunca se ejecuta sola. Solo se
+  envía la estructura de las tablas (y, si el modelo es local, algunos valores de ejemplo).
+- **Asistente de cuadros de mando** (*Cuadros de mando → Con el asistente*): describe el cuadro y
+  elige los datos; crea un borrador que revisas en el editor antes de publicarlo.
+- **Análisis de datos** (*Analizar con LLM*, en los datos de una consulta o tabla y en los cuadros):
+  resume y comenta los datos, con una pregunta opcional. Solo está disponible si el responsable de
+  los datos lo ha permitido, y se envía únicamente lo que tú puedes ver, sin las columnas
+  enmascaradas.
+
+![Análisis con LLM](img/analisis-llm.png)
+
+El LLM puede equivocarse: revisa siempre lo que propone.
+
+## Tokens de API
+
+Para que otra aplicación (una hoja de cálculo, un script, un ERP) descargue datos o cargue tablas en
+tu nombre: menú de usuario → *Tokens de API* → *Nuevo token*.
+
+![Tokens de API](img/tokens.png)
+
+- Elige un nombre, los **ámbitos** (*Lectura* para descargar, *Carga* para cargar tablas) y la
+  caducidad.
+- El valor se muestra **una sola vez**: cópialo y guárdalo como una contraseña. Si se pierde o se
+  filtra, revócalo y crea otro.
+- El token tiene tus permisos y deja de valer si lo revocas o caduca.
+
+Cómo usarlo: [guía de la API](api.md).
+
+## Preguntas frecuentes
+
+**No veo un cuadro de mando que me han dicho que existe.** Puede que no esté compartido con tu
+rol, o que aún no esté publicado. Pídeselo a quien lo mantiene.
+
+**Veo el cuadro, pero un componente dice que no tengo permiso.** Ver un cuadro no da acceso a sus
+datos: también necesitas permiso para ver la consulta o tabla de la que salen.
+
+**Los datos no están al día.** Los cuadros muestran el último resultado de cada consulta (la fecha
+aparece bajo el título). Mira su planificación o pide que la ejecuten.
+
+**Mis cifras no coinciden con las de un compañero.** Si la consulta tiene seguridad de fila, cada
+uno ve solo sus filas.
+
+**«Solo puedes ver estos datos agregados».** Tu rol tiene una regla de agregación: puedes ver
+totales y agrupaciones en los cuadros, pero no el detalle fila a fila.
+
+**No puedo entrar con mi usuario del dominio.** Comprueba que lo escribes sin `DOMINIO\` y que tu
+contraseña del dominio no ha caducado. Si sigue sin funcionar, la administración puede comprobarlo
+con *Probar LDAP*.
+
+**La descarga dice que es grande y que me avisará.** Se está preparando en el servidor; la tendrás
+en *Mis exportaciones*.

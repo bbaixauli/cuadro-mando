@@ -96,7 +96,7 @@ resultados en cuadros de mando, descargas (CSV/Excel/JSON) y una API.
 | LDAP | `ldap3` | LDAPS/StartTLS con CA propia, mapeo grupo→rol |
 | Exportaciones | CSV/JSON en *streaming*, Excel con `xlsxwriter` (`constant_memory`) | Ficheros grandes sin agotar memoria |
 | LLM | Cliente OpenAI‑compatible contra **LiteLLM proxy** (`httpx`) | Independiente del modelo |
-| Frontend | **React + TypeScript + Vite**, Mantine, TanStack Query/Table, **Apache ECharts**, **react-grid-layout**, Monaco (SQL) | Editor de rejilla y gráficos ricos |
+| Frontend | **React + TypeScript + Vite**, Mantine, TanStack Query/Table, **Apache ECharts**, **react-grid-layout**, CodeMirror (SQL) | Editor de rejilla y gráficos ricos |
 | Pruebas | pytest + **testcontainers** (PG, MariaDB, Oracle Free, OpenLDAP, Redis); Vitest + Testing Library; **Playwright** | Requisito del proyecto |
 | CI | GitHub Actions | |
 

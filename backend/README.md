@@ -2,6 +2,11 @@
 
 API (FastAPI), workers y scheduler de la aplicación.
 
+Este documento es la referencia **para desarrollar**: módulos, endpoints, decisiones de diseño y
+pruebas. Cómo se usa, se administra y se despliega la aplicación está en los
+[manuales](../docs/README.md), y las variables, en la
+[referencia de configuración](../docs/configuracion.md).
+
 ## Requisitos
 
 - [uv](https://docs.astral.sh/uv/)
@@ -249,8 +254,8 @@ objeto.
 ## Datasets
 
 Un **dataset** son datos materializados que consumen cuadros de mando, descargas y la API, sin
-volver a la fuente. Hoy hay uno por consulta (sus snapshots). Las tablas internas y las cargadas
-por la API llegarán en M3. Un dataset de consulta tiene los permisos de la consulta.
+volver a la fuente. Hay uno por consulta (sus snapshots), uno por tabla interna y los del sistema
+(el del cuadro de uso). Un dataset tiene los permisos de su consulta o tabla.
 
 - **Snapshots** (`cuadro_mando/datasets/snapshots.py`, `materialize()`):
   - ejecutan la consulta y escriben el resultado en **Parquet** (zstd) lote a lote, sin cargarlo
@@ -262,7 +267,7 @@ por la API llegarán en M3. Un dataset de consulta tiene los permisos de la cons
   - si un snapshot falla, el dataset sigue sirviendo el último correcto;
   - se conservan los `CM_DATASETS__KEEP_SNAPSHOTS` (3) últimos correctos;
   - los nombres de columna repetidos se renombran (`id`, `id_2`).
-- **Almacenamiento** (`CM_STORAGE__*`, ver `.env.example`):
+- **Almacenamiento** (`CM_STORAGE__*`, ver la [referencia](../docs/configuracion.md#almacenamiento-de-los-datasets)):
   - directorio local (`CM_STORAGE__PATH`, en Docker el volumen `datasets-data`) o S3 compatible
     (MinIO, Ceph, SeaweedFS…), con endpoint, CA propia (`S3_CA_FILE`) y proxy (`S3_PROXY`);
   - se usa el sistema de ficheros de pyarrow: DuckDB no necesita su extensión `httpfs`, que se
@@ -276,8 +281,8 @@ por la API llegarán en M3. Un dataset de consulta tiene los permisos de la cons
   - DuckDB se abre sin acceso a ficheros ni red, con memoria y hilos limitados
     (`CM_DATASETS__DUCKDB_MEMORY_LIMIT`, `…_THREADS`), y como mucho devuelve
     `CM_DATASETS__QUERY_MAX_ROWS` filas;
-  - el punto de extensión para la seguridad de datos de M3 es `DataPolicy`: filtros obligatorios
-    y columnas por las que se permite agrupar.
+  - la seguridad de datos entra como `DataPolicy` (filtros obligatorios y columnas por las que se
+    permite agrupar), ver [Seguridad de datos](#seguridad-de-datos).
 - `GET /api/v1/datasets`, `/datasets/{id}` (columnas con la etiqueta y el formato de la consulta)
   y `/datasets/{id}/snapshots`.
 - Al borrar una consulta se borran su dataset, sus snapshots y sus ficheros.

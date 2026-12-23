@@ -1,5 +1,5 @@
 .PHONY: install lint format typecheck check test test-unit test-integration test-integration-oracle test-frontend test-e2e
-.PHONY: docs docs-config docs-check api-client docker-build up up-oracle down test-compose test-compose-oracle test-proxy test-crlf
+.PHONY: docs docs-config docs-check docs-capturas api-client docker-build up up-oracle down test-compose test-compose-oracle test-proxy test-crlf
 
 install:
 	cd backend && uv sync
@@ -49,6 +49,10 @@ docs: docs-config
 
 docs-config:
 	cd backend && uv run python -m cuadro_mando.config_reference ../docs/configuracion.md
+
+# Capturas de la documentación (docs/img) con Playwright, contra un stack limpio
+docs-capturas:
+	CAPTURAS=1 E2E_ARGS="--project=capturas" deploy/tests/prueba-compose.sh
 
 # Enlaces internos de los *.md (ficheros y anclas)
 docs-check:
