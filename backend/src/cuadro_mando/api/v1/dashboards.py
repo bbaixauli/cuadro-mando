@@ -35,11 +35,26 @@ from cuadro_mando.auth.deps import CurrentPrincipal, require, require_object
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Permission, Principal
 from cuadro_mando.config import Settings
 from cuadro_mando.dashboards.data import component_query, measure_alias
-from cuadro_mando.dashboards.spec import Component, DashboardSpec, GlobalFilter
-from cuadro_mando.datasets.query import DatasetQueryError, run
+from cuadro_mando.dashboards.spec import (
+    Component,
+    DashboardSpec,
+    FilterType,
+    GlobalFilter,
+    ValuesSource,
+)
+from cuadro_mando.datasets.query import (
+    Aggregate,
+    AggregateFunc,
+    DatasetQuery,
+    DatasetQueryError,
+    Filter,
+    FilterOp,
+    Order,
+    run,
+)
 from cuadro_mando.datasets.security import data_policy
 from cuadro_mando.datasets.storage import Storage
-from cuadro_mando.db.models import Dashboard, InternalTable
+from cuadro_mando.db.models import Dashboard, InternalTable, InternalTableRow
 from cuadro_mando.db.types import utcnow
 
 log = structlog.get_logger(__name__)
@@ -123,6 +138,28 @@ class ComponentDataOut(BaseModel):
     rows: list[list[Any]]
     limit: int
     snapshot_finished_at: dt.datetime | None
+
+
+class FilterOption(BaseModel):
+    value: Any
+    label: str | None = None
+    """Texto a mostrar (tablas internas con columna de etiqueta); si no, se formatea `value`."""
+
+
+class FilterValuesOut(BaseModel):
+    options: list[FilterOption]
+    value_type: str | None
+    """Tipo de los valores (columna del dataset o de la tabla), para formatearlos."""
+    truncated: bool
+    """Hay más valores que los devueltos: hay que afinar la búsqueda."""
+
+
+class FilterValuesRequest(BaseModel):
+    source: ValuesSource
+    q: Annotated[str, Field(max_length=200)] | None = None
+
+
+MAX_OPTIONS = 500
 
 
 # --- Ayudas --------------------------------------------------------------------------------------
@@ -277,6 +314,111 @@ def component_data(  # noqa: PLR0917 (componente, filtros y contexto)
         limit=result.limit,
         snapshot_finished_at=snapshot.finished_at,
     )
+
+
+def _text(value: Any) -> str:
+    """Texto con el que se busca un valor: los decimales enteros sin «.0»."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _dataset_values(  # noqa: PLR0917 (petición, contexto y origen)
+    request: Request,
+    db: Session,
+    settings: Settings,
+    principal: Principal,
+    source: ValuesSource,
+    q: str | None,
+) -> FilterValuesOut:
+    assert source.dataset_id is not None  # noqa: S101 (validado por ValuesSource)
+    assert source.column is not None  # noqa: S101
+    dataset, granted = get_dataset(db, principal, source.dataset_id, ObjectPermission.VIEW)
+    snapshot = _current(db, dataset)
+    if snapshot is None or snapshot.path is None:
+        raise NoSnapshotError
+    column = source.column
+    types = {c.name: c.type for c in _columns(dataset, snapshot)}
+    filters = [Filter(column=column, op=FilterOp.NOT_NULL)]
+    if q and types.get(column) == "string":
+        filters.append(Filter(column=column, op=FilterOp.CONTAINS, value=q))
+    spec = DatasetQuery(
+        group_by=[column],
+        aggregates=[Aggregate(func=AggregateFunc.COUNT, alias="n")],
+        filters=filters,
+        order_by=[Order(column=column)],
+        limit=MAX_OPTIONS + 1,
+    )
+    storage: Storage = request.app.state.storage
+    try:
+        result = run(
+            storage.dataset(snapshot.path),
+            spec,
+            settings.datasets,
+            data_policy(db, principal, dataset, granted),
+        )
+    except DatasetQueryError as exc:
+        raise query_error(exc) from exc
+    values = [row[0] for row in result.rows]
+    if q and types.get(column) != "string":
+        values = [v for v in values if q.lower() in _text(v).lower()]
+    return FilterValuesOut(
+        options=[FilterOption(value=v) for v in values[:MAX_OPTIONS]],
+        value_type=str(types.get(column)) if column in types else None,
+        truncated=len(values) > MAX_OPTIONS,
+    )
+
+
+def _table_values(
+    db: Session, principal: Principal, source: ValuesSource, q: str | None
+) -> FilterValuesOut:
+    assert source.table_id is not None  # noqa: S101 (validado por ValuesSource)
+    assert source.value_column is not None  # noqa: S101
+    table = db.get(InternalTable, source.table_id)
+    if table is None or ObjectPermission.VIEW not in object_permissions(
+        db, principal, ObjectType.TABLE, table.id
+    ):
+        raise NotFoundError("La tabla interna no existe")
+    types = {c["name"]: c.get("type", "string") for c in table.columns}
+    if source.value_column not in types or (
+        source.label_column and source.label_column not in types
+    ):
+        raise InvalidSpecError("La columna no existe en la tabla interna")
+    seen: dict[str, FilterOption] = {}
+    needle = (q or "").lower()
+    for data in db.scalars(
+        select(InternalTableRow.data)
+        .where(InternalTableRow.table_id == table.id)
+        .order_by(InternalTableRow.id)
+    ):
+        value = data.get(source.value_column)
+        if value is None:
+            continue
+        label = data.get(source.label_column) if source.label_column else None
+        text = str(label if label is not None else value)
+        if needle and needle not in text.lower() and needle not in str(value).lower():
+            continue
+        seen.setdefault(repr(value), FilterOption(value=value, label=text if label else None))
+    options = sorted(seen.values(), key=lambda o: (o.label or str(o.value)).lower())
+    return FilterValuesOut(
+        options=options[:MAX_OPTIONS],
+        value_type=types[source.value_column],
+        truncated=len(options) > MAX_OPTIONS,
+    )
+
+
+def filter_values(  # noqa: PLR0917 (petición, contexto y origen)
+    request: Request,
+    db: Session,
+    settings: Settings,
+    principal: Principal,
+    source: ValuesSource,
+    q: str | None,
+) -> FilterValuesOut:
+    """Opciones de un filtro de valores, con la seguridad de datos de quien las pide."""
+    if source.dataset_id is not None:
+        return _dataset_values(request, db, settings, principal, source, q)
+    return _table_values(db, principal, source, q)
 
 
 # --- Endpoints -----------------------------------------------------------------------------------
@@ -521,3 +663,50 @@ def preview_component(
     return component_data(
         request, db, settings, principal, body.component, body.filters, body.values
     )
+
+
+@router.get(
+    "/{dashboard_id}/filters/{filter_id}/values",
+    response_model=FilterValuesOut,
+    summary="Opciones de un filtro de valores",
+    description="Valores distintos de la columna de origen (dataset, con la seguridad de datos "
+    f"del usuario, o tabla interna), que contengan `q`. Como mucho {MAX_OPTIONS}.",
+    responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+)
+def dashboard_filter_values(  # noqa: PLR0917 (petición, ruta y dependencias)
+    request: Request,
+    dashboard_id: int,
+    filter_id: str,
+    db: SessionDep,
+    settings: SettingsDep,
+    principal: DashboardViewer,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    draft: Annotated[bool, Query()] = False,
+) -> FilterValuesOut:
+    dashboard = _get(db, dashboard_id)
+    permissions = object_permissions(db, principal, ObjectType.DASHBOARD, dashboard.id)
+    raw, _ = _visible_spec(dashboard, permissions, draft)
+    spec = DashboardSpec.model_validate(raw)
+    flt = next((f for f in spec.filters if f.id == filter_id), None)
+    if flt is None:
+        raise NotFoundError("El filtro no existe")
+    if flt.type != FilterType.VALUES or flt.source is None:
+        raise InvalidSpecError("El filtro no tiene lista de valores")
+    return filter_values(request, db, settings, principal, flt.source, q)
+
+
+@router.post(
+    "/filter-values",
+    response_model=FilterValuesOut,
+    summary="Opciones de un origen de valores (editor)",
+    description="Como `/{id}/filters/{fid}/values`, para un filtro aún sin guardar.",
+    responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+)
+def preview_filter_values(
+    request: Request,
+    body: FilterValuesRequest,
+    db: SessionDep,
+    settings: SettingsDep,
+    principal: CurrentPrincipal,
+) -> FilterValuesOut:
+    return filter_values(request, db, settings, principal, body.source, body.q)

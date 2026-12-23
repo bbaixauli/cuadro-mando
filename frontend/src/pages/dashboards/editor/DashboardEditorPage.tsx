@@ -6,6 +6,7 @@ import {
   Badge,
   Box,
   Button,
+  Drawer,
   Group,
   Loader,
   Menu,
@@ -28,6 +29,7 @@ import {
   IconCopy,
   IconDeviceFloppy,
   IconEye,
+  IconFilter,
   IconGripVertical,
   IconPlus,
   IconSettings,
@@ -42,7 +44,6 @@ import {
   type DashboardComponent,
   type DashboardDetail,
   type DashboardSpec,
-  type GlobalFilter,
   useDashboard,
   usePreviewComponent,
   usePublishDashboard,
@@ -54,11 +55,15 @@ import { errorMessage } from '../../../app/errorMessage'
 import { ChartWidget } from '../../../charts/ChartWidget'
 import { SeriesColorsProvider } from '../../../charts/colors'
 import { NotFoundPage } from '../../NotFoundPage'
+import { FilterBar } from '../filters/FilterBar'
+import { differsFromInitial, type FilterValues, initialValues, valuesFor } from '../filters/values'
 import { ComponentConfig } from './ComponentConfig'
+import { FiltersConfig } from './FiltersConfig'
 import { type History, initHistory, push, redo, seal, undo } from './history'
 import {
   addComponent,
   applyLayout,
+  blockingFilterIssues,
   COMPONENT_TYPES,
   componentIssues,
   duplicateComponent,
@@ -114,6 +119,9 @@ function Editor({ dashboard, onReload }: { dashboard: DashboardDetail; onReload:
   const revision = useRef(dashboard.revision)
   const [selected, setSelected] = useState<string | null>(null)
   const [settings, setSettings] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  // Valores que se prueban en la barra de filtros; los que no se tocan siguen al valor inicial.
+  const [overrides, setOverrides] = useState<FilterValues>({})
   const [conflict, setConflict] = useState(false)
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true })
 
@@ -121,6 +129,18 @@ function Editor({ dashboard, onReload }: { dashboard: DashboardDetail; onReload:
   const { spec } = draft
   const dirty = draft !== saved
   const issues = useMemo(() => specIssues(spec), [spec])
+  const filterIssues = useMemo(() => blockingFilterIssues(spec), [spec])
+  const filterIssueCount = filterIssues.size
+  // En la barra de prueba, solo los filtros completos.
+  const readyFilters = useMemo(
+    () => spec.filters.filter((f) => !filterIssues.has(f.id)),
+    [spec.filters, filterIssues],
+  )
+  const values = useMemo(() => {
+    const initial = initialValues(spec.filters)
+    for (const id of Object.keys(initial)) if (id in overrides) initial[id] = overrides[id] ?? null
+    return initial
+  }, [spec.filters, overrides])
   const selectedComponent = spec.components.find((c) => c.id === selected) ?? null
 
   const change = useCallback((update: (d: Draft) => Draft, group?: string) => {
@@ -160,8 +180,9 @@ function Editor({ dashboard, onReload }: { dashboard: DashboardDetail; onReload:
   }
 
   const doSave = (force = false) => {
-    if (issues.size) {
+    if (issues.size || filterIssueCount) {
       notifications.show({ color: 'yellow', message: t('dashboards.editor.fixIssues') })
+      if (filterIssueCount) setFiltersOpen(true)
       return
     }
     submit(revision.current, force)
@@ -260,6 +281,14 @@ function Editor({ dashboard, onReload }: { dashboard: DashboardDetail; onReload:
               ))}
             </Menu.Dropdown>
           </Menu>
+          <Button
+            variant="default"
+            leftSection={<IconFilter size={16} />}
+            color={filterIssueCount ? 'yellow' : undefined}
+            onClick={() => setFiltersOpen(true)}
+          >
+            {t('dashboards.filters.button', { count: spec.filters.length })}
+          </Button>
           <Tooltip label={t('dashboards.editor.undo')}>
             <ActionIcon
               variant="default"
@@ -326,6 +355,14 @@ function Editor({ dashboard, onReload }: { dashboard: DashboardDetail; onReload:
           </Alert>
         )}
 
+      <FilterBar
+        filters={readyFilters}
+        values={values}
+        onChange={(id, value) => setOverrides((o) => ({ ...o, [id]: value }))}
+        origin={(f) => (f.source ? { source: f.source } : null)}
+        onReset={differsFromInitial(readyFilters, values) ? () => setOverrides({}) : undefined}
+      />
+
       <Group align="flex-start" gap="sm" wrap="nowrap">
         <Box ref={containerRef} style={{ flex: 1, minWidth: 0 }}>
           {spec.components.length === 0 && (
@@ -366,7 +403,8 @@ function Editor({ dashboard, onReload }: { dashboard: DashboardDetail; onReload:
                   >
                     <EditorItem
                       component={component}
-                      filters={spec.filters}
+                      spec={spec}
+                      values={values}
                       onDuplicate={() => {
                         const result = duplicateComponent(spec, component.id)
                         if (result) {
@@ -421,6 +459,15 @@ function Editor({ dashboard, onReload }: { dashboard: DashboardDetail; onReload:
         )}
       </Group>
 
+      <Drawer
+        opened={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        position="right"
+        size={440}
+        title={t('dashboards.filters.title')}
+      >
+        <FiltersConfig spec={spec} datasets={datasets.data ?? []} onChange={changeSpec} />
+      </Drawer>
       <SettingsModal
         opened={settings}
         draft={draft}
@@ -482,18 +529,32 @@ function Editor({ dashboard, onReload }: { dashboard: DashboardDetail; onReload:
 /** Componente en la rejilla con su vista previa en vivo y sus acciones. */
 function EditorItem({
   component,
-  filters,
+  spec,
+  values,
   onDuplicate,
   onRemove,
 }: {
   component: DashboardComponent
-  filters: GlobalFilter[]
+  spec: DashboardSpec
+  values: FilterValues
   onDuplicate: () => void
   onRemove: () => void
 }) {
   const { t } = useTranslation()
   const ready = component.type !== 'text' && componentIssues(component).length === 0
-  const preview = usePreviewComponent(component, filters, ready)
+  // Solo los filtros completos que le afectan: cambiar otros no repite su consulta.
+  const filters = useMemo(() => {
+    const broken = blockingFilterIssues(spec)
+    return spec.filters.filter(
+      (f) => !broken.has(f.id) && f.targets.some((x) => x.component_id === component.id),
+    )
+  }, [spec, component.id])
+  const preview = usePreviewComponent(
+    component,
+    filters,
+    valuesFor({ filters }, component.id, values),
+    ready,
+  )
   const name = component.title || component.id
   const incomplete = component.type !== 'text' && !ready
 

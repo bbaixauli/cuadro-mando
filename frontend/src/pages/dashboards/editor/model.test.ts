@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import type { DashboardSpec } from '../../../api/dashboards'
+import type { DashboardSpec, GlobalFilter } from '../../../api/dashboards'
+import type { Dataset } from '../../../api/datasets'
 import { initHistory, push, redo, seal, undo } from './history'
 import {
   addComponent,
+  addFilter,
   applyLayout,
+  blockingFilterIssues,
+  changeFilterType,
   changeType,
   componentIssues,
   duplicateComponent,
+  filterIssues,
   removeComponent,
+  removeFilter,
+  setTarget,
   specIssues,
+  suggestTargets,
   updateComponent,
 } from './model'
 
@@ -128,5 +136,107 @@ describe('modelo del editor', () => {
     expect(componentIssues(tabla)).toEqual(['columnsAndMeasures'])
     expect(componentIssues({ ...tabla, data: { ...tabla.data, measures: [] } })).toEqual([])
     expect(specIssues({ ...vacio, components: [barra, tabla] }).size).toBe(2)
+  })
+})
+
+describe('filtros globales', () => {
+  const ventas = {
+    id: 7,
+    name: 'Ventas',
+    columns: [
+      { name: 'provincia', type: 'string' },
+      { name: 'fecha', type: 'date' },
+      { name: 'importe', type: 'number' },
+    ],
+  } as unknown as Dataset
+  const conDatos = (() => {
+    let s = addComponent(vacio, 'bar', 7).spec
+    s = addComponent(s, 'kpi', 7).spec
+    return addComponent(s, 'text').spec
+  })()
+
+  it('al añadir un periodo se enlaza con la única columna de fecha de cada componente', () => {
+    const { spec, id } = addFilter(conDatos, 'date_range', 'Periodo', [ventas])
+    expect(id).toBe('filtro-1')
+    expect(spec.filters[0]?.targets).toEqual([
+      { component_id: 'bar-1', column: 'fecha' },
+      { component_id: 'kpi-1', column: 'fecha' },
+    ])
+    expect(addFilter(spec, 'number_range', 'Importe', [ventas]).spec.filters[1]).toMatchObject({
+      id: 'filtro-2',
+      targets: [],
+    })
+  })
+
+  it('una lista sugiere la columna de su origen', () => {
+    const filtro: GlobalFilter = {
+      id: 'zona',
+      label: 'Zona',
+      type: 'values',
+      targets: [{ component_id: 'bar-1', column: 'importe' }],
+      source: { dataset_id: 7, column: 'provincia' },
+    }
+    // El destino que ya existe se respeta.
+    expect(suggestTargets(conDatos, filtro, [ventas]).targets).toEqual([
+      { component_id: 'bar-1', column: 'importe' },
+      { component_id: 'kpi-1', column: 'provincia' },
+    ])
+  })
+
+  it('enlaza, cambia y desenlaza conservando el orden', () => {
+    let f: GlobalFilter = { id: 'f', label: 'F', type: 'values', targets: [] }
+    f = setTarget(f, 'a', 'x')
+    f = setTarget(f, 'b', 'y')
+    f = setTarget(f, 'a', 'z')
+    expect(f.targets).toEqual([
+      { component_id: 'a', column: 'z' },
+      { component_id: 'b', column: 'y' },
+    ])
+    expect(setTarget(f, 'a', null).targets).toEqual([{ component_id: 'b', column: 'y' }])
+  })
+
+  it('otro tipo descarta origen y valor inicial', () => {
+    const f: GlobalFilter = {
+      id: 'f',
+      label: 'F',
+      type: 'values',
+      targets: [{ component_id: 'a', column: 'x' }],
+      source: { dataset_id: 1, column: 'x' },
+      default: ['A'],
+    }
+    expect(changeFilterType(f, 'number_range')).toEqual({
+      ...f,
+      type: 'number_range',
+      source: null,
+      default: null,
+    })
+    expect(changeFilterType(f, 'values')).toBe(f)
+  })
+
+  it('avisa de filtros sin nombre, sin origen o sin componentes', () => {
+    const f: GlobalFilter = { id: 'f', label: ' ', type: 'values', targets: [] }
+    expect(filterIssues(f)).toEqual(['label', 'source', 'targets'])
+    expect(filterIssues({ ...f, label: 'F', source: { table_id: 3, value_column: 'c' } })).toEqual([
+      'targets',
+    ])
+    const spec = {
+      ...vacio,
+      filters: [f, { ...f, id: 'g', label: 'G', type: 'date_range' as const }],
+    }
+    // No apuntar a nada no impide guardar.
+    expect([...blockingFilterIssues(spec)]).toEqual([['f', ['label', 'source']]])
+  })
+
+  it('cambiar el dataset de un componente o quitarlo lo desenlaza; quitar el filtro también', () => {
+    const { spec } = addFilter(conDatos, 'date_range', 'Periodo', [ventas])
+    const otro = updateComponent(spec, 'bar-1', (c) => ({
+      ...c,
+      data: { ...c.data!, dataset_id: 8 },
+    }))
+    expect(otro.filters[0]?.targets.map((t) => t.component_id)).toEqual(['kpi-1'])
+    const titulado = updateComponent(spec, 'bar-1', (c) => ({ ...c, title: 'Ventas' }))
+    expect(titulado.filters).toBe(spec.filters)
+    expect(removeComponent(spec, 'kpi-1').filters[0]?.targets).toHaveLength(1)
+    expect(removeFilter(spec, 'filtro-1').filters).toEqual([])
   })
 })

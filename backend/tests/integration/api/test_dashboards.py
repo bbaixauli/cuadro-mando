@@ -374,3 +374,94 @@ def test_esquema(client: TestClient, ventas: dict[str, Any]) -> None:
     esquema = client.get("/api/v1/dashboards/schema")
     assert esquema.status_code == 200
     assert "components" in esquema.json()["properties"]
+
+
+def _opciones(c: TestClient, url: str, **kwargs: Any) -> Any:
+    respuesta = c.post(url, **kwargs) if "json" in kwargs else c.get(url, **kwargs)
+    assert respuesta.status_code == 200, respuesta.text
+    return respuesta.json()
+
+
+def test_opciones_de_filtros(
+    client: TestClient,
+    ventas: dict[str, Any],
+    add_user: AddUser,
+    add_role: AddRole,
+    new_client: NewClient,
+) -> None:
+    dataset = ventas["dataset_id"]
+    cuadro = _crear(client, spec=_spec(dataset))
+    url = f"/api/v1/dashboards/{cuadro['id']}/filters/provincias/values"
+
+    # Valores distintos de la columna del dataset, ordenados; la búsqueda ignora mayúsculas.
+    opciones = _opciones(client, url, params={"draft": True})
+    assert opciones == {
+        "options": [
+            {"value": "Alicante", "label": None},
+            {"value": "Castellón", "label": None},
+            {"value": "Valencia", "label": None},
+        ],
+        "value_type": "string",
+        "truncated": False,
+    }
+    buscadas = _opciones(client, url, params={"draft": True, "q": "LL"})
+    assert [o["value"] for o in buscadas["options"]] == ["Castellón"]
+
+    # Errores: el filtro no existe o no tiene lista de valores.
+    base = f"/api/v1/dashboards/{cuadro['id']}/filters"
+    assert client.get(f"{base}/otro/values", params={"draft": True}).status_code == 404
+    assert client.get(f"{base}/periodo/values", params={"draft": True}).status_code == 422
+
+    # Editor: un origen sin guardar, de una tabla interna con etiqueta; o de un número.
+    tabla = _opciones(
+        client,
+        "/api/v1/dashboards/filter-values",
+        json={
+            "source": {"table_id": ventas["id"], "value_column": "id", "label_column": "provincia"},
+            "q": "a",
+        },
+    )
+    assert tabla["value_type"] == "integer"
+    assert [(o["value"], o["label"]) for o in tabla["options"]] == [
+        (3, "Alicante"),
+        (4, "Alicante"),
+        (5, "Castellón"),
+        (1, "Valencia"),
+        (2, "Valencia"),
+    ]
+    importes = _opciones(
+        client,
+        "/api/v1/dashboards/filter-values",
+        json={"source": {"dataset_id": dataset, "column": "importe"}, "q": "00"},
+    )
+    assert [o["value"] for o in importes["options"]] == [100, 1000]
+    mala = client.post(
+        "/api/v1/dashboards/filter-values",
+        json={"source": {"table_id": ventas["id"], "value_column": "nada"}},
+    )
+    assert mala.status_code == 422
+
+    # Un lector con seguridad de filas solo ve las opciones de sus filas.
+    lectores = add_role("Lectores", users=[add_user("lector")])
+    for tipo, objeto in (("dashboard", cuadro["id"]), ("table", ventas["id"])):
+        client.put(
+            f"/api/v1/sharing/{tipo}/{objeto}/roles/{lectores}", json={"permissions": ["view"]}
+        )
+    client.post(f"/api/v1/dashboards/{cuadro['id']}/publish")
+    client.put(
+        f"/api/v1/datasets/{dataset}/security",
+        json={
+            "row_security": True,
+            "rules": [
+                {
+                    "role_id": lectores,
+                    "column": "provincia",
+                    "source": "fixed",
+                    "values": ["Alicante"],
+                }
+            ],
+        },
+    )
+    lector = new_client()
+    login(lector, "lector", USER_PASSWORD)
+    assert [o["value"] for o in _opciones(lector, url)["options"]] == ["Alicante"]

@@ -27,6 +27,8 @@ import { SeriesColorsProvider } from '../../charts/colors'
 import { ShareModal } from '../../components/ShareModal'
 import { NotFoundPage } from '../NotFoundPage'
 import { DeleteDashboardModal } from './DashboardsPage'
+import { FilterBar } from './filters/FilterBar'
+import { differsFromInitial, type FilterValues, initialValues, valuesFor } from './filters/values'
 
 export function DashboardPage() {
   const { t } = useTranslation()
@@ -38,7 +40,15 @@ export function DashboardPage() {
     if ('status' in dashboard.error && dashboard.error.status === 404) return <NotFoundPage />
     return <Alert color="red">{errorMessage(dashboard.error, t)}</Alert>
   }
-  return <DashboardView dashboard={dashboard.data} draft={draft} onDraft={setDraft} />
+  // Al cambiar de versión, los filtros vuelven a sus valores iniciales.
+  return (
+    <DashboardView
+      key={String(draft)}
+      dashboard={dashboard.data}
+      draft={draft}
+      onDraft={setDraft}
+    />
+  )
 }
 
 function DashboardView({
@@ -57,6 +67,7 @@ function DashboardView({
   const [deleting, setDeleting] = useState(false)
   const canEdit = dashboard.permissions.includes('edit')
   const { spec } = dashboard
+  const [values, setValues] = useState<FilterValues>(() => initialValues(spec.filters))
 
   return (
     <Stack>
@@ -120,6 +131,18 @@ function DashboardView({
         )}
       </Group>
 
+      <FilterBar
+        filters={spec.filters}
+        values={values}
+        onChange={(id, value) => setValues((v) => ({ ...v, [id]: value }))}
+        origin={(f) => ({ dashboardId: dashboard.id, filterId: f.id, draft: dashboard.draft })}
+        onReset={
+          differsFromInitial(spec.filters, values)
+            ? () => setValues(initialValues(spec.filters))
+            : undefined
+        }
+      />
+
       {spec.components.length === 0 ? (
         <Text c="dimmed" ta="center">
           {t('dashboards.noComponents')}
@@ -140,6 +163,7 @@ function DashboardView({
                 dashboardId={dashboard.id}
                 component={component}
                 draft={dashboard.draft}
+                values={valuesFor(spec, component.id, values)}
               />
             ))}
           </Box>
@@ -169,18 +193,18 @@ function ComponentCard({
   dashboardId,
   component,
   draft,
+  values,
 }: {
   dashboardId: number
   component: DashboardComponent
   draft: boolean
+  values: FilterValues
 }) {
   const position = component.position ?? { x: 0, y: 0, w: 4, h: 4 }
-  const data = useComponentData(
-    dashboardId,
-    component.id,
-    {},
-    { draft, enabled: component.type !== 'text' },
-  )
+  const data = useComponentData(dashboardId, component.id, values, {
+    draft,
+    enabled: component.type !== 'text',
+  })
   return (
     <div
       style={{

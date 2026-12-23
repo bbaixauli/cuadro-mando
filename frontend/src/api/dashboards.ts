@@ -9,6 +9,12 @@ export type DashboardComponent = components['schemas']['Component']
 export type ComponentData = components['schemas']['ComponentDataOut']
 export type DashboardUpdate = components['schemas']['DashboardUpdate']
 export type GlobalFilter = components['schemas']['GlobalFilter']
+export type ValuesSource = components['schemas']['ValuesSource']
+export type FilterOptions = components['schemas']['FilterValuesOut']
+
+/** De dónde salen las opciones de un filtro: un filtro guardado o, en el editor, su origen. */
+export type OptionsOrigin =
+  { dashboardId: number; filterId: string; draft: boolean } | { source: ValuesSource }
 
 export const EMPTY_SPEC: DashboardSpec = { version: 1, row_height: 60, components: [], filters: [] }
 
@@ -55,6 +61,31 @@ export function useComponentData(
         }),
       ),
     enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Opciones de un filtro de valores que contienen `q` (con la seguridad de datos aplicada). */
+export function useFilterOptions(origin: OptionsOrigin, q: string, enabled = true) {
+  return useQuery({
+    queryKey: [...key, 'filter-options', origin, q],
+    queryFn: async () =>
+      'source' in origin
+        ? unwrap(
+            await api.POST('/api/v1/dashboards/filter-values', {
+              body: { source: origin.source, q: q || null },
+            }),
+          )
+        : unwrap(
+            await api.GET('/api/v1/dashboards/{dashboard_id}/filters/{filter_id}/values', {
+              params: {
+                path: { dashboard_id: origin.dashboardId, filter_id: origin.filterId },
+                query: { q: q || null, draft: origin.draft },
+              },
+            }),
+          ),
+    enabled,
+    staleTime: 60_000,
     placeholderData: keepPreviousData,
   })
 }
@@ -117,15 +148,16 @@ export function useDeleteDashboard() {
 export function usePreviewComponent(
   component: DashboardComponent,
   filters: GlobalFilter[],
+  values: Record<string, unknown>,
   enabled: boolean,
 ) {
-  const dataKey = { type: component.type, data: component.data, filters }
+  const dataKey = { type: component.type, data: component.data, filters, values }
   return useQuery({
     queryKey: [...key, 'preview', dataKey],
     queryFn: async () =>
       unwrap(
         await api.POST('/api/v1/dashboards/preview', {
-          body: { component, filters, values: {} },
+          body: { component, filters, values },
         }),
       ),
     enabled,
