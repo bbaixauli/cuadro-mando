@@ -336,6 +336,42 @@ class AuditSettings(BaseModel):
     )
 
 
+class LlmSettings(BaseModel):
+    """Funciones con LLM a través de un proxy LiteLLM (API compatible con OpenAI).
+
+    Desactivadas por defecto. Sin ``proxy`` se usan ``HTTPS_PROXY`` / ``NO_PROXY``; ``ca_file``
+    añade una CA propia a las del sistema (que ya incluyen las montadas en ``/certs``).
+    """
+
+    enabled: bool = Field(default=False, description="Activa las funciones con LLM.")
+    base_url: str | None = Field(
+        default=None, description="URL del proxy LiteLLM, p. ej. https://litellm.empresa.local"
+    )
+    api_key: SecretStr | None = Field(default=None, description="Clave virtual de LiteLLM.")
+    model: str | None = Field(
+        default=None, description="Modelo por defecto (nombre del modelo en LiteLLM)."
+    )
+    model_sql: str | None = Field(default=None, description="Modelo del asistente de consultas.")
+    model_dashboard: str | None = Field(
+        default=None, description="Modelo del asistente de cuadros de mando."
+    )
+    model_analysis: str | None = Field(default=None, description="Modelo del análisis de datos.")
+    timeout_seconds: float = Field(default=120, gt=0, le=1800)
+    max_tokens: int = Field(default=2000, ge=1, le=200_000, description="Tokens de respuesta.")
+    temperature: float = Field(default=0.2, ge=0, le=2)
+    proxy: str | None = Field(
+        default=None, description="Proxy HTTP(S) solo para el LLM, p. ej. http://proxy:3128"
+    )
+    ca_file: Path | None = Field(default=None, description="CA en PEM del proxy LiteLLM.")
+    tls_verify: bool = Field(default=True, description="Desactivar solo para pruebas.")
+
+    @model_validator(mode="after")
+    def _check(self) -> LlmSettings:
+        if self.enabled and not self.base_url:
+            raise ValueError("Con CM_LLM__ENABLED=true hay que indicar CM_LLM__BASE_URL")
+        return self
+
+
 class WorkerSettings(BaseModel):
     """Planificador y workers que ejecutan las consultas (Dramatiq sobre Redis)."""
 
@@ -426,6 +462,7 @@ class Settings(BaseSettings):
     tables: TablesSettings = TablesSettings()
     worker: WorkerSettings = WorkerSettings()
     audit: AuditSettings = AuditSettings()
+    llm: LlmSettings = LlmSettings()
 
     @property
     def cookie_secure(self) -> bool:

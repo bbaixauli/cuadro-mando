@@ -573,6 +573,7 @@ dependencies = [
     { name = "dramatiq", extra = ["redis"] },
     { name = "duckdb" },
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "ldap3" },
     { name = "openpyxl" },
     { name = "oracledb" },
@@ -594,7 +595,6 @@ dependencies = [
 dev = [
     { name = "factory-boy" },
     { name = "faker" },
-    { name = "httpx2" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -613,6 +613,7 @@ requires-dist = [
     { name = "dramatiq", extras = ["redis"], specifier = ">=2.2.1" },
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "fastapi", specifier = ">=0.168.4" },
+    { name = "httpx2", specifier = ">=2.18.1" },
     { name = "ldap3", specifier = ">=2.9.1" },
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "oracledb", specifier = ">=26.2.0" },
@@ -634,7 +635,6 @@ requires-dist = [
 dev = [
     { name = "factory-boy", specifier = ">=3.3.3" },
     { name = "faker", specifier = ">=40.83.0" },
-    { name = "httpx2", specifier = ">=2.18.1" },
     { name = "mypy", specifier = ">=2.5" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },

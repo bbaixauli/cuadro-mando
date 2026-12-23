@@ -81,6 +81,7 @@ class AuditAction(StrEnum):
     """Llamada a la API con un token (integraciones)."""
     AUDIT_EXPORT = "audit.export"
     AUDIT_PURGE = "audit.purge"
+    LLM_REQUEST = "llm.request"
 
 
 class AuditResult(StrEnum):
