@@ -122,8 +122,6 @@ services:
     <<: *backend
     command: ["scheduler"]
     restart: unless-stopped
-    volumes:
-      - ${CERTS_DIR:-./deploy/certs}:/certs:ro
     healthcheck:
       test: ["CMD", "python", "-m", "cuadro_mando.healthcheck", "--heartbeat", "/tmp/cuadro-mando-scheduler.heartbeat"]
       interval: 15s

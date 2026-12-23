@@ -43,6 +43,14 @@ for service in migrate api worker scheduler; do
 done
 echo "ok"
 
+echo "==> Todos los servicios del backend montan los datasets y las CAs"
+for service in migrate api worker scheduler; do
+    printf '%s' "$config" |
+        python3 -c "import json, sys; v = {m['target'] for m in json.load(sys.stdin)['services']['$service'].get('volumes', [])}; sys.exit(not {'/data/datasets', '/certs'} <= v)" ||
+        { echo "FALLO: $service no monta /data/datasets y /certs" >&2; exit 1; }
+done
+echo "ok"
+
 echo "==> Levantando el stack (${files[*]})"
 compose up -d --build --wait --wait-timeout 600
 
