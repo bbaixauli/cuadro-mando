@@ -1,5 +1,5 @@
 .PHONY: install lint format typecheck check test test-unit test-integration test-integration-oracle test-frontend test-e2e
-.PHONY: api-client docker-build up up-oracle down test-compose test-compose-oracle test-proxy
+.PHONY: api-client docker-build up up-oracle down test-compose test-compose-oracle test-proxy test-crlf
 
 install:
 	cd backend && uv sync
@@ -64,6 +64,10 @@ test-compose:
 
 test-compose-oracle:
 	deploy/tests/prueba-compose.sh oracle
+
+# Imagen del backend construida desde un clon de Windows (finales de línea CRLF)
+test-crlf:
+	deploy/tests/prueba-crlf.sh
 
 # CONTAINER_CLI=podman si buildx no permite --network host (p. ej. buildx sobre Podman)
 test-proxy:

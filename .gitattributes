@@ -1,0 +1,13 @@
+# Finales de línea LF en todas las plataformas. En Windows, con core.autocrlf=true, los scripts
+# se convertirían a CRLF y fallarían dentro de los contenedores Linux
+# («exec …/entrypoint: no such file or directory»), igual que las plantillas de nginx o los .env.
+* text=auto eol=lf
+
+# Binarios: sin conversión.
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.parquet binary
+*.xlsx binary

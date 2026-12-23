@@ -43,6 +43,24 @@ docker compose -f compose.yaml -f compose.oracle.yaml up -d --build --wait
 Con Podman: `export DOCKER_HOST=unix:///run/user/$UID/podman/podman.sock` y los mismos comandos.
 Atajos: `make up`, `make up-oracle`, `make down`.
 
+## Windows
+
+El repositorio fuerza finales de línea LF (`.gitattributes`), y la imagen del backend quita los
+`\r` del entrypoint al construirse. Así, un clon con `core.autocrlf=true` (lo habitual en Git
+para Windows) ya no falla con `exec /usr/local/bin/entrypoint: no such file or directory`.
+
+En un clon anterior a este cambio basta con reconstruir la imagen (`docker compose up -d --build`).
+Para dejar además los ficheros en LF (sin cambios locales pendientes):
+
+```powershell
+git pull
+git rm -r --cached .
+git reset --hard
+```
+
+`make test-crlf` (también en CI) construye la imagen con todos los ficheros en CRLF y comprueba
+que arranca.
+
 ## Entornos corporativos: proxy y CAs propias
 
 La aplicación puede estar detrás de un proxy, incluso uno que inspecciona el tráfico TLS, y conectarse a
