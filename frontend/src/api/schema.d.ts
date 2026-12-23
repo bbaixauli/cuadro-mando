@@ -1568,8 +1568,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Probar la conexión con el LLM
-         * @description Envía una petición mínima al modelo por defecto. Queda auditada.
+         * Probar el LLM
+         * @description Revisa por pasos la configuración (``CM_LLM__*``), la ruta (directa o por proxy), DNS, TCP, TLS, la API (``GET /v1/models`` con la clave), que los modelos configurados existan y una respuesta mínima de cada uno. Cada paso trae, si falla, una pista de qué revisar. Se prueba aunque las funciones con LLM estén desactivadas. Queda auditado como petición al LLM (sin el contenido).
          */
         post: operations["test_api_v1_llm_test_post"];
         delete?: never;
@@ -2920,12 +2920,19 @@ export interface components {
         };
         /** LlmTestResult */
         LlmTestResult: {
-            /** Model */
-            model: string;
-            /** Reply */
-            reply: string;
+            /** Ok */
+            ok: boolean;
             /** Duration Ms */
             duration_ms: number;
+            /** Steps */
+            steps: components["schemas"]["StepOut"][];
+            /**
+             * Model
+             * @description Modelo que ha respondido (el de por defecto).
+             */
+            model: string | null;
+            /** Reply */
+            reply: string | null;
             /** Prompt Tokens */
             prompt_tokens: number | null;
             /** Completion Tokens */
@@ -12611,33 +12618,6 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -10554,8 +10554,8 @@
         "tags": [
           "llm"
         ],
-        "summary": "Probar la conexión con el LLM",
-        "description": "Envía una petición mínima al modelo por defecto. Queda auditada.",
+        "summary": "Probar el LLM",
+        "description": "Revisa por pasos la configuración (``CM_LLM__*``), la ruta (directa o por proxy), DNS, TCP, TLS, la API (``GET /v1/models`` con la clave), que los modelos configurados existan y una respuesta mínima de cada uno. Cada paso trae, si falla, una pista de qué revisar. Se prueba aunque las funciones con LLM estén desactivadas. Queda auditado como petición al LLM (sin el contenido).",
         "operationId": "test_api_v1_llm_test_post",
         "responses": {
           "200": {
@@ -10590,36 +10590,6 @@
           },
           "500": {
             "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Bad Gateway",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "504": {
-            "description": "Gateway Timeout",
             "content": {
               "application/json": {
                 "schema": {
@@ -14560,17 +14530,43 @@
       },
       "LlmTestResult": {
         "properties": {
-          "model": {
-            "type": "string",
-            "title": "Model"
-          },
-          "reply": {
-            "type": "string",
-            "title": "Reply"
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
           },
           "duration_ms": {
             "type": "integer",
             "title": "Duration Ms"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepOut"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "Modelo que ha respondido (el de por defecto)."
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
           },
           "prompt_tokens": {
             "anyOf": [
@@ -14608,9 +14604,11 @@
         },
         "type": "object",
         "required": [
+          "ok",
+          "duration_ms",
+          "steps",
           "model",
           "reply",
-          "duration_ms",
           "prompt_tokens",
           "completion_tokens",
           "total_tokens"

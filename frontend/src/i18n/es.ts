@@ -927,10 +927,11 @@ export const es = {
   },
   llm: {
     test: 'Probar LLM',
-    testing: 'Enviando una petición de prueba al LLM…',
+    testing: 'Probando el LLM paso a paso…',
     testOk: 'El LLM responde',
+    testWarnings: 'El LLM responde, con avisos',
     testDetail: 'Modelo {{model}} · {{ms}} ms · {{tokens}} tokens',
-    testFailed: 'El LLM no responde',
+    testFailed: 'El LLM no responde como se espera',
   },
   ldapTest: {
     button: 'Probar LDAP',

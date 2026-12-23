@@ -65,4 +65,8 @@ test('prueba la conexión con el LLM desde Conexiones', async ({ page }) => {
   const dialogo = page.getByRole('dialog', { name: 'Probar LLM' })
   await expect(dialogo.getByText('El LLM responde')).toBeVisible()
   await expect(dialogo.getByText(/^Modelo e2e-simulado · \d+ ms · 120 tokens$/)).toBeVisible()
+  // Pasos: la API lista el modelo configurado y este responde.
+  await expect(dialogo.locator('li[data-step="api"]')).toHaveAttribute('data-status', 'ok')
+  await expect(dialogo.locator('li[data-step="models"]')).toHaveAttribute('data-status', 'ok')
+  await expect(dialogo.locator('li[data-step="chat"]')).toHaveAttribute('data-status', 'ok')
 })

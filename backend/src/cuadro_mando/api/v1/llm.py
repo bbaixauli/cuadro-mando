@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from cuadro_mando.api.deps import SettingsDep
-from cuadro_mando.api.errors import ErrorResponse
-from cuadro_mando.audit import AuditDep
+from cuadro_mando.api.v1.schemas import StepOut
+from cuadro_mando.audit import AuditAction, AuditDep, AuditResult
 from cuadro_mando.auth.deps import get_principal, require
 from cuadro_mando.auth.permissions import Permission, Principal
 from cuadro_mando.config import LlmDataPolicy
-from cuadro_mando.llm.client import LlmUseCase, Message
-from cuadro_mando.llm.service import LlmClientDep, ask
+from cuadro_mando.diagnostics.llm import diagnose_llm
+from cuadro_mando.llm.client import LlmUseCase
+from cuadro_mando.llm.service import LlmClientDep
 
 router = APIRouter(prefix="/llm", tags=["llm"])
 
@@ -44,9 +45,11 @@ class LlmStatus(BaseModel):
 
 
 class LlmTestResult(BaseModel):
-    model: str
-    reply: str
+    ok: bool
     duration_ms: int
+    steps: list[StepOut]
+    model: str | None = Field(description="Modelo que ha respondido (el de por defecto).")
+    reply: str | None
     prompt_tokens: int | None
     completion_tokens: int | None
     total_tokens: int | None
@@ -84,31 +87,41 @@ def status(client: LlmClientDep, settings: SettingsDep) -> LlmStatus:
 @router.post(
     "/test",
     response_model=LlmTestResult,
-    summary="Probar la conexión con el LLM",
-    description="Envía una petición mínima al modelo por defecto. Queda auditada.",
-    responses={
-        502: {"model": ErrorResponse},
-        503: {"model": ErrorResponse},
-        504: {"model": ErrorResponse},
-    },
+    summary="Probar el LLM",
+    description=(
+        "Revisa por pasos la configuración (``CM_LLM__*``), la ruta (directa o por proxy), DNS, "
+        "TCP, TLS, la API (``GET /v1/models`` con la clave), que los modelos configurados "
+        "existan y una respuesta mínima de cada uno. Cada paso trae, si falla, una pista de qué "
+        "revisar. Se prueba aunque las funciones con LLM estén desactivadas. Queda auditado "
+        "como petición al LLM (sin el contenido)."
+    ),
 )
-def test(client: LlmClientDep, audit: AuditDep, principal: LlmAdmin) -> LlmTestResult:
-    reply = ask(
-        client,
-        audit,
-        principal.user,
-        [
-            Message("system", "Responde solo con la palabra OK."),
-            Message("user", "Prueba de conexión."),
-        ],
-        use_case=LlmUseCase.TEST,
-        max_tokens=10,
-    )
+def test(settings: SettingsDep, audit: AuditDep, principal: LlmAdmin) -> LlmTestResult:
+    result = diagnose_llm(settings.llm, user=principal.username)
+    diagnosis, reply = result.diagnosis, result.reply
+    failed = diagnosis.failure
+    base: dict[str, Any] = {"use_case": str(LlmUseCase.TEST)}
+    if failed is not None:
+        audit(
+            AuditAction.LLM_REQUEST,
+            principal.user,
+            result=AuditResult.FAILURE,
+            detail={
+                **base,
+                "model": settings.llm.model,
+                "step": failed.key,
+                "error": failed.message,
+            },
+        )
+    elif reply is not None:
+        audit(AuditAction.LLM_REQUEST, principal.user, detail={**base, **reply.usage()})
     return LlmTestResult(
-        model=reply.model,
-        reply=reply.content[:200],
-        duration_ms=reply.duration_ms,
-        prompt_tokens=reply.prompt_tokens,
-        completion_tokens=reply.completion_tokens,
-        total_tokens=reply.total_tokens,
+        ok=diagnosis.ok,
+        duration_ms=diagnosis.duration_ms,
+        steps=[StepOut.of(step) for step in diagnosis.steps],
+        model=reply.model if reply else None,
+        reply=reply.content[:200] if reply else None,
+        prompt_tokens=reply.prompt_tokens if reply else None,
+        completion_tokens=reply.completion_tokens if reply else None,
+        total_tokens=reply.total_tokens if reply else None,
     )
