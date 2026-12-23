@@ -94,3 +94,9 @@ def redis_url() -> Iterator[str]:
 def ldap_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[LdapParams]:
     with containers.ldap(tmp_path_factory.mktemp("ldap")) as params:
         yield params
+
+
+@pytest.fixture(scope="session")
+def postgres_tls(tmp_path_factory: pytest.TempPathFactory) -> Iterator[containers.TlsDbParams]:
+    with containers.postgres_tls(tmp_path_factory.mktemp("pg-tls")) as params:
+        yield params

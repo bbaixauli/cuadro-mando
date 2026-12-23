@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -213,3 +214,66 @@ def ldap(tmp_dir: Path) -> Iterator[LdapParams]:
             bind_password="admin",
             ca_file=certs.ca_file,
         )
+
+
+@dataclass(frozen=True)
+class TlsDbParams:
+    db: DbParams
+    ca_file: Path
+    hostname: str
+    """Nombre del certificado del servidor (el host al que se conecta)."""
+
+
+@contextmanager
+def postgres_tls(tmp_dir: Path) -> Iterator[TlsDbParams]:
+    """PostgreSQL con TLS y certificado firmado por una CA de pruebas propia."""
+    certs = create_server_cert(tmp_dir / "certs", ["localhost", "postgres-tls"])
+    # PostgreSQL exige que la clave sea del usuario postgres y no legible por otros: se copian.
+    script = (
+        "cp /certs/server.crt /certs/server.key /tmp/ && chown postgres /tmp/server.* && "
+        "chmod 600 /tmp/server.key && exec docker-entrypoint.sh postgres -c ssl=on "
+        "-c ssl_cert_file=/tmp/server.crt -c ssl_key_file=/tmp/server.key"
+    )
+    container = (
+        DockerContainer(
+            IMAGES["postgres"],
+            _wait_strategy=LogMessageWaitStrategy(
+                re.compile(r"database system is ready to accept connections"), times=2
+            ),
+        )
+        .with_env("POSTGRES_USER", "test")
+        .with_env("POSTGRES_PASSWORD", "test")
+        .with_env("POSTGRES_DB", "test")
+        .with_volume_mapping(str(certs.ca_file.parent), "/certs", "ro")
+        .with_kwargs(entrypoint=["sh", "-c", script])
+        .with_exposed_ports(5432)
+    )
+    with container as c:
+        db = DbParams(
+            "postgres", "localhost", int(c.get_exposed_port(5432)), "test", "test", "test"
+        )
+        _wait_for_postgres(db)
+        yield TlsDbParams(db=db, ca_file=certs.ca_file, hostname="localhost")
+
+
+def _wait_for_postgres(db: DbParams, timeout: float = 60) -> None:
+    """Espera a poder conectar: el mensaje del log llega antes de que el puerto esté listo."""
+    import psycopg  # noqa: PLC0415
+
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            psycopg.connect(
+                host=db.host,
+                port=db.port,
+                user=db.user,
+                password=db.password,
+                dbname=db.database,
+                connect_timeout=5,
+            ).close()
+        except psycopg.OperationalError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.5)
+        else:
+            return

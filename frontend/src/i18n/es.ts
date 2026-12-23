@@ -229,6 +229,12 @@ export const es = {
       inactive: 'Inactiva',
       activeHelp: 'Las conexiones inactivas no se pueden usar en consultas.',
       needsServerAndCredential: 'Crea antes al menos un servidor y una credencial.',
+      limits: 'Límites',
+      limitsHelp:
+        'Protegen la base de datos de origen. Vacío: los valores por defecto de la instalación.',
+      maxConcurrency: 'Consultas simultáneas',
+      queryTimeout: 'Tiempo máximo (s)',
+      maxRows: 'Filas como máximo',
     },
     server: {
       create: 'Nuevo servidor',

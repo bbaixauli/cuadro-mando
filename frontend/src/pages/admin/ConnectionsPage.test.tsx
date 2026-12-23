@@ -45,6 +45,9 @@ const connection: Connection = {
   credential: { id: 2, name: 'Lectura', username: 'lector' },
   default_schema: 'public',
   is_active: true,
+  max_concurrency: null,
+  query_timeout_seconds: 120,
+  max_rows: null,
   updated_at: '2026-12-01T10:00:00Z',
 }
 
@@ -170,6 +173,29 @@ describe('conexiones', () => {
     expect(await within(dialog).findByText('PostgreSQL 17.2')).toBeInTheDocument()
     const test = requests.find((r) => r.url.endsWith('/connections/test'))
     expect(await test?.json()).toEqual({ server_id: 1, credential_id: 2, default_schema: null })
+  })
+
+  it('edita los límites de una conexión', async () => {
+    const requests = mockFetch(
+      connectionsApi({ 'PATCH /api/v1/connections/3': () => jsonResponse(connection) }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Acciones: Ventas' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Editar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Editar conexión' })
+    expect(within(dialog).getByLabelText('Tiempo máximo (s)')).toHaveValue('120')
+    await userEvent.type(within(dialog).getByLabelText('Consultas simultáneas'), '2')
+    await userEvent.clear(within(dialog).getByLabelText('Tiempo máximo (s)'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+
+    await waitFor(() => expect(requests.some((r) => r.method === 'PATCH')).toBe(true))
+    const patch = requests.find((r) => r.method === 'PATCH')
+    expect(await patch?.json()).toMatchObject({
+      max_concurrency: 2,
+      query_timeout_seconds: null,
+      max_rows: null,
+    })
   })
 
   it('no permite borrar un servidor en uso', async () => {

@@ -22,6 +22,7 @@ from cuadro_mando.api.middleware import RequestContextMiddleware
 from cuadro_mando.auth.ldap import LdapAuthenticator
 from cuadro_mando.auth.service import ensure_initial_admin
 from cuadro_mando.config import Environment, Settings, get_settings
+from cuadro_mando.connectors.pool import PoolRegistry
 from cuadro_mando.crypto import SecretBox
 from cuadro_mando.db.engine import engine_from_settings, session_factory
 from cuadro_mando.logging_config import configure_logging
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            app.state.pools.close_all()
             redis_client.close()
             engine.dispose()
             log.info("parada")
@@ -81,6 +83,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.ldap = LdapAuthenticator(settings.ldap) if settings.ldap.enabled else None
     app.state.secret_box = SecretBox.from_settings(settings.secrets)
+    app.state.pools = PoolRegistry(
+        acquire_timeout=settings.connections.pool_acquire_timeout_seconds,
+        idle_seconds=settings.connections.pool_idle_seconds,
+    )
     app.add_middleware(RequestContextMiddleware)
     register_error_handlers(app)
     app.include_router(health.router)

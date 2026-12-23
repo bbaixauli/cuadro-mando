@@ -181,6 +181,41 @@ Quien tiene `queries.create` ve las conexiones activas en `GET /api/v1/connectio
   driver. Tiempo máximo: `CM_CONNECTIONS__TEST_TIMEOUT_SECONDS` (10 s).
 - No se borra un servidor ni una credencial que use alguna conexión (409 `in_use`).
 
+### Conectores, límites y pools
+
+`cuadro_mando.connectors` abre conexiones DB-API (psycopg 3, oracledb *thin* sin Instant Client,
+PyMySQL) y `connectors.query.execute()` ejecuta consultas leyendo **por lotes** (cursor de servidor
+en PostgreSQL, `SSCursor` en MySQL, `arraysize` en Oracle) a `pyarrow.RecordBatch`, sin cargar el
+resultado entero en memoria. Las sesiones son de solo lectura en PostgreSQL y MySQL; en Oracle
+conviene un usuario con permisos solo de lectura.
+
+Tipos homogéneos en Arrow (detalle en `connectors/types.py`):
+
+| Origen | Arrow |
+|---|---|
+| Enteros, `NUMBER(p,0)` con p ≤ 18 | `int64` |
+| Reales, `NUMBER` / `numeric` sin precisión | `float64` |
+| `DECIMAL(p,s)`, `NUMBER(p,s)`, `numeric(p,s)` | `decimal128(p,s)` (`decimal256` si p > 38) |
+| Fecha | `date32` (el `DATE` de Oracle lleva hora: `timestamp`) |
+| Fecha y hora / con zona | `timestamp[us]` / `timestamp[us, UTC]` |
+| Texto, CLOB, JSON, UUID… | `string` |
+| BLOB, RAW, bytea | `binary` |
+
+Límites (por defecto de la instalación; cada conexión puede fijar los suyos en la UI):
+
+| Variable | Por defecto | Descripción |
+|---|---|---|
+| `CM_CONNECTIONS__POOL_MAX_SIZE` | 4 | Consultas simultáneas por conexión |
+| `CM_CONNECTIONS__POOL_ACQUIRE_TIMEOUT_SECONDS` | 30 | Espera por un hueco (después, 503 `connection_busy`) |
+| `CM_CONNECTIONS__POOL_IDLE_SECONDS` | 300 | Cierre de conexiones inactivas |
+| `CM_CONNECTIONS__QUERY_TIMEOUT_SECONDS` | 600 | Tiempo máximo de una consulta |
+| `CM_CONNECTIONS__MAX_ROWS` | 5 000 000 | Filas como máximo (el resultado se marca como truncado) |
+| `CM_CONNECTIONS__FETCH_BATCH_SIZE` | 10 000 | Filas por lote |
+| `CM_CONNECTIONS__CONNECT_TIMEOUT_SECONDS` | 15 | Tiempo máximo para conectar |
+
+`connections.pool_for()` da el pool de una conexión (se sustituye si cambian sus parámetros y se
+descarta al modificarla) y `connections.query_limits()`, sus límites.
+
 ### Clave maestra y cifrado
 
 Las contraseñas se cifran con AES-256-GCM (`cuadro_mando.crypto`) y **nunca** salen por la API ni

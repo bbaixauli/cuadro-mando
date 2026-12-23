@@ -12,6 +12,7 @@ dependencies = [
     "ldap3>=2.9.1",
     "oracledb>=26.2.0",
     "psycopg[binary]>=3.3.10",
+    "pyarrow>=22",
     "pydantic-settings>=2.16.4",
     "pydantic[email]>=2.14.4",
     "pymysql>=1.2.4",
@@ -63,7 +64,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106", "PLR2004", "ARG001"]  # credenciales de contenedores de prueba
+"tests/**" = ["S101", "S105", "S106", "S608", "PLR2004", "ARG001", "ARG002", "DTZ001"]  # datos y SQL de prueba
 "src/cuadro_mando/audit.py" = ["S105"]  # nombres de acciones («password_change», «token»…)
 
 [tool.ruff.format]
@@ -102,3 +103,7 @@ strict = true
 warn_unreachable = true
 mypy_path = "src"
 files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*"]  # sin tipos publicados
+ignore_missing_imports = true
