@@ -6,7 +6,15 @@ import type { Schedule, Snapshot } from '../../api/schedules'
 import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../../test/render'
 
 vi.mock('../../components/SqlEditor', () => ({
-  SqlEditor: ({ label }: { label: string }) => <textarea aria-label={label} />,
+  SqlEditor: ({
+    label,
+    value,
+    onChange,
+  }: {
+    label: string
+    value: string
+    onChange: (v: string) => void
+  }) => <textarea aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />,
 }))
 
 const detail: QueryDetail = {
@@ -141,9 +149,101 @@ describe('planificación de consultas', () => {
     ).toHaveValue('10')
 
     await userEvent.click(screen.getByRole('button', { name: 'Ejecutar ahora' }))
+    // Pide los valores, con los de la planificación ya puestos.
+    const dialogo = await screen.findByRole('dialog', { name: 'Ejecutar «Ventas por provincia»' })
+    expect(within(dialogo).getByRole('textbox', { name: /^Importe mínimo/ })).toHaveValue('10')
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Ejecutar' }))
     await waitFor(() => expect(runs).toBe(1))
     expect(await screen.findByText('Ejecución en cola')).toBeInTheDocument()
+    expect(await requests.find((r) => r.method === 'POST')!.json()).toEqual({
+      values: { minimo: '10' },
+    })
     expect(requests.filter((r) => r.url.endsWith('/runs')).length).toBeGreaterThan(1)
+  })
+
+  it('ejecuta desde la cabecera con otros valores y va al historial', async () => {
+    const requests = mockFetch(
+      api({
+        'GET /api/v1/queries/7': () =>
+          jsonResponse({
+            ...detail,
+            on_demand: true,
+            permissions: ['view', 'execute'],
+            parameters: [{ name: 'minimo', label: 'Importe mínimo', type: 'number', default: 5 }],
+          }),
+        'GET /api/v1/queries/7/runs': () =>
+          jsonResponse([snapshot({ parameters: { minimo: '250' }, trigger: 'on_demand' })]),
+        'POST /api/v1/queries/7/run': () =>
+          jsonResponse(snapshot({ id: 3, status: 'queued' }), 202),
+      }),
+    )
+    renderApp({ path: '/consultas/7' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ejecutar' }))
+    const dialogo = await screen.findByRole('dialog')
+    expect(within(dialogo).getByText(/^Valores por defecto/)).toBeInTheDocument()
+    const campo = within(dialogo).getByRole('textbox', { name: /^Importe mínimo/ })
+    expect(campo).toHaveValue('5')
+    await userEvent.clear(campo)
+    await userEvent.type(campo, '250')
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Ejecutar' }))
+
+    expect(await requests.find((r) => r.method === 'POST')!.json()).toEqual({
+      values: { minimo: '250' },
+    })
+    // Tras encolarla se ve el historial, con los valores de cada ejecución.
+    const tabla = await screen.findByRole('table', { name: 'Historial de ejecuciones' })
+    expect(within(tabla).getByRole('columnheader', { name: 'Valores' })).toBeInTheDocument()
+    expect(within(tabla).getByText('minimo=250')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Planificación' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+
+  it('marca el parámetro no válido y avisa de los cambios sin guardar', async () => {
+    mockFetch(
+      api({
+        'POST /api/v1/queries/7/run': () =>
+          jsonResponse(
+            {
+              error: {
+                code: 'invalid_parameter',
+                message: 'minimo: no es un número',
+                detail: { parameter: 'minimo' },
+              },
+            },
+            422,
+          ),
+      }),
+    )
+    renderApp({ path: '/consultas/7' })
+
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Sentencia SQL' }), ' ')
+    await userEvent.click(screen.getByRole('button', { name: 'Ejecutar' }))
+    const dialogo = await screen.findByRole('dialog')
+    expect(within(dialogo).getByText(/^Hay cambios sin guardar/)).toBeInTheDocument()
+    await userEvent.type(within(dialogo).getByRole('textbox', { name: /^Importe mínimo/ }), 'x')
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Ejecutar' }))
+
+    expect(await within(dialogo).findByText('minimo: no es un número')).toBeInTheDocument()
+    expect(within(dialogo).getByRole('textbox', { name: /^Importe mínimo/ })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+  })
+
+  it('sin permiso de ejecución no aparece «Ejecutar» en la cabecera', async () => {
+    mockFetch(
+      api({
+        'GET /api/v1/queries/7': () =>
+          jsonResponse({ ...detail, permissions: ['view', 'execute'] }),
+      }),
+    )
+    renderApp({ path: '/consultas/7' })
+    expect(await screen.findByRole('tab', { name: 'Planificación' })).toBeInTheDocument()
+    // Con «ejecutar» pero sin ejecución bajo demanda, no se puede lanzar.
+    expect(screen.queryByRole('button', { name: 'Ejecutar' })).not.toBeInTheDocument()
   })
 
   it('quien solo ve la consulta no planifica ni ejecuta', async () => {

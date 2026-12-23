@@ -885,6 +885,7 @@ export const es = {
       attempt: 'Intento',
       duration: 'Duración',
       rows: 'Filas',
+      values: 'Valores',
     },
     status: {
       queued: 'En cola',
@@ -909,6 +910,17 @@ export const es = {
       save: 'Aplicar',
       saved: 'Ejecución bajo demanda actualizada',
     },
+  },
+  run: {
+    button: 'Ejecutar',
+    title: 'Ejecutar «{{name}}»',
+    submit: 'Ejecutar',
+    active: 'Ya hay una ejecución en cola o en curso',
+    fromSchedule: 'Valores de la planificación; cámbialos si hace falta para esta ejecución.',
+    fromDefaults: 'Valores por defecto; cámbialos si hace falta para esta ejecución.',
+    noParameters: 'La consulta no tiene parámetros.',
+    unsaved:
+      'Hay cambios sin guardar: se ejecuta la última versión guardada de la consulta, no la que estás editando.',
   },
   sharing: {
     title: 'Compartir «{{name}}»',

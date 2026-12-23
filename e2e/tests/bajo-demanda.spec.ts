@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { ADMIN_STATE, adminApi, ANONYMOUS, createStackConnection, unique } from './support'
 
-test('un usuario con permiso de ejecución lanza una consulta bajo demanda', async ({
+test('un usuario con permiso de ejecución lanza una consulta con parámetros bajo demanda', async ({
   page,
   browser,
   baseURL,
@@ -10,7 +10,12 @@ test('un usuario con permiso de ejecución lanza una consulta bajo demanda', asy
   const connection = await createStackConnection(api)
   const query = await (
     await api.post('/api/v1/queries', {
-      data: { name: unique('Bajo demanda'), connection_id: connection.id, sql: 'SELECT 1 AS uno' },
+      data: {
+        name: unique('Bajo demanda'),
+        connection_id: connection.id,
+        sql: 'SELECT n FROM generate_series(1, :hasta) AS n',
+        parameters: [{ name: 'hasta', label: 'Hasta', type: 'integer', default: 3 }],
+      },
     })
   ).json()
   const role = await (
@@ -49,16 +54,25 @@ test('un usuario con permiso de ejecución lanza una consulta bajo demanda', asy
   await ejecutor.getByRole('button', { name: 'Entrar' }).click()
   await expect(ejecutor.getByRole('navigation', { name: 'Menú principal' })).toBeVisible()
 
+  // «Ejecutar» en la cabecera pide los valores de los parámetros y lleva al historial.
   await ejecutor.goto(`/consultas/${query.id}`)
-  await ejecutor.getByRole('tab', { name: 'Planificación' }).click()
+  await ejecutor.getByRole('button', { name: 'Ejecutar', exact: true }).click()
+  const dialogo = ejecutor.getByRole('dialog', { name: /^Ejecutar/ })
+  const hasta = dialogo.getByRole('textbox', { name: 'Hasta' })
+  await expect(hasta).toHaveValue('3')
+  await hasta.fill('7')
+  await dialogo.getByRole('button', { name: 'Ejecutar', exact: true }).click()
+  await expect(dialogo).toBeHidden()
   await expect(ejecutor.getByRole('button', { name: 'Guardar planificación' })).toHaveCount(0)
-  await ejecutor.getByRole('button', { name: 'Ejecutar ahora' }).click()
   const historial = ejecutor.getByRole('table', { name: 'Historial de ejecuciones' })
   await expect(historial.getByText(`Bajo demanda (${username})`)).toBeVisible()
   await expect(historial.getByText('Correcta')).toBeVisible({ timeout: 30_000 })
+  await expect(historial.getByText('hasta=7')).toBeVisible()
+  await expect(historial.getByRole('cell', { name: '7', exact: true })).toBeVisible()
 
   // El intervalo mínimo impide repetirla enseguida.
   await ejecutor.getByRole('button', { name: 'Ejecutar ahora' }).click()
-  await expect(ejecutor.getByText(/Se ha ejecutado hace poco/)).toBeVisible()
+  await dialogo.getByRole('button', { name: 'Ejecutar', exact: true }).click()
+  await expect(dialogo.getByText(/Se ha ejecutado hace poco/)).toBeVisible()
   await context.close()
 })

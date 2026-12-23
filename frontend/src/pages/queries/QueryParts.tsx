@@ -226,6 +226,8 @@ interface ValueInputProps {
   choices?: string[]
   readOnly?: boolean
   required?: boolean
+  /** Error de validación que se muestra bajo el campo. */
+  error?: string | null
 }
 
 /** Campo para el valor de un parámetro según su tipo. */
@@ -237,6 +239,7 @@ export function ValueInput({
   choices,
   readOnly,
   required,
+  error,
 }: ValueInputProps) {
   const { t } = useTranslation()
   if (choices || type === 'boolean') {
@@ -258,6 +261,7 @@ export function ValueInput({
         readOnly={readOnly}
         required={required}
         clearable={!required}
+        error={error}
       />
     )
   }
@@ -271,6 +275,7 @@ export function ValueInput({
       onChange={(e) => onChange(e.currentTarget.value)}
       readOnly={readOnly}
       required={required}
+      error={error}
     />
   )
 }
