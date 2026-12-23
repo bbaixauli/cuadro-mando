@@ -11,7 +11,7 @@ from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
@@ -55,6 +55,15 @@ router = APIRouter(
 )
 
 
+Attributes = Annotated[
+    dict[
+        Annotated[str, Field(min_length=1, max_length=100, pattern=r"^[A-Za-z][\w.-]*$")],
+        Annotated[list[Annotated[str, Field(max_length=500)]], Field(max_length=200)],
+    ],
+    Field(max_length=50),
+]
+
+
 class UserCreate(BaseModel):
     username: Annotated[str, Username]
     display_name: Annotated[str, DisplayName]
@@ -63,6 +72,7 @@ class UserCreate(BaseModel):
     is_superuser: bool = False
     must_change_password: bool = True
     role_ids: list[int] = []
+    attributes: Attributes | None = None
 
 
 class UserUpdate(BaseModel):
@@ -71,6 +81,10 @@ class UserUpdate(BaseModel):
     is_active: bool | None = None
     is_superuser: bool | None = None
     role_ids: list[int] | None = None
+    attributes: Attributes | None = Field(
+        default=None,
+        description="Atributos (p. ej. para reglas de fila); en LDAP vienen del directorio.",
+    )
 
 
 class ServiceAccountCreate(BaseModel):
@@ -189,6 +203,8 @@ def create_user(
         must_change_password=body.must_change_password,
     )
     user.roles = roles
+    if body.attributes:
+        user.attributes = body.attributes
     db.flush()
     _audit_user(
         audit,
@@ -230,6 +246,12 @@ def update_user(
             delete_user_sessions(db, user.id)
     if changes.get("is_superuser") is not None:
         user.is_superuser = changes["is_superuser"]
+    if changes.get("attributes") is not None:
+        if user.auth_source == AuthSource.LDAP:
+            raise ConflictError(
+                "Los atributos de un usuario LDAP vienen del directorio", code="ldap_attributes"
+            )
+        user.attributes = changes["attributes"] or None
     if changes.get("role_ids") is not None:
         user.roles = _roles(db, admin, changes["role_ids"], user.roles)
         changes["roles"] = [r.name for r in user.roles]

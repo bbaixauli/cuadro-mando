@@ -27,6 +27,8 @@ class DatasetExport(IdMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(16))
     spec: Mapped[dict[str, Any]] = mapped_column(PortableJSON())
     """Consulta sobre el dataset (filtros, agrupación, orden) tal como se pidió."""
+    policy: Mapped[dict[str, Any] | None] = mapped_column(PortableJSON())
+    """Seguridad de datos del usuario al pedirla (se aplica igual al prepararla)."""
     snapshot_id: Mapped[int | None] = mapped_column(BigInteger)
     """Snapshot del que se exportó (sin clave ajena: la retención puede borrarlo)."""
     path: Mapped[str | None] = mapped_column(String(500))

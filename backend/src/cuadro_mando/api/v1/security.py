@@ -1,0 +1,179 @@
+"""Configuración de la seguridad de datos de un dataset (permiso ``edit``): reglas de fila.
+
+Ver ``cuadro_mando.datasets.security`` para cómo se aplican.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Self
+
+import structlog
+from fastapi import APIRouter
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import delete, insert, select
+
+from cuadro_mando.api.deps import SessionDep, SettingsDep
+from cuadro_mando.api.errors import AppError, ErrorResponse
+from cuadro_mando.api.v1.datasets import DatasetColumn, _columns, _current, _get
+from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
+from cuadro_mando.auth.deps import CurrentPrincipal
+from cuadro_mando.auth.permissions import ObjectPermission
+from cuadro_mando.datasets.query import MAX_VALUES
+from cuadro_mando.datasets.security import BUILTIN_ATTRIBUTES, exempt_role_ids, rules
+from cuadro_mando.db.models import (
+    Dataset,
+    DatasetRowRule,
+    Role,
+    RowRuleSource,
+    User,
+    dataset_row_exempt,
+)
+
+log = structlog.get_logger(__name__)
+router = APIRouter(
+    prefix="/datasets/{dataset_id}/security",
+    tags=["seguridad de datos"],
+    responses={
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+    },
+)
+
+MAX_RULES = 100
+
+
+class InvalidSecurityError(AppError):
+    status_code = 422
+    code = "invalid_security"
+
+
+class RowRuleIn(BaseModel):
+    role_id: int | None = Field(default=None, description="Rol; `null`: todos los usuarios.")
+    column: Annotated[str, Field(min_length=1, max_length=200)]
+    source: RowRuleSource
+    attribute: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    values: Annotated[list[Any], Field(max_length=MAX_VALUES)] | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.source == RowRuleSource.ATTRIBUTE and not self.attribute:
+            raise ValueError("Una regla de atributo necesita «attribute»")
+        if self.source == RowRuleSource.FIXED and not self.values:
+            raise ValueError("Una regla de valores fijos necesita «values»")
+        return self
+
+
+class RowRuleOut(RowRuleIn):
+    id: int
+
+
+class SecurityIn(BaseModel):
+    row_security: bool
+    exempt_role_ids: list[int] = []
+    rules: Annotated[list[RowRuleIn], Field(max_length=MAX_RULES)] = []
+
+
+class SecurityOut(BaseModel):
+    row_security: bool
+    exempt_role_ids: list[int]
+    rules: list[RowRuleOut]
+    columns: list[DatasetColumn]
+    """Columnas del último snapshot (las que pueden usar las reglas)."""
+    attributes: list[str]
+    """Atributos de usuario conocidos: los de serie, los LDAP configurados y los que ya tienen
+    los usuarios."""
+
+
+def _attributes(db: SessionDep, settings: SettingsDep) -> list[str]:
+    seen: set[str] = set(settings.ldap.extra_attributes)
+    for attributes in db.scalars(select(User.attributes).where(User.attributes.is_not(None))):
+        seen.update((attributes or {}).keys())
+    return [*BUILTIN_ATTRIBUTES, *sorted(seen - set(BUILTIN_ATTRIBUTES))]
+
+
+def _out(db: SessionDep, settings: SettingsDep, dataset_id: int) -> SecurityOut:
+    dataset = db.get_one(Dataset, dataset_id)
+    return SecurityOut(
+        row_security=dataset.row_security,
+        exempt_role_ids=sorted(exempt_role_ids(db, dataset.id)),
+        rules=[
+            RowRuleOut(
+                id=r.id,
+                role_id=r.role_id,
+                column=r.column_name,
+                source=RowRuleSource(r.source),
+                attribute=r.attribute,
+                values=r.fixed_values,
+            )
+            for r in rules(db, dataset.id)
+        ],
+        columns=_columns(dataset, _current(db, dataset)),
+        attributes=_attributes(db, settings),
+    )
+
+
+@router.get("", response_model=SecurityOut, summary="Seguridad de datos de un dataset")
+def get_security(
+    dataset_id: int, db: SessionDep, settings: SettingsDep, principal: CurrentPrincipal
+) -> SecurityOut:
+    _get(db, principal, dataset_id, ObjectPermission.EDIT)
+    return _out(db, settings, dataset_id)
+
+
+@router.put(
+    "",
+    response_model=SecurityOut,
+    summary="Configurar la seguridad de datos",
+    description="Sustituye la configuración entera: activación, roles exentos y reglas.",
+    responses={422: {"model": ErrorResponse}},
+)
+def put_security(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
+    dataset_id: int,
+    body: SecurityIn,
+    db: SessionDep,
+    settings: SettingsDep,
+    principal: CurrentPrincipal,
+    audit: AuditDep,
+) -> SecurityOut:
+    dataset, _ = _get(db, principal, dataset_id, ObjectPermission.EDIT)
+    role_ids = {r.role_id for r in body.rules if r.role_id is not None} | set(body.exempt_role_ids)
+    existing = set(db.scalars(select(Role.id).where(Role.id.in_(role_ids)))) if role_ids else set()
+    if missing := role_ids - existing:
+        raise InvalidSecurityError(f"Roles desconocidos: {sorted(missing)}")
+    columns = {c.name for c in _columns(dataset, _current(db, dataset))}
+    if columns and (unknown := {r.column for r in body.rules} - columns):
+        raise InvalidSecurityError(f"Columnas desconocidas: {', '.join(sorted(unknown))}")
+
+    dataset.row_security = body.row_security
+    db.execute(delete(DatasetRowRule).where(DatasetRowRule.dataset_id == dataset.id))
+    db.execute(delete(dataset_row_exempt).where(dataset_row_exempt.c.dataset_id == dataset.id))
+    for position, rule in enumerate(body.rules):
+        db.add(
+            DatasetRowRule(
+                dataset_id=dataset.id,
+                role_id=rule.role_id,
+                column_name=rule.column,
+                source=rule.source.value,
+                attribute=rule.attribute if rule.source == RowRuleSource.ATTRIBUTE else None,
+                fixed_values=rule.values if rule.source == RowRuleSource.FIXED else None,
+                position=position,
+            )
+        )
+    for role_id in sorted(set(body.exempt_role_ids)):
+        db.execute(insert(dataset_row_exempt).values(dataset_id=dataset.id, role_id=role_id))
+    db.flush()
+    audit(
+        AuditAction.DATASET_SECURITY,
+        principal.user,
+        object_type=AuditObjectType.DATASET,
+        object_id=dataset.id,
+        object_name=dataset.name,
+        detail={
+            "row_security": body.row_security,
+            "rules": len(body.rules),
+            "exempt_roles": sorted(set(body.exempt_role_ids)),
+        },
+    )
+    log.info("seguridad_de_datos", dataset=dataset.name, reglas=len(body.rules))
+    return _out(db, settings, dataset_id)

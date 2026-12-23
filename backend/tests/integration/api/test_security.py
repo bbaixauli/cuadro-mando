@@ -1,0 +1,291 @@
+"""Seguridad de fila: combinaciones de roles, sin regla, exentos y todas las vías de acceso."""
+
+# ruff: noqa: F811 (las fixtures importadas se usan como parámetros)
+
+from __future__ import annotations
+
+import csv
+import io
+import time
+import uuid
+from collections.abc import Callable, Iterator
+from typing import Any
+
+import pytest
+from dramatiq import Worker
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from cuadro_mando.config import Settings, WorkerSettings
+from cuadro_mando.db.models import AuditEvent, User
+from cuadro_mando.jobs.tasks import Jobs
+from tests.integration.api.conftest import USER_PASSWORD, login
+from tests.integration.api.test_datasets import (  # noqa: F401 (fixtures)
+    _dataset_id,
+    _materialize,
+    autor,
+    consulta,
+    fuente,
+)
+
+AddUser = Callable[..., int]
+AddRole = Callable[..., int]
+NewClient = Callable[[], TestClient]
+
+PROVINCIAS = {"Valencia", "Alicante", "Castellón"}
+
+
+@pytest.fixture
+def settings(settings: Settings) -> Settings:
+    datasets = settings.datasets.model_copy(update={"export_sync_max_rows": 150})
+    worker = WorkerSettings(queue=f"pruebas-{uuid.uuid4().hex[:8]}")
+    return settings.model_copy(update={"datasets": datasets, "worker": worker})
+
+
+@pytest.fixture
+def worker(settings: Settings) -> Iterator[Worker]:
+    jobs = Jobs(settings)
+    w = Worker(jobs.broker, queues={settings.worker.queue}, worker_threads=1, worker_timeout=100)
+    w.start()
+    yield w
+    w.stop(timeout=10_000)
+    jobs.close()
+
+
+class Escenario:
+    def __init__(self, autor: TestClient, dataset: int, query_id: int) -> None:
+        self.autor = autor
+        self.dataset = dataset
+        self.query_id = query_id
+        self.roles: dict[str, int] = {}
+        self.clients: dict[str, TestClient] = {}
+
+
+@pytest.fixture
+def escenario(  # noqa: PLR0917
+    app: FastAPI,
+    migrated_engine: Engine,
+    autor: TestClient,
+    consulta: dict[str, Any],
+    add_user: AddUser,
+    add_role: AddRole,
+    new_client: NewClient,
+) -> Escenario:
+    _materialize(app, migrated_engine, consulta["id"])
+    e = Escenario(autor, _dataset_id(autor, consulta["id"]), consulta["id"])
+    usuarios = {
+        "ana": ["Valencia"],
+        "luis": ["Comerciales"],
+        "eva": ["Valencia", "Comerciales"],
+        "marta": ["Sin reglas"],
+        "jefe": ["Dirección", "Valencia"],
+        "nadie": [],
+    }
+    ids = {u: add_user(u) for u in usuarios}
+    with Session(migrated_engine) as db, db.begin():
+        db.get_one(User, ids["luis"]).attributes = {"provincia": ["Alicante", "Castellón"]}
+        db.get_one(User, ids["eva"]).attributes = {"provincia": ["Castellón"]}
+    for rol in ["Valencia", "Comerciales", "Sin reglas", "Dirección", "Todos"]:
+        miembros = [ids[u] for u, roles in usuarios.items() if rol in roles or rol == "Todos"]
+        e.roles[rol] = add_role(rol, users=miembros)
+    # «Todos» da acceso a la consulta; la seguridad de fila decide qué filas ve cada uno.
+    autor.put(
+        f"/api/v1/sharing/query/{e.query_id}/roles/{e.roles['Todos']}",
+        json={"permissions": ["view", "download"]},
+    )
+    for u in usuarios:
+        c = new_client()
+        login(c, u, USER_PASSWORD)
+        e.clients[u] = c
+    return e
+
+
+def _configurar(e: Escenario, **extra: Any) -> dict[str, Any]:
+    cuerpo = {
+        "row_security": True,
+        "exempt_role_ids": [e.roles["Dirección"]],
+        "rules": [
+            {
+                "role_id": e.roles["Valencia"],
+                "column": "provincia",
+                "source": "fixed",
+                "values": ["Valencia"],
+            },
+            {
+                "role_id": e.roles["Comerciales"],
+                "column": "provincia",
+                "source": "attribute",
+                "attribute": "provincia",
+            },
+        ],
+    } | extra
+    respuesta = e.autor.put(f"/api/v1/datasets/{e.dataset}/security", json=cuerpo)
+    assert respuesta.status_code == 200, respuesta.text
+    datos: dict[str, Any] = respuesta.json()
+    return datos
+
+
+def _provincias(client: TestClient, dataset: int) -> dict[str, int]:
+    respuesta = client.post(
+        f"/api/v1/datasets/{dataset}/query",
+        json={"group_by": ["provincia"], "aggregates": [{"func": "count", "alias": "n"}]},
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    return {fila[0]: fila[1] for fila in respuesta.json()["rows"]}
+
+
+def test_sin_activar_todos_ven_todo(escenario: Escenario) -> None:
+    for usuario in ["ana", "marta", "nadie"]:
+        assert set(_provincias(escenario.clients[usuario], escenario.dataset)) == PROVINCIAS
+
+
+def test_combinaciones_de_roles_sin_regla_y_exentos(
+    escenario: Escenario, migrated_engine: Engine
+) -> None:
+    config = _configurar(escenario)
+    assert [r["column"] for r in config["rules"]] == ["provincia", "provincia"]
+    assert "provincia" in config["attributes"]
+    assert {c["name"] for c in config["columns"]} == {"id", "provincia", "importe", "fecha"}
+
+    vistas = {u: set(_provincias(c, escenario.dataset)) for u, c in escenario.clients.items()}
+    assert vistas == {
+        "ana": {"Valencia"},  # valores fijos de su rol
+        "luis": {"Alicante", "Castellón"},  # su atributo
+        "eva": {"Valencia", "Castellón"},  # unión de sus dos roles
+        "marta": set(),  # su rol no tiene reglas: deny by default
+        "nadie": set(),
+        "jefe": PROVINCIAS,  # rol exento
+    }
+    # Quien edita la consulta ve todo (ya ve la fuente en la vista previa).
+    assert set(_provincias(escenario.autor, escenario.dataset)) == PROVINCIAS
+    evento = next(
+        e
+        for e in Session(migrated_engine).scalars(
+            select(AuditEvent).where(AuditEvent.action == "dataset.security")
+        )
+    )
+    assert evento.detail == {
+        "row_security": True,
+        "rules": 2,
+        "exempt_roles": [escenario.roles["Dirección"]],
+    }
+
+
+def test_regla_para_todos_y_varias_reglas_en_un_rol(escenario: Escenario) -> None:
+    _configurar(
+        escenario,
+        exempt_role_ids=[],
+        rules=[
+            {"column": "provincia", "source": "fixed", "values": ["Alicante"]},
+            {
+                "role_id": escenario.roles["Valencia"],
+                "column": "provincia",
+                "source": "fixed",
+                "values": ["Valencia", "Alicante"],
+            },
+            {
+                "role_id": escenario.roles["Valencia"],
+                "column": "importe",
+                "source": "fixed",
+                "values": ["1.50", "3.00", "4.50"],
+            },
+        ],
+    )
+    # La regla de «todos» es un grupo más: marta (sin reglas propias) ve Alicante.
+    assert _provincias(escenario.clients["marta"], escenario.dataset) == {"Alicante": 100}
+    # ana: Alicante (todos) o (Valencia/Alicante Y importe de los ids 1, 2 o 3). El id 1 es de
+    # Alicante, el 2 de Castellón (no pasa) y el 3 de Valencia.
+    assert _provincias(escenario.clients["ana"], escenario.dataset) == {
+        "Alicante": 100,
+        "Valencia": 1,
+    }
+
+
+def test_atributo_sin_valores_no_deja_ver_nada(
+    escenario: Escenario, migrated_engine: Engine
+) -> None:
+    _configurar(escenario)
+    with Session(migrated_engine) as db, db.begin():
+        luis = db.scalars(select(User).where(User.username == "luis")).one()
+        luis.attributes = {}
+    assert _provincias(escenario.clients["luis"], escenario.dataset) == {}
+
+
+def test_descargas_al_momento_y_asincronas_respetan_la_seguridad(
+    escenario: Escenario, worker: Worker
+) -> None:
+    _configurar(escenario)
+    ana = escenario.clients["ana"]
+
+    al_momento = ana.post(f"/api/v1/datasets/{escenario.dataset}/export", json={"format": "csv"})
+    assert al_momento.status_code == 200
+    filas = list(csv.reader(io.StringIO(al_momento.content.decode("utf-8-sig"))))
+    assert {f[1] for f in filas[1:]} == {"Valencia"}
+    assert len(filas) == 101
+
+    # luis ve 200 filas (> 150): exportación asíncrona con su política.
+    luis = escenario.clients["luis"]
+    pedida = luis.post(f"/api/v1/datasets/{escenario.dataset}/export", json={"format": "json"})
+    assert pedida.status_code == 202, pedida.text
+    deadline = time.monotonic() + 30
+    while luis.get(f"/api/v1/exports/{pedida.json()['id']}").json()["status"] != "success":
+        assert time.monotonic() < deadline
+        time.sleep(0.3)
+    datos = luis.get(f"/api/v1/exports/{pedida.json()['id']}/file").json()
+    assert len(datos) == 200
+    assert {d["provincia"] for d in datos} == {"Alicante", "Castellón"}
+
+
+def test_configuracion_solo_para_quien_edita_y_validada(escenario: Escenario) -> None:
+    ana = escenario.clients["ana"]
+    assert ana.get(f"/api/v1/datasets/{escenario.dataset}/security").status_code == 403
+    assert (
+        ana.put(
+            f"/api/v1/datasets/{escenario.dataset}/security", json={"row_security": False}
+        ).status_code
+        == 403
+    )
+    mala = escenario.autor.put(
+        f"/api/v1/datasets/{escenario.dataset}/security",
+        json={
+            "row_security": True,
+            "rules": [{"column": "nope", "source": "fixed", "values": ["x"]}],
+        },
+    )
+    assert mala.status_code == 422
+    assert mala.json()["error"]["code"] == "invalid_security"
+    sin_valores = escenario.autor.put(
+        f"/api/v1/datasets/{escenario.dataset}/security",
+        json={"row_security": True, "rules": [{"column": "provincia", "source": "fixed"}]},
+    )
+    assert sin_valores.status_code == 422
+    rol_inexistente = escenario.autor.put(
+        f"/api/v1/datasets/{escenario.dataset}/security",
+        json={"row_security": True, "exempt_role_ids": [999_999]},
+    )
+    assert rol_inexistente.status_code == 422
+
+
+def test_atributos_de_usuarios_locales(client: TestClient, add_user: AddUser) -> None:
+    add_user("jefa", is_superuser=True)
+    login(client, "jefa", USER_PASSWORD)
+    creado = client.post(
+        "/api/v1/users",
+        json={
+            "username": "pepe",
+            "display_name": "Pepe",
+            "password": "Clave-Inicial-Larga-1",
+            "attributes": {"provincia": ["Valencia"]},
+        },
+    )
+    assert creado.status_code == 201, creado.text
+    creado = creado.json()
+    assert creado["attributes"] == {"provincia": ["Valencia"]}
+    cambio = client.patch(
+        f"/api/v1/users/{creado['id']}", json={"attributes": {"centro": ["C1", "C2"]}}
+    ).json()
+    assert cambio["attributes"] == {"centro": ["C1", "C2"]}
+    malo = client.patch(f"/api/v1/users/{creado['id']}", json={"attributes": {"1x": ["a"]}})
+    assert malo.status_code == 422

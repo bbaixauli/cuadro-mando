@@ -15,6 +15,7 @@ from cuadro_mando.datasets.query import (
     DatasetQuery,
     DatasetQueryError,
     Filter,
+    FilterOp,
     build,
     run,
 )
@@ -199,3 +200,43 @@ def test_politica_de_datos() -> None:
     assert resultado.rows == [[1], [3]]
     with pytest.raises(DatasetQueryError, match="agrupar por: fecha"):
         build(DatasetQuery(group_by=["fecha"]), TABLA.schema, max_rows=10, policy=politica)
+
+
+# --- Seguridad de fila (#21) ---------------------------------------------------------------------
+
+
+def _ids(table: pa.Table, policy: DataPolicy) -> list[int]:
+    result = run(
+        pads.dataset(table), DatasetQuery(columns=["id"], order_by=[]), DatasetsSettings(), policy
+    )
+    return [r[0] for r in result.rows]
+
+
+def test_filtro_de_fila_en_forma_normal_disyuntiva() -> None:
+    tabla = pa.table(
+        {
+            "id": [1, 2, 3, 4],
+            "provincia": ["V", "A", "V", "C"],
+            "canal": ["web", "web", "tienda", "web"],
+        }
+    )
+    valencia_web = [
+        Filter(column="provincia", op=FilterOp.IN, values=["V"]),
+        Filter(column="canal", op=FilterOp.IN, values=["web"]),
+    ]
+    castellon = [Filter(column="provincia", op=FilterOp.IN, values=["C"])]
+
+    assert _ids(tabla, DataPolicy()) == [1, 2, 3, 4]
+    assert _ids(tabla, DataPolicy(row_filter=[valencia_web])) == [1]
+    assert _ids(tabla, DataPolicy(row_filter=[valencia_web, castellon])) == [1, 4]
+    assert _ids(tabla, DataPolicy(row_filter=[])) == []  # deny by default
+    assert _ids(tabla, DataPolicy(row_filter=[[]])) == [1, 2, 3, 4]  # grupo sin condiciones
+
+
+def test_la_politica_se_serializa_para_las_exportaciones_asincronas() -> None:
+    politica = DataPolicy(
+        row_filter=[[Filter(column="provincia", op=FilterOp.IN, values=["V", "A"])]],
+        allowed_group_by=frozenset({"provincia"}),
+    )
+    assert DataPolicy.from_json(politica.to_json()) == politica
+    assert DataPolicy.from_json(None) == DataPolicy()

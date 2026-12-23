@@ -52,6 +52,7 @@ class AuditAction(StrEnum):
     QUERY_RUN = "query.run"
     DATASET_DOWNLOAD = "dataset.download"
     DATASET_EXPORT = "dataset.export"
+    DATASET_SECURITY = "dataset.security"
     QUERY_CANCEL = "query.cancel"
     QUERY_SCHEDULE = "query.schedule"
     OBJECT_SHARE = "object.share"

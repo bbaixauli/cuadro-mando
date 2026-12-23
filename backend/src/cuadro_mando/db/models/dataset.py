@@ -6,7 +6,7 @@ import datetime as dt
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, Integer, String, text
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, Integer, String, false, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from cuadro_mando.db.base import Base, IdMixin, TimestampMixin
@@ -44,6 +44,8 @@ class Dataset(IdMixin, TimestampMixin, Base):
     )
     current_snapshot_id: Mapped[int | None] = mapped_column(BigInteger)
     """Último snapshot correcto: el que se consulta (sin FK para evitar el ciclo)."""
+    row_security: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    """Si se aplican las reglas de fila (``DatasetRowRule``). Sin regla que aplique: nada."""
 
     query: Mapped[SavedQuery | None] = relationship()
 

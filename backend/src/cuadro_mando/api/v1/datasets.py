@@ -21,6 +21,7 @@ from cuadro_mando.auth.authz import accessible_object_ids, object_permissions
 from cuadro_mando.auth.deps import CurrentPrincipal
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principal
 from cuadro_mando.datasets.query import DatasetQuery, DatasetQueryError, run
+from cuadro_mando.datasets.security import row_policy
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import Dataset, DatasetKind, DatasetSnapshot, SnapshotStatus
 from cuadro_mando.queries.params import ColumnType
@@ -228,13 +229,14 @@ def query_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     settings: SettingsDep,
     principal: CurrentPrincipal,
 ) -> DatasetResultOut:
-    dataset, _ = _get(db, principal, dataset_id, ObjectPermission.VIEW)
+    dataset, granted = _get(db, principal, dataset_id, ObjectPermission.VIEW)
     snapshot = _current(db, dataset)
     if snapshot is None or snapshot.path is None:
         raise NoSnapshotError
     storage: Storage = request.app.state.storage
+    policy = row_policy(db, principal, dataset, granted)
     try:
-        result = run(storage.dataset(snapshot.path), body, settings.datasets)
+        result = run(storage.dataset(snapshot.path), body, settings.datasets, policy)
     except DatasetQueryError as exc:
         raise InvalidDatasetQueryError(str(exc)) from exc
     meta = {c.name: c for c in _columns(dataset, snapshot)}

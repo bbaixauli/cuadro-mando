@@ -300,6 +300,28 @@ por la API llegarán en M3. Un dataset de consulta tiene los permisos de la cons
   y `/datasets/{id}/snapshots`.
 - Al borrar una consulta se borran su dataset, sus snapshots y sus ficheros.
 
+## Seguridad de datos
+
+### Reglas de fila
+
+Con la seguridad de fila activa en un dataset (`PUT /api/v1/datasets/{id}/security`, permiso
+`edit`; pestaña «Seguridad» de la consulta), cada usuario ve solo las filas que le corresponden
+(`cuadro_mando/datasets/security.py`):
+
+- Cada regla es `columna IN (valores)`, de un rol o de todos los usuarios. Los valores salen de un
+  **atributo del usuario** (`username`, `email`, `display_name`, atributos LDAP o los atributos de
+  los usuarios locales) o de una **lista fija**. El origen «tabla interna» llega con #24.
+- Un usuario ve las filas que cumplen **todas** las reglas de **alguno** de sus grupos (cada uno
+  de sus roles y el grupo «todos»). Con varios roles, ve la unión.
+- **Deny by default**: sin ninguna regla que le aplique, no ve ninguna fila. Tampoco ve nada de un
+  grupo si una regla de atributo no tiene valores para él.
+- Exentos: los superusuarios, quien edita la consulta (ya ve la fuente en la vista previa) y los
+  roles exentos del dataset.
+- Se aplica en el servidor, en todas las vías: consultas del visor y de la API, descargas y
+  exportaciones asíncronas (guardan la política del usuario al pedirse). Se compone con el resto de
+  filtros como un `WHERE` más, con los valores enlazados.
+- Los cambios se auditan como `dataset.security`.
+
 ## Descargas
 
 `POST /api/v1/datasets/{id}/export` (permiso `download`) exporta el resultado de una consulta

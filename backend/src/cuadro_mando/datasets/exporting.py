@@ -24,7 +24,7 @@ from cuadro_mando.datasets.export import (
     iter_json,
     write_xlsx,
 )
-from cuadro_mando.datasets.query import DatasetQuery, open_stream
+from cuadro_mando.datasets.query import DataPolicy, DatasetQuery, open_stream
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import Dataset, DatasetExport, DatasetSnapshot, SnapshotStatus
 from cuadro_mando.db.types import utcnow
@@ -105,6 +105,7 @@ def run_export(
             DatasetQuery.model_validate(export.spec),
             settings,
             max_rows=settings.export_max_rows,
+            policy=DataPolicy.from_json(export.policy),
         )
         columns = export_columns(export.dataset, stream.schema)
         temp = storage.temp_path(path)

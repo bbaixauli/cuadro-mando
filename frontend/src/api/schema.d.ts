@@ -893,6 +893,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets/{dataset_id}/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Seguridad de datos de un dataset */
+        get: operations["get_security_api_v1_datasets__dataset_id__security_get"];
+        /**
+         * Configurar la seguridad de datos
+         * @description Sustituye la configuración entera: activación, roles exentos y reglas.
+         */
+        put: operations["put_security_api_v1_datasets__dataset_id__security_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/queries/{query_id}/schedule": {
         parameters: {
             query?: never;
@@ -1004,7 +1025,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "query.cancel" | "query.schedule" | "object.share";
+        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "object.share";
         /** AuditCatalog */
         AuditCatalog: {
             /** Actions */
@@ -1874,6 +1895,43 @@ export interface components {
             /** Ldap Groups */
             ldap_groups?: string[] | null;
         };
+        /** RowRuleIn */
+        RowRuleIn: {
+            /**
+             * Role Id
+             * @description Rol; `null`: todos los usuarios.
+             */
+            role_id?: number | null;
+            /** Column */
+            column: string;
+            source: components["schemas"]["RowRuleSource"];
+            /** Attribute */
+            attribute?: string | null;
+            /** Values */
+            values?: unknown[] | null;
+        };
+        /** RowRuleOut */
+        RowRuleOut: {
+            /**
+             * Role Id
+             * @description Rol; `null`: todos los usuarios.
+             */
+            role_id?: number | null;
+            /** Column */
+            column: string;
+            source: components["schemas"]["RowRuleSource"];
+            /** Attribute */
+            attribute?: string | null;
+            /** Values */
+            values?: unknown[] | null;
+            /** Id */
+            id: number;
+        };
+        /**
+         * RowRuleSource
+         * @enum {string}
+         */
+        RowRuleSource: "attribute" | "fixed";
         /** RunOut */
         RunOut: {
             /** Id */
@@ -1984,6 +2042,34 @@ export interface components {
              * Format: date-time
              */
             cached_at: string;
+        };
+        /** SecurityIn */
+        SecurityIn: {
+            /** Row Security */
+            row_security: boolean;
+            /**
+             * Exempt Role Ids
+             * @default []
+             */
+            exempt_role_ids: number[];
+            /**
+             * Rules
+             * @default []
+             */
+            rules: components["schemas"]["RowRuleIn"][];
+        };
+        /** SecurityOut */
+        SecurityOut: {
+            /** Row Security */
+            row_security: boolean;
+            /** Exempt Role Ids */
+            exempt_role_ids: number[];
+            /** Rules */
+            rules: components["schemas"]["RowRuleOut"][];
+            /** Columns */
+            columns: components["schemas"]["DatasetColumn"][];
+            /** Attributes */
+            attributes: string[];
         };
         /** ServerCreate */
         ServerCreate: {
@@ -2299,6 +2385,10 @@ export interface components {
              * @default []
              */
             role_ids: number[];
+            /** Attributes */
+            attributes?: {
+                [key: string]: string[];
+            } | null;
         };
         /** UserOut */
         UserOut: {
@@ -2348,6 +2438,13 @@ export interface components {
             is_superuser?: boolean | null;
             /** Role Ids */
             role_ids?: number[] | null;
+            /**
+             * Attributes
+             * @description Atributos (p. ej. para reglas de fila); en LDAP vienen del directorio.
+             */
+            attributes?: {
+                [key: string]: string[];
+            } | null;
         };
         /** ValidateRequest */
         ValidateRequest: {
@@ -7174,6 +7271,162 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_security_api_v1_datasets__dataset_id__security_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_security_api_v1_datasets__dataset_id__security_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecurityIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
