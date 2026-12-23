@@ -48,14 +48,9 @@ uv run cuadro-mando-db check     # falla si hay cambios en los modelos sin migra
 
 ## Configuración
 
-| Variable | Por defecto | Descripción |
-|---|---|---|
-| `CM_DATABASE__URL` | `postgresql+psycopg://cuadro_mando:cuadro_mando@localhost:5432/cuadro_mando` | `oracle+oracledb://usuario:clave@host:1521/?service_name=SERVICIO` para Oracle |
-| `CM_DATABASE__POOL_SIZE` | `5` | Conexiones del pool |
-| `CM_DATABASE__MAX_OVERFLOW` | `10` | Conexiones extra temporales |
-| `CM_DATABASE__POOL_RECYCLE_SECONDS` | `1800` | Reciclado de conexiones (cortafuegos que cierran conexiones inactivas) |
-| `CM_DATABASE__ECHO` | `false` | Registra el SQL ejecutado |
-| `CM_DATABASE__ORACLE_COMPAT_VERSION` | `[19]` | Versión de Oracle que emula el dialecto |
+Las variables `CM_DATABASE__*` están en la
+[referencia de configuración](configuracion.md#bbdd-interna). Para Oracle, la URL es
+`oracle+oracledb://usuario:clave@host:1521/?service_name=SERVICIO`.
 
 El driver de Oracle es `python-oracledb` en modo *thin*: no necesita Oracle Instant Client.
 

@@ -4,6 +4,8 @@ Aplicación de cuadros de mando y explotación de información: conexión a BBDD
 MariaDB/MySQL, consultas SQL gobernadas por roles con ejecución planificada, cuadros de mando con filtros
 globales, descargas CSV/Excel/JSON y API.
 
+- Referencia de configuración (variables `CM_*`): [docs/configuracion.md](docs/configuracion.md)
+- Errores conocidos y diagnóstico: [docs/errores-conocidos.md](docs/errores-conocidos.md)
 - Análisis y arquitectura: [docs/analisis-arquitectura.md](docs/analisis-arquitectura.md)
 - Plan de proyecto: [docs/plan.md](docs/plan.md)
 - Cómo contribuir: [CONTRIBUTING.md](CONTRIBUTING.md)

@@ -1,5 +1,5 @@
 .PHONY: install lint format typecheck check test test-unit test-integration test-integration-oracle test-frontend test-e2e
-.PHONY: api-client docker-build up up-oracle down test-compose test-compose-oracle test-proxy test-crlf
+.PHONY: docs docs-config docs-check api-client docker-build up up-oracle down test-compose test-compose-oracle test-proxy test-crlf
 
 install:
 	cd backend && uv sync
@@ -20,7 +20,7 @@ typecheck:
 	cd frontend && npm run typecheck
 	cd e2e && npm run typecheck
 
-check: lint typecheck
+check: lint typecheck docs-check
 	cd backend && uv run ruff format --check .
 	cd frontend && npm run format:check
 	cd e2e && npm run format:check
@@ -41,6 +41,18 @@ test-frontend:
 
 test-e2e:
 	cd e2e && npm test
+
+# --- Documentación ---
+# Regenera lo generado desde el código: referencia de configuración y catálogo de errores
+docs: docs-config
+	cd backend && uv run cuadro-mando-diag --catalog > ../docs/errores-conocidos.md
+
+docs-config:
+	cd backend && uv run python -m cuadro_mando.config_reference ../docs/configuracion.md
+
+# Enlaces internos de los *.md (ficheros y anclas)
+docs-check:
+	python3 tools/comprobar_enlaces.py
 
 # Regenera el cliente tipado del frontend a partir del OpenAPI del backend
 api-client:

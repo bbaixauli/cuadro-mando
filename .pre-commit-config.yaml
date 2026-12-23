@@ -68,6 +68,12 @@ repos:
         files: ^e2e/
         types_or: [ts]
         pass_filenames: false
+      - id: enlaces-markdown
+        name: enlaces de la documentación
+        entry: python3 tools/comprobar_enlaces.py
+        language: system
+        types: [markdown]
+        pass_filenames: false
       - id: pytest-unit
         name: pytest (unitarias)
         entry: bash -c 'cd backend && uv run pytest -m unit -q'
