@@ -316,7 +316,7 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
         </Tabs.Panel>
         {initial && (
           <Tabs.Panel value="schedule" pt="sm">
-            <SchedulePanel queryId={initial.id} parameters={initial.parameters} canEdit={canEdit} />
+            <SchedulePanel query={initial} />
           </Tabs.Panel>
         )}
       </Tabs>

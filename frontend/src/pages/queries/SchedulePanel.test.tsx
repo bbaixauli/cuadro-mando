@@ -20,6 +20,8 @@ const detail: QueryDetail = {
   sql: 'SELECT * FROM ventas WHERE importe >= :minimo',
   parameters: [{ name: 'minimo', label: 'Importe mínimo', type: 'number', required: true }],
   columns: [],
+  on_demand: false,
+  on_demand_interval: 300,
 }
 
 const snapshot = (over: Partial<Snapshot>): Snapshot => ({
@@ -37,6 +39,7 @@ const snapshot = (over: Partial<Snapshot>): Snapshot => ({
   triggered_by: null,
   attempt: 1,
   error: null,
+  progress_rows: null,
   ...over,
 })
 
@@ -155,5 +158,72 @@ describe('planificación de consultas', () => {
     expect(await screen.findByRole('table', { name: 'Historial de ejecuciones' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Ejecutar ahora' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Guardar planificación' })).not.toBeInTheDocument()
+  })
+
+  it('configura la ejecución bajo demanda', async () => {
+    const requests = mockFetch(
+      api({
+        'PATCH /api/v1/queries/7': () =>
+          jsonResponse({ ...detail, on_demand: true, on_demand_interval: 60 }),
+      }),
+    )
+    renderApp({ path: '/consultas/7' })
+    await openTab()
+
+    await userEvent.click(
+      await screen.findByRole('switch', { name: 'Permitir ejecución bajo demanda' }),
+    )
+    const intervalo = screen.getByRole('textbox', { name: /^Intervalo mínimo/ })
+    await userEvent.clear(intervalo)
+    await userEvent.type(intervalo, '60')
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+
+    expect(await screen.findByText('Ejecución bajo demanda actualizada')).toBeInTheDocument()
+    const patch = requests.find((r) => r.method === 'PATCH')!
+    expect(await patch.json()).toEqual({ on_demand: true, on_demand_interval: 60 })
+  })
+
+  it('con permiso de ejecución lanza bajo demanda, ve el progreso y cancela la suya', async () => {
+    let cancelled = false
+    mockFetch(
+      api({
+        'GET /api/v1/queries/7': () =>
+          jsonResponse({ ...detail, on_demand: true, permissions: ['view', 'execute'] }),
+        'GET /api/v1/queries/7/runs': () =>
+          jsonResponse([
+            cancelled
+              ? snapshot({ id: 5, status: 'cancelled', error: 'Cancelada por ana' })
+              : snapshot({
+                  id: 5,
+                  status: 'running',
+                  row_count: null,
+                  duration_ms: null,
+                  progress_rows: 25000,
+                  trigger: 'on_demand',
+                  triggered_by: 'ana',
+                }),
+            snapshot({ id: 4, status: 'running', row_count: null, triggered_by: 'otra' }),
+          ]),
+        'POST /api/v1/queries/7/runs/5/cancel': () => {
+          cancelled = true
+          return jsonResponse(snapshot({ id: 5, status: 'running' }), 202)
+        },
+      }),
+    )
+    renderApp({ path: '/consultas/7' })
+    await openTab()
+
+    expect(screen.queryByRole('switch', { name: 'Permitir ejecución bajo demanda' })).toBeNull()
+    const tabla = await screen.findByRole('table', { name: 'Historial de ejecuciones' })
+    const [, suya, ajena] = within(tabla).getAllByRole('row')
+    expect(within(suya!).getByText('25.000 filas…')).toBeInTheDocument()
+    expect(within(suya!).getByText('Bajo demanda (ana)')).toBeInTheDocument()
+    // Solo cancela las que ha lanzado.
+    expect(within(ajena!).queryByRole('button', { name: 'Cancelar' })).toBeNull()
+    // Con una ejecución activa no se lanza otra.
+    expect(screen.getByRole('button', { name: 'Ejecutar ahora' })).toBeDisabled()
+
+    await userEvent.click(within(suya!).getByRole('button', { name: 'Cancelar' }))
+    expect(await within(tabla).findByText('Cancelada')).toBeInTheDocument()
   })
 })

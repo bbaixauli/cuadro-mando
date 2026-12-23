@@ -61,6 +61,9 @@ QueryViewer = Annotated[
 QueryEditor = Annotated[
     Principal, require_object(ObjectType.QUERY, ObjectPermission.EDIT, "query_id")
 ]
+QueryExecutor = Annotated[
+    Principal, require_object(ObjectType.QUERY, ObjectPermission.EXECUTE, "query_id")
+]
 
 Name = Field(min_length=1, max_length=200)
 Description = Field(max_length=1000)
@@ -93,6 +96,11 @@ class _ParametersMixin(BaseModel):
         return value.strip()
 
 
+OnDemandInterval = Field(
+    ge=0, le=86_400, description="Segundos mínimos entre ejecuciones bajo demanda."
+)
+
+
 class QueryCreate(_ParametersMixin):
     name: Annotated[str, Name]
     description: Annotated[str, Description] | None = None
@@ -100,6 +108,11 @@ class QueryCreate(_ParametersMixin):
     sql: Annotated[str, SqlText]
     parameters: Parameters = []
     columns: Columns = []
+    on_demand: bool = Field(
+        default=False,
+        description="Permite que quien tenga permiso de ejecución la lance contra la fuente.",
+    )
+    on_demand_interval: Annotated[int, OnDemandInterval] = 300
 
 
 class QueryUpdate(_ParametersMixin):
@@ -109,6 +122,8 @@ class QueryUpdate(_ParametersMixin):
     sql: Annotated[str, SqlText] | None = None
     parameters: Parameters | None = None
     columns: Columns | None = None
+    on_demand: bool | None = None
+    on_demand_interval: Annotated[int, OnDemandInterval] | None = None
 
 
 class ConnectionRef(BaseModel):
@@ -138,6 +153,8 @@ class QueryDetail(QuerySummary):
     sql: str
     parameters: list[ParameterDef]
     columns: list[ColumnMeta]
+    on_demand: bool
+    on_demand_interval: int
 
 
 class SqlIssueOut(BaseModel):
@@ -252,6 +269,8 @@ def _detail(db: Session, principal: Principal, query: SavedQuery) -> QueryDetail
         sql=query.sql_text,
         parameters=[ParameterDef.model_validate(p) for p in query.parameters],
         columns=[ColumnMeta.model_validate(c) for c in query.columns],
+        on_demand=query.on_demand,
+        on_demand_interval=query.on_demand_interval,
     )
 
 
@@ -320,6 +339,8 @@ def create_query(
         parameters=[p.model_dump(mode="json") for p in body.parameters],
         columns=[c.model_dump(mode="json", exclude_none=True) for c in body.columns],
         owner=actor.user,
+        on_demand=body.on_demand,
+        on_demand_interval=body.on_demand_interval,
     )
     db.add(query)
     db.flush()
@@ -486,6 +507,10 @@ def update_query(
     query.parameters = [p.model_dump(mode="json") for p in parameters]
     if body.columns is not None:
         query.columns = [c.model_dump(mode="json", exclude_none=True) for c in body.columns]
+    if body.on_demand is not None:
+        query.on_demand = body.on_demand
+    if body.on_demand_interval is not None:
+        query.on_demand_interval = body.on_demand_interval
     db.flush()
     _audit(audit, AuditAction.QUERY_UPDATE, actor, query, {"changes": sorted(changes)})
     log.info(

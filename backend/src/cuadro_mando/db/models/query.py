@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import BigInteger, ForeignKey, String, Text
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, String, Text, false, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from cuadro_mando.db.base import Base, IdMixin, TimestampMixin
@@ -35,6 +35,12 @@ class SavedQuery(IdMixin, TimestampMixin, Base):
         BigInteger, ForeignKey("app_user.id", ondelete="SET NULL"), index=True
     )
     """Propietario: tiene todos los permisos sobre la consulta."""
+    on_demand: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    """Quien tiene permiso ``execute`` puede lanzarla contra la fuente (desactivado por defecto)."""
+    on_demand_interval: Mapped[int] = mapped_column(
+        Integer, default=300, server_default=text("300")
+    )
+    """Segundos mínimos entre ejecuciones bajo demanda (*rate limit* por consulta)."""
 
     connection: Mapped[DbConnection] = relationship()
     owner: Mapped[User | None] = relationship()

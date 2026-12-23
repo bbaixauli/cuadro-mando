@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -40,6 +40,15 @@ from cuadro_mando.queries.sql import bind
 log = structlog.get_logger(__name__)
 
 
+class RunCancelledError(Exception):
+    """La ejecución se canceló (la lanza el *callback* de progreso de ``materialize``)."""
+
+
+OnBatch = Callable[[int], None]
+"""Se llama tras escribir cada lote con las filas escritas hasta entonces; puede lanzar
+``RunCancelledError`` para interrumpir la ejecución."""
+
+
 @dataclass(frozen=True, slots=True)
 class WriteResult:
     rows: int
@@ -64,7 +73,12 @@ def unique_names(names: list[str]) -> list[str]:
 
 
 def write_parquet(
-    storage: Storage, path: str, stream: QueryStream, *, row_group_size: int = 100_000
+    storage: Storage,
+    path: str,
+    stream: QueryStream,
+    *,
+    row_group_size: int = 100_000,
+    on_batch: OnBatch | None = None,
 ) -> WriteResult:
     """Escribe el resultado de ``stream`` en ``path`` y devuelve filas, tamaño y columnas."""
     names = unique_names([c.name for c in stream.columns])
@@ -77,6 +91,8 @@ def write_parquet(
             if writer is None:
                 writer = pq.ParquetWriter(sink, renamed.schema, compression="zstd")
             writer.write_batch(renamed, row_group_size=row_group_size)
+            if on_batch is not None:
+                on_batch(stream.rows)
         if writer is None:  # sin filas: fichero vacío con los tipos conocidos (o texto)
             fields = [
                 pa.field(n, c.arrow_type or pa.string())
@@ -152,7 +168,7 @@ def prune(db: Session, storage: Storage, dataset: Dataset, keep: int) -> int:
     for snapshot in snapshots:
         if snapshot in kept or snapshot.status in {SnapshotStatus.RUNNING, SnapshotStatus.QUEUED}:
             continue
-        if snapshot.status == SnapshotStatus.FAILED and (
+        if snapshot.status in {SnapshotStatus.FAILED, SnapshotStatus.CANCELLED} and (
             oldest is None or snapshot.started_at >= oldest
         ):
             continue
@@ -205,12 +221,14 @@ def materialize(
     triggered_by: str | None = None,
     snapshot: DatasetSnapshot | None = None,
     attempt: int = 1,
+    on_batch: OnBatch | None = None,
 ) -> DatasetSnapshot:
     """Ejecuta ``query`` y guarda el resultado como snapshot de su dataset.
 
     ``snapshot`` es uno ya creado «en cola» (ver ``queue_snapshot``); sin él se crea. Hace *commit*
     al empezar (el snapshot pasa a «en curso») y al terminar. Si falla, el snapshot queda como
-    fallido con el error y el dataset sigue sirviendo el anterior.
+    fallido con el error y el dataset sigue sirviendo el anterior; si ``on_batch`` lanza
+    ``RunCancelledError``, queda como cancelado.
     """
     engine = pool.params.engine
     parameters = [ParameterDef.model_validate(p) for p in query.parameters]
@@ -233,8 +251,16 @@ def materialize(
         with pool.connection() as conn:
             stream = execute(conn, engine, bound.sql, bound.params, limits)
             result = write_parquet(
-                storage, path, stream, row_group_size=settings.write_row_group_size
+                storage,
+                path,
+                stream,
+                row_group_size=settings.write_row_group_size,
+                on_batch=on_batch,
             )
+    except RunCancelledError as exc:
+        snapshot.status = SnapshotStatus.CANCELLED
+        snapshot.error = str(exc)[:2000] or "Cancelada"
+        log.info("snapshot_cancelado", dataset=dataset.id)
     except Exception as exc:
         snapshot.status = SnapshotStatus.FAILED
         message = str(exc) if isinstance(exc, ParameterBindingError) else SourceError(exc).message

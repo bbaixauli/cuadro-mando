@@ -16,14 +16,17 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { IconDeviceFloppy, IconPlayerPlay, IconTrash } from '@tabler/icons-react'
+import { IconDeviceFloppy, IconPlayerPlay, IconPlayerStop, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ParameterDef } from '../../api/savedQueries'
+import { useMe } from '../../api/auth'
+import { type QueryDetail, useSaveQuery } from '../../api/savedQueries'
 import {
   isActive,
   type Schedule,
+  type Snapshot,
   type SnapshotStatus,
+  useCancelRun,
   useDeleteSchedule,
   useRunNow,
   useRuns,
@@ -47,6 +50,7 @@ const STATUS_COLORS: Record<SnapshotStatus, string> = {
   running: 'blue',
   success: 'green',
   failed: 'red',
+  cancelled: 'orange',
 }
 
 function timezones(): string[] {
@@ -58,17 +62,22 @@ function timezones(): string[] {
 }
 
 interface Props {
-  queryId: number
-  parameters: ParameterDef[]
-  canEdit: boolean
+  query: QueryDetail
 }
 
-/** Planificación, «Ejecutar ahora» e historial de ejecuciones de una consulta guardada. */
-export function SchedulePanel({ queryId, parameters, canEdit }: Props) {
+/**
+ * Planificación, ejecución bajo demanda, «Ejecutar ahora» e historial de ejecuciones de una
+ * consulta guardada.
+ */
+export function SchedulePanel({ query }: Props) {
   const { t } = useTranslation()
-  const schedule = useSchedule(queryId)
+  const schedule = useSchedule(query.id)
+  const canEdit = query.permissions.includes('edit')
+  // Con permiso de ejecución se puede lanzar si la consulta lo admite (y no se ha lanzado hace poco).
+  const canRun = canEdit || (query.on_demand && query.permissions.includes('execute'))
   return (
     <Stack>
+      {canEdit && <OnDemandForm key={query.updated_at} query={query} />}
       <Card withBorder>
         <Title order={4} mb="sm">
           {t('schedule.title')}
@@ -80,23 +89,84 @@ export function SchedulePanel({ queryId, parameters, canEdit }: Props) {
         ) : (
           <ScheduleForm
             key={schedule.data?.updated_at ?? 'none'}
-            queryId={queryId}
-            parameters={parameters}
+            query={query}
             canEdit={canEdit}
             initial={schedule.data}
           />
         )}
       </Card>
-      <RunHistory queryId={queryId} canEdit={canEdit} />
+      <RunHistory queryId={query.id} canEdit={canEdit} canRun={canRun} />
     </Stack>
   )
 }
 
+function OnDemandForm({ query }: Props) {
+  const { t } = useTranslation()
+  const save = useSaveQuery()
+  const [enabled, setEnabled] = useState(query.on_demand)
+  const [interval, setInterval] = useState<number | string>(query.on_demand_interval)
+  const seconds = typeof interval === 'number' ? interval : Number(interval) || 0
+  const changed = enabled !== query.on_demand || seconds !== query.on_demand_interval
+  return (
+    <Card withBorder>
+      <Title order={4} mb="xs">
+        {t('schedule.onDemand.title')}
+      </Title>
+      <Text size="sm" c="dimmed" mb="sm">
+        {t('schedule.onDemand.help')}
+      </Text>
+      <Group align="end">
+        <Switch
+          label={t('schedule.onDemand.enabled')}
+          checked={enabled}
+          onChange={(e) => setEnabled(e.currentTarget.checked)}
+          mb={8}
+        />
+        <NumberInput
+          label={t('schedule.onDemand.interval')}
+          description={t('schedule.onDemand.intervalHelp')}
+          value={interval}
+          onChange={setInterval}
+          min={0}
+          max={86400}
+          disabled={!enabled}
+          w={260}
+        />
+        <Button
+          variant="light"
+          leftSection={<IconDeviceFloppy size={16} />}
+          onClick={() =>
+            save.mutate(
+              { id: query.id, body: { on_demand: enabled, on_demand_interval: seconds } },
+              {
+                onSuccess: () =>
+                  notifications.show({ color: 'green', message: t('schedule.onDemand.saved') }),
+              },
+            )
+          }
+          loading={save.isPending}
+          disabled={!changed}
+        >
+          {t('schedule.onDemand.save')}
+        </Button>
+      </Group>
+      {save.error && (
+        <Alert color="red" mt="sm">
+          {errorMessage(save.error, t)}
+        </Alert>
+      )}
+    </Card>
+  )
+}
+
 interface FormProps extends Props {
+  canEdit: boolean
   initial: Schedule | null
 }
 
-function ScheduleForm({ queryId, parameters, canEdit, initial }: FormProps) {
+function ScheduleForm({ query, canEdit, initial }: FormProps) {
+  const queryId = query.id
+  const parameters = query.parameters
   const { t, i18n } = useTranslation()
   const save = useSaveSchedule(queryId)
   const remove = useDeleteSchedule(queryId)
@@ -234,10 +304,20 @@ function ScheduleForm({ queryId, parameters, canEdit, initial }: FormProps) {
   )
 }
 
-function RunHistory({ queryId, canEdit }: { queryId: number; canEdit: boolean }) {
+interface HistoryProps {
+  queryId: number
+  canEdit: boolean
+  canRun: boolean
+}
+
+function RunHistory({ queryId, canEdit, canRun }: HistoryProps) {
   const { t, i18n } = useTranslation()
+  const me = useMe()
   const runs = useRuns(queryId)
   const run = useRunNow(queryId)
+  const cancel = useCancelRun(queryId)
+  const canCancel = (s: Snapshot) =>
+    isActive(s.status) && (canEdit || s.triggered_by === me.data?.user.username)
   const active = runs.data?.some((s) => isActive(s.status)) ?? false
   const number = new Intl.NumberFormat(i18n.language)
 
@@ -245,7 +325,7 @@ function RunHistory({ queryId, canEdit }: { queryId: number; canEdit: boolean })
     <Card withBorder>
       <Group justify="space-between" mb="sm">
         <Title order={4}>{t('schedule.history')}</Title>
-        {canEdit && (
+        {canRun && (
           <Button
             leftSection={<IconPlayerPlay size={16} />}
             onClick={() =>
@@ -261,9 +341,9 @@ function RunHistory({ queryId, canEdit }: { queryId: number; canEdit: boolean })
           </Button>
         )}
       </Group>
-      {run.error && (
+      {(run.error ?? cancel.error) && (
         <Alert color="red" mb="sm">
-          {errorMessage(run.error, t)}
+          {errorMessage((run.error ?? cancel.error)!, t)}
         </Alert>
       )}
       {runs.isPending ? (
@@ -285,6 +365,7 @@ function RunHistory({ queryId, canEdit }: { queryId: number; canEdit: boolean })
                 <Table.Th>{t('schedule.columns.attempt')}</Table.Th>
                 <Table.Th>{t('schedule.columns.duration')}</Table.Th>
                 <Table.Th>{t('schedule.columns.rows')}</Table.Th>
+                <Table.Th />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -314,8 +395,26 @@ function RunHistory({ queryId, canEdit }: { queryId: number; canEdit: boolean })
                       : t('schedule.seconds', { value: number.format(s.duration_ms / 1000) })}
                   </Table.Td>
                   <Table.Td>
-                    {s.row_count === null ? '—' : number.format(s.row_count)}
+                    {s.row_count !== null
+                      ? number.format(s.row_count)
+                      : s.progress_rows != null
+                        ? t('schedule.progress', { rows: number.format(s.progress_rows) })
+                        : '—'}
                     {s.truncated ? ` ${t('schedule.truncated')}` : ''}
+                  </Table.Td>
+                  <Table.Td>
+                    {canCancel(s) && (
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        color="red"
+                        leftSection={<IconPlayerStop size={14} />}
+                        onClick={() => cancel.mutate(s.id)}
+                        loading={cancel.isPending && cancel.variables === s.id}
+                      >
+                        {t('schedule.cancel')}
+                      </Button>
+                    )}
                   </Table.Td>
                 </Table.Tr>
               ))}

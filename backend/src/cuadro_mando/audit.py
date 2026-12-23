@@ -50,6 +50,7 @@ class AuditAction(StrEnum):
     QUERY_DELETE = "query.delete"
     QUERY_PREVIEW = "query.preview"
     QUERY_RUN = "query.run"
+    QUERY_CANCEL = "query.cancel"
     QUERY_SCHEDULE = "query.schedule"
     OBJECT_SHARE = "object.share"
 
