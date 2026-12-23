@@ -1321,6 +1321,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboards/{dashboard_id}/components/{component_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Descargar los datos de un componente
+         * @description Los mismos datos que `/data` (filtros, seguridad de datos y límite del componente) como CSV, JSON o Excel, con las etiquetas y formatos de las columnas. Exige permiso de descarga sobre el dataset. Cabecera `X-Row-Count`.
+         */
+        post: operations["export_component_api_v1_dashboards__dashboard_id__components__component_id__export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboards/preview": {
         parameters: {
             query?: never;
@@ -1445,7 +1465,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "object.share";
+        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share";
         /** AuditCatalog */
         AuditCatalog: {
             /** Actions */
@@ -1690,6 +1710,25 @@ export interface components {
             values: {
                 [key: string]: unknown;
             };
+        };
+        /** ComponentExportRequest */
+        ComponentExportRequest: {
+            /**
+             * Values
+             * @description Valores de los filtros globales por id (si faltan, el inicial).
+             * @default {}
+             */
+            values: {
+                [key: string]: unknown;
+            };
+            format: components["schemas"]["ExportFormat"];
+            /**
+             * Csv Delimiter
+             * @description Separador del CSV (Excel en español suele esperar «;»).
+             * @default ,
+             * @enum {string}
+             */
+            csv_delimiter: "," | ";" | "\t";
         };
         /** ComponentPreviewRequest */
         ComponentPreviewRequest: {
@@ -10904,6 +10943,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComponentDataOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_component_api_v1_dashboards__dashboard_id__components__component_id__export_post: {
+        parameters: {
+            query?: {
+                draft?: boolean;
+            };
+            header?: never;
+            path: {
+                dashboard_id: number;
+                component_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComponentExportRequest"];
+            };
+        };
+        responses: {
+            /** @description El fichero. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                    "application/json": unknown;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
                 };
             };
             /** @description Bad Request */

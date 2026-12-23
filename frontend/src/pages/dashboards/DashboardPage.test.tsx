@@ -145,4 +145,78 @@ describe('visor de cuadros de mando: filtros globales', () => {
     )
     expect(within(barra).getByRole('textbox', { name: 'Importe: mínimo' })).toHaveValue('')
   })
+
+  it('lee y guarda los filtros en la URL, descarga los datos y los actualiza', async () => {
+    const createObjectURL = vi.fn(() => 'blob:x')
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
+    const requests = mockFetch({
+      ...sessionHandlers(),
+      'GET /api/v1/dashboards/5': () => jsonResponse(cuadro),
+      'GET /api/v1/datasets': () =>
+        jsonResponse([{ id: 7, name: 'Ventas', columns: [], permissions: ['view', 'download'] }]),
+      'POST /api/v1/dashboards/5/components/total/data': () =>
+        jsonResponse({ ...resultado, snapshot_finished_at: '2026-12-20T08:30:00Z' }),
+      'POST /api/v1/dashboards/5/components/otro/data': () =>
+        jsonResponse({ ...resultado, snapshot_finished_at: '2026-12-20T08:30:00Z' }),
+      'GET /api/v1/dashboards/5/filters/zona/values': () =>
+        jsonResponse({ options: [], value_type: 'string', truncated: false }),
+      'POST /api/v1/dashboards/5/components/total/export': () =>
+        new Response('Ventas\r\n3\r\n', {
+          headers: { 'Content-Disposition': 'attachment; filename="comercial-total.csv"' },
+        }),
+    })
+    const { router } = renderApp({ path: '/cuadros/5?f.zona=%5B%22Sur%22%5D&f.periodo=null' })
+
+    // Los valores salen de la URL.
+    await waitFor(async () =>
+      expect(await ultimos(requests, 'total')).toEqual({
+        periodo: null,
+        zona: ['Sur'],
+        importe: null,
+      }),
+    )
+    const barra = await screen.findByRole('region', { name: 'Filtros' })
+    expect(within(barra).getByRole('combobox', { name: 'Periodo' })).toHaveValue('Todas las fechas')
+    expect(await screen.findByText(/^Datos del 20\/12\/26/)).toBeInTheDocument()
+
+    // Cambiar un filtro actualiza la URL (para compartir) y restablecer la limpia.
+    await userEvent.type(
+      within(barra).getByRole('textbox', { name: 'Importe: mínimo' }),
+      '5{Enter}',
+    )
+    await waitFor(() =>
+      expect(new URLSearchParams(router.state.location.search).get('f.importe')).toBe(
+        '{"min":5,"max":null}',
+      ),
+    )
+    await userEvent.click(within(barra).getByRole('button', { name: 'Restablecer' }))
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+
+    // Descarga con los filtros aplicados.
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Descargar los datos de Total' }),
+    )
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Excel' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalled())
+    const exportacion = requests.find((r) => r.url.includes('/total/export'))!
+    expect(await exportacion.json()).toEqual({
+      values: { periodo: { preset: 'this_year' }, zona: null, importe: null },
+      format: 'xlsx',
+      csv_delimiter: ',',
+    })
+
+    // Actualizar vuelve a pedir los datos; la actualización automática queda en la URL.
+    const antes = requests.filter((r) => r.url.includes('/data')).length
+    await userEvent.click(screen.getByRole('button', { name: 'Actualizar los datos' }))
+    await waitFor(() =>
+      expect(requests.filter((r) => r.url.includes('/data')).length).toBeGreaterThan(antes),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Actualización automática' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Cada 5 minutos' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?actualizar=5'))
+    expect(screen.getByRole('button', { name: 'Actualización automática' })).toHaveTextContent(
+      'Cada 5 minutos',
+    )
+    expect(screen.getByRole('button', { name: 'Pantalla completa' })).toBeInTheDocument()
+  })
 })

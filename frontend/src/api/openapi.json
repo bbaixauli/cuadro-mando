@@ -9330,6 +9330,136 @@
         }
       }
     },
+    "/api/v1/dashboards/{dashboard_id}/components/{component_id}/export": {
+      "post": {
+        "tags": [
+          "cuadros de mando"
+        ],
+        "summary": "Descargar los datos de un componente",
+        "description": "Los mismos datos que `/data` (filtros, seguridad de datos y límite del componente) como CSV, JSON o Excel, con las etiquetas y formatos de las columnas. Exige permiso de descarga sobre el dataset. Cabecera `X-Row-Count`.",
+        "operationId": "export_component_api_v1_dashboards__dashboard_id__components__component_id__export_post",
+        "parameters": [
+          {
+            "name": "dashboard_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Dashboard Id"
+            }
+          },
+          {
+            "name": "component_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Component Id"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Draft"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComponentExportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "El fichero.",
+            "content": {
+              "text/csv": {},
+              "application/json": {},
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/api/v1/dashboards/preview": {
       "post": {
         "tags": [
@@ -9871,6 +10001,7 @@
           "dashboard.publish",
           "dashboard.unpublish",
           "dashboard.view",
+          "dashboard.export",
           "object.share"
         ],
         "title": "AuditAction"
@@ -10561,6 +10692,36 @@
         },
         "type": "object",
         "title": "ComponentDataRequest"
+      },
+      "ComponentExportRequest": {
+        "properties": {
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values",
+            "description": "Valores de los filtros globales por id (si faltan, el inicial).",
+            "default": {}
+          },
+          "format": {
+            "$ref": "#/components/schemas/ExportFormat"
+          },
+          "csv_delimiter": {
+            "type": "string",
+            "enum": [
+              ",",
+              ";",
+              "\t"
+            ],
+            "title": "Csv Delimiter",
+            "description": "Separador del CSV (Excel en español suele esperar «;»).",
+            "default": ","
+          }
+        },
+        "type": "object",
+        "required": [
+          "format"
+        ],
+        "title": "ComponentExportRequest"
       },
       "ComponentPreviewRequest": {
         "properties": {

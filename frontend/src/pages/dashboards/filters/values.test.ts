@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { GlobalFilter } from '../../../api/dashboards'
-import { differsFromInitial, initialValues, normalize, presetRange, valuesFor } from './values'
+import {
+  differsFromInitial,
+  initialValues,
+  normalize,
+  presetRange,
+  valuesFor,
+  valuesFromParams,
+  valuesToParams,
+} from './values'
 
 const filtro = (f: Partial<GlobalFilter> & Pick<GlobalFilter, 'id' | 'type'>): GlobalFilter => ({
   label: f.id,
@@ -101,5 +109,44 @@ describe('atajos de fecha', () => {
 
   it('el mes pasado en enero es diciembre del año anterior', () => {
     expect(presetRange('last_month', new Date(2026, 0, 10))).toEqual(['2025-12-01', '2025-12-31'])
+  })
+})
+
+describe('valores en la URL', () => {
+  const filters = [
+    filtro({ id: 'periodo', type: 'date_range', default: { preset: 'this_year' } }),
+    filtro({ id: 'zona', type: 'values' }),
+    filtro({ id: 'importe', type: 'number_range' }),
+  ]
+
+  it('solo guarda lo que difiere del inicial y conserva otros parámetros', () => {
+    const params = valuesToParams(
+      filters,
+      { periodo: null, zona: ['Norte', 3], importe: null },
+      new URLSearchParams('borrador=1&f.viejo=1'),
+    )
+    expect([...params]).toEqual([
+      ['borrador', '1'],
+      ['f.periodo', 'null'],
+      ['f.zona', '["Norte",3]'],
+    ])
+    expect(valuesFromParams(filters, params)).toEqual({
+      periodo: null,
+      zona: ['Norte', 3],
+      importe: null,
+    })
+  })
+
+  it('lo que no vale en la URL deja el valor inicial o se descarta', () => {
+    const params = new URLSearchParams({
+      'f.periodo': '{roto',
+      'f.zona': '"Sur"',
+      'f.importe': '{"min":"x"}',
+    })
+    expect(valuesFromParams(filters, params)).toEqual({
+      periodo: { preset: 'this_year' },
+      zona: ['Sur'],
+      importe: null,
+    })
   })
 })

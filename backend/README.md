@@ -387,6 +387,16 @@ y en la pantalla *Cuadros de mando* (`cuadro_mando/dashboards/`).
   búsqueda y selección múltiple, y rango numérico (mínimo y máximo, al salir del campo o con
   Intro). Parten del valor inicial y *Restablecer* vuelve a él. Cada componente recibe solo los
   valores de los filtros que le afectan, así que cambiar uno no repite las consultas del resto.
+- **Visor** (`/cuadros/{id}`):
+  - Los valores de los filtros que difieren del inicial van en la URL (`?f.<filtro>=<JSON>`), así que el enlace muestra lo mismo a quien lo abre; los valores manipulados se ignoran.
+  - Fecha de los datos (la del snapshot de los datasets, o el intervalo si son de momentos distintos).
+  - *Actualizar* vuelve a pedir los datos y la actualización automática (1, 5, 15 o 60 minutos) queda en la URL (`?actualizar=5`), para pantallas murales.
+  - Pantalla completa con la barra de filtros.
+  - Menú de descarga en cada componente si se tiene permiso `download` sobre su dataset.
+- **Descarga de un componente**: `POST /dashboards/{id}/components/{cid}/export` con
+  `{"values", "format": "csv"|"xlsx"|"json", "csv_delimiter"}` devuelve los mismos datos que
+  `/data` (filtros, seguridad de datos y límite del componente) con las etiquetas y formatos de las
+  columnas. Exige `download` sobre el dataset y se audita como `dashboard.export`.
 - **Opciones de los filtros de valores**: `GET /dashboards/{id}/filters/{fid}/values?q=&draft=`
   (y `POST /dashboards/filter-values` con `{source, q}` para el editor) devuelve hasta 500
   valores distintos que contienen `q`, con su etiqueta si salen de una tabla interna y
@@ -408,7 +418,7 @@ y en la pantalla *Cuadros de mando* (`cuadro_mando/dashboards/`).
   /{id}/duplicate`) copia lo que se ve: el borrador si se edita el original; si no, la versión
   publicada.
 - Se auditan `dashboard.create`, `dashboard.update`, `dashboard.publish`, `dashboard.unpublish`,
-  `dashboard.delete` y `dashboard.view` (ver la versión publicada).
+  `dashboard.delete`, `dashboard.view` (ver la versión publicada) y `dashboard.export`.
 
 ## Seguridad de datos
 
