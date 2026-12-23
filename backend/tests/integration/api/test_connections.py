@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import socket
 from collections.abc import Callable
 from typing import Any
 
@@ -335,3 +336,35 @@ def test_limites_por_conexion_y_pool(
     # Al modificar la conexión se descarta su pool.
     admin.patch(f"/api/v1/connections/{creada['id']}", json={"max_concurrency": 2})
     assert pool.idle == 0
+
+
+def test_oracle_inalcanzable_muestra_la_causa(admin: TestClient) -> None:
+    """python-oracledb pone la causa en la segunda línea de DPY-6005: no se puede perder."""
+    with socket.socket() as libre:
+        libre.bind(("127.0.0.1", 0))
+        puerto = libre.getsockname()[1]
+    servidor = _post(
+        admin,
+        "/api/v1/db-servers",
+        name="Oracle inalcanzable",
+        engine="oracle",
+        host="127.0.0.1",
+        port=puerto,
+        database="FREEPDB1",
+    )
+    credencial = _post(
+        admin, "/api/v1/db-credentials", name="Oracle", username="u", password="clave-oracle"
+    )
+    conexion = _post(
+        admin,
+        "/api/v1/connections",
+        name="Oracle inalcanzable",
+        server_id=servidor["id"],
+        credential_id=credencial["id"],
+    )
+
+    resultado = admin.post(f"/api/v1/connections/{conexion['id']}/test").json()
+
+    assert resultado["ok"] is False
+    assert resultado["error"].startswith("DPY-6005: cannot connect to database")
+    assert "Connection refused" in resultado["error"]

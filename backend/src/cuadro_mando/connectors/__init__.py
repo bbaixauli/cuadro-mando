@@ -20,6 +20,7 @@ import oracledb
 import psycopg
 import pymysql
 
+from cuadro_mando.connectors.errors import describe
 from cuadro_mando.db.models import ServerEngine, TlsMode
 
 
@@ -179,11 +180,6 @@ def connect(params: ConnectionParams) -> DbApiConnection:
     return _CONNECT[params.engine](params)
 
 
-def _error_message(exc: Exception) -> str:
-    message = str(exc).strip() or type(exc).__name__
-    return message.splitlines()[0][:500]
-
-
 def probe_connection(params: ConnectionParams) -> ProbeResult:
     """Conecta, ejecuta una consulta trivial y devuelve la versión del servidor o el error."""
     start = time.perf_counter()
@@ -194,7 +190,7 @@ def probe_connection(params: ConnectionParams) -> ProbeResult:
     try:
         conn = connect(params)
     except Exception as exc:
-        return ProbeResult(ok=False, duration_ms=elapsed(), error=_error_message(exc))
+        return ProbeResult(ok=False, duration_ms=elapsed(), error=describe(exc))
     try:
         cursor = conn.cursor()
         try:
@@ -205,6 +201,6 @@ def probe_connection(params: ConnectionParams) -> ProbeResult:
         version = str(row[0]).splitlines()[0][:200] if row else None
         return ProbeResult(ok=True, duration_ms=elapsed(), server_version=version)
     except Exception as exc:
-        return ProbeResult(ok=False, duration_ms=elapsed(), error=_error_message(exc))
+        return ProbeResult(ok=False, duration_ms=elapsed(), error=describe(exc))
     finally:
         conn.close()
