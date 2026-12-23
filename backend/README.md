@@ -302,6 +302,11 @@ volver a la fuente. Hay uno por consulta (sus snapshots), uno por tabla interna 
     permite agrupar), ver [Seguridad de datos](#seguridad-de-datos).
 - `GET /api/v1/datasets`, `/datasets/{id}` (columnas con la etiqueta y el formato de la consulta)
   y `/datasets/{id}/snapshots`.
+- **Snapshots históricos**: `POST /datasets/{id}/query`, `POST /datasets/{id}/export` y `GET`/`POST
+  /datasets/{id}/data` aceptan `?snapshot_id=` para leer un snapshot anterior de los que se
+  conservan, con la misma seguridad de datos. Debe ser del dataset, correcto y con fichero; si no,
+  404. Las columnas (y sus etiquetas) son las de ese snapshot. Los cuadros de mando y el análisis
+  con el LLM usan siempre el actual.
 - Al borrar una consulta se borran su dataset, sus snapshots y sus ficheros.
 
 ## Tablas internas

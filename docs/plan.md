@@ -26,11 +26,13 @@ A diciembre de 2026:
 - **Trabajo posterior cerrado**: política de envío de datos al LLM (#81), arreglos de despliegue en
   Windows y del paso de variables del `.env` (#83, #85), errores completos de la fuente (#88), Oracle
   por SID (#90), diagnóstico de integraciones externas (#92), ejecución con parámetros desde la
-  cabecera de la consulta (#95) y documentación (#87).
-- **Abiertas**: volumen de datasets del planificador (#105), estilos configurables (#96), cambios en
-  la administración (#98) y nuevos mecanismos de exportación (#100).
-- **Futuro**: #39 (versionado y retención Abuelo‑Padre‑Hijo) en curso; ya están las versiones de
-  las consultas con diferencias y restauración, y la retención diaria, semanal y mensual. #38, #40 y #41 sin planificar.
+  cabecera de la consulta (#95), documentación (#87) y volumen de datasets del planificador
+  (#105).
+- **Abiertas**: estilos configurables (#96), cambios en la administración (#98) y nuevos
+  mecanismos de exportación (#100).
+- **Futuro**: #39 hecha (versiones de las consultas con diferencias y restauración, retención
+  Abuelo‑Padre‑Hijo de los resultados y consulta de resultados anteriores). #38, #40 y #41 sin
+  planificar.
 
 ## Fases y backlog
 

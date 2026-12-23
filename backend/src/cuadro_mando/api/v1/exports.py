@@ -1,6 +1,7 @@
 """Descargas de datasets en CSV, Excel y JSON (permiso ``download``).
 
-Se exporta el resultado de una consulta sobre el último snapshot (los mismos filtros, agrupación y
+Se exporta el resultado de una consulta sobre el último snapshot, o sobre uno anterior de los que
+se conservan con ``snapshot_id`` (los mismos filtros, agrupación y
 orden que ``POST /datasets/{id}/query``, sin paginar). Si caben en
 ``CM_DATASETS__EXPORT_SYNC_MAX_ROWS`` filas, el fichero se envía al momento en *streaming*; si no,
 lo prepara un worker (202) y el usuario lo descarga desde ``/exports`` cuando está listo.
@@ -24,9 +25,9 @@ from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import ConflictError, ErrorResponse, NotFoundError
 from cuadro_mando.api.v1.datasets import (
     DataReader,
-    NoSnapshotError,
-    _current,
+    SnapshotParam,
     _get,
+    _snapshot,
     query_error,
 )
 from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
@@ -133,11 +134,11 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     settings: SettingsDep,
     principal: CurrentPrincipal,
     audit: AuditDep,
+    snapshot_id: SnapshotParam = None,
 ) -> Any:
     dataset, granted = _get(db, principal, dataset_id, ObjectPermission.DOWNLOAD)
-    snapshot = _current(db, dataset)
-    if snapshot is None or snapshot.path is None:
-        raise NoSnapshotError
+    snapshot = _snapshot(db, dataset, snapshot_id)
+    assert snapshot.path is not None  # noqa: S101 (garantizado por _snapshot)
     cfg = settings.datasets
     storage: Storage = request.app.state.storage
     spec = DatasetQuery.model_validate(body.model_dump(exclude={"format", "csv_delimiter"}))
@@ -281,11 +282,11 @@ def _download(  # noqa: PLR0917 (petición, consulta y dependencias)
     settings: Settings,
     principal: Principal,
     audit: AuditDep,
+    snapshot_id: int | None = None,
 ) -> StreamingResponse:
     dataset, granted = _get(db, principal, dataset_id, ObjectPermission.DOWNLOAD)
-    snapshot = _current(db, dataset)
-    if snapshot is None or snapshot.path is None:
-        raise NoSnapshotError
+    snapshot = _snapshot(db, dataset, snapshot_id)
+    assert snapshot.path is not None  # noqa: S101 (garantizado por _snapshot)
     cfg = settings.datasets
     storage: Storage = request.app.state.storage
     source = storage.dataset(snapshot.path)
@@ -374,6 +375,7 @@ def get_dataset_data(  # noqa: PLR0917 (un parámetro por opción de la URL)
     csv_delimiter: Annotated[
         Literal["comma", "semicolon", "tab"], Query(description="Separador del CSV.")
     ] = "comma",
+    snapshot_id: SnapshotParam = None,
 ) -> StreamingResponse:
     try:
         spec = url_query(
@@ -397,6 +399,7 @@ def get_dataset_data(  # noqa: PLR0917 (un parámetro por opción de la URL)
         settings,
         principal,
         audit,
+        snapshot_id,
     )
 
 
@@ -424,13 +427,23 @@ def post_dataset_data(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     settings: SettingsDep,
     principal: DataReader,
     audit: AuditDep,
+    snapshot_id: SnapshotParam = None,
 ) -> StreamingResponse:
     spec = DatasetQuery.model_validate(
         body.model_dump(exclude={"format", "csv_delimiter"})
         | {"limit": body.limit or settings.datasets.export_max_rows}
     )
     return _download(
-        request, dataset_id, spec, body.format, body.csv_delimiter, db, settings, principal, audit
+        request,
+        dataset_id,
+        spec,
+        body.format,
+        body.csv_delimiter,
+        db,
+        settings,
+        principal,
+        audit,
+        snapshot_id,
     )
 
 

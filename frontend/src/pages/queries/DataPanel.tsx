@@ -1,6 +1,8 @@
-import { Alert, Group, Loader, Stack, Table, Text } from '@mantine/core'
+import { Alert, Group, Loader, Select, Stack, Table, Text } from '@mantine/core'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../../api/errors'
+import { useDatasetSnapshots } from '../../api/datasets'
 import { useDatasetRows } from '../../api/exports'
 import { AnalyzeDatasetButton } from '../../components/AnalysisModal'
 import type { QueryDetail } from '../../api/savedQueries'
@@ -21,6 +23,7 @@ export function DataPanel({ query }: { query: QueryDetail }) {
     <DatasetPanel
       datasetId={query.dataset_id}
       canDownload={query.permissions.includes('download')}
+      history
     />
   )
 }
@@ -29,12 +32,16 @@ export function DataPanel({ query }: { query: QueryDetail }) {
 export function DatasetPanel({
   datasetId,
   canDownload,
+  history = false,
 }: {
   datasetId: number | null
   canDownload: boolean
+  /** Permite elegir un resultado anterior de los que se conservan. */
+  history?: boolean
 }) {
   const { t, i18n } = useTranslation()
-  const rows = useDatasetRows(datasetId, { limit: PREVIEW_ROWS, with_total: true })
+  const [snapshotId, setSnapshotId] = useState<number | null>(null)
+  const rows = useDatasetRows(datasetId, { limit: PREVIEW_ROWS, with_total: true }, snapshotId)
 
   if (datasetId === null || (rows.error instanceof ApiError && rows.error.status === 409)) {
     return <Text c="dimmed">{t('downloads.noData')}</Text>
@@ -63,10 +70,15 @@ export function DatasetPanel({
             ` ${t('downloads.showing', { count: data.rows.length })}`}
         </Text>
         <Group gap="xs">
-          <AnalyzeDatasetButton datasetId={datasetId} />
-          {canDownload && <DownloadMenu datasetId={datasetId} />}
+          {history && (
+            <SnapshotSelect datasetId={datasetId} value={snapshotId} onChange={setSnapshotId} />
+          )}
+          {/* El análisis con el LLM es siempre del último resultado. */}
+          {snapshotId === null && <AnalyzeDatasetButton datasetId={datasetId} />}
+          {canDownload && <DownloadMenu datasetId={datasetId} snapshotId={snapshotId} />}
         </Group>
       </Group>
+      {snapshotId !== null && <Alert color="yellow">{t('downloads.history.viewing')}</Alert>}
       <Table.ScrollContainer minWidth={500}>
         <Table striped withTableBorder aria-label={t('downloads.dataTable')}>
           <Table.Thead>
@@ -88,5 +100,48 @@ export function DatasetPanel({
         </Table>
       </Table.ScrollContainer>
     </Stack>
+  )
+}
+
+/** Selector del resultado que se ve: el último o uno anterior de los que se conservan. */
+function SnapshotSelect({
+  datasetId,
+  value,
+  onChange,
+}: {
+  datasetId: number
+  value: number | null
+  onChange: (snapshotId: number | null) => void
+}) {
+  const { t, i18n } = useTranslation()
+  const snapshots = useDatasetSnapshots(datasetId)
+  const kept = (snapshots.data ?? []).filter((s) => s.status === 'success')
+  if (kept.length < 2) return null
+  const number = new Intl.NumberFormat(i18n.language)
+  const options = kept.map((s, i) => {
+    const date = new Date(s.started_at).toLocaleString(i18n.language)
+    const reasons = (s.retention ?? []).map((r) => t(`schedule.retention.reasons.${r}`)).join(', ')
+    return {
+      value: i === 0 ? 'latest' : String(s.id),
+      label:
+        i === 0
+          ? t('downloads.history.latest', { date })
+          : t('downloads.history.option', {
+              date,
+              rows: number.format(s.row_count ?? 0),
+              reasons,
+            }),
+    }
+  })
+  return (
+    <Select
+      aria-label={t('downloads.history.label')}
+      data={options}
+      value={value === null ? 'latest' : String(value)}
+      onChange={(v) => onChange(v === null || v === 'latest' ? null : Number(v))}
+      allowDeselect={false}
+      w={330}
+      comboboxProps={{ withinPortal: true }}
+    />
   )
 }

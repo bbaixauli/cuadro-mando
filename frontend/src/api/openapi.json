@@ -6317,7 +6317,7 @@
           "datasets"
         ],
         "summary": "Consultar los datos de un dataset",
-        "description": "Filtros, agrupación, agregaciones, orden y paginación sobre el último snapshot. Todos los valores se enlazan como parámetros.",
+        "description": "Filtros, agrupación, agregaciones, orden y paginación sobre el último snapshot (o el indicado en `snapshot_id`). Todos los valores se enlazan como parámetros.",
         "operationId": "query_dataset_api_v1_datasets__dataset_id__query_post",
         "parameters": [
           {
@@ -6328,6 +6328,24 @@
               "type": "integer",
               "title": "Dataset Id"
             }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último.",
+              "title": "Snapshot Id"
+            },
+            "description": "Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último."
           }
         ],
         "requestBody": {
@@ -6441,6 +6459,24 @@
               "type": "integer",
               "title": "Dataset Id"
             }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último.",
+              "title": "Snapshot Id"
+            },
+            "description": "Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último."
           }
         ],
         "requestBody": {
@@ -6702,6 +6738,24 @@
               "title": "Csv Delimiter"
             },
             "description": "Separador del CSV."
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último.",
+              "title": "Snapshot Id"
+            },
+            "description": "Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último."
           }
         ],
         "responses": {
@@ -6800,6 +6854,24 @@
               "type": "integer",
               "title": "Dataset Id"
             }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último.",
+              "title": "Snapshot Id"
+            },
+            "description": "Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último."
           }
         ],
         "requestBody": {

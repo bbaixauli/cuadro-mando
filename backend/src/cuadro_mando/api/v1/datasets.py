@@ -189,6 +189,33 @@ def _current(db: Session, dataset: Dataset) -> DatasetSnapshot | None:
     return db.get(DatasetSnapshot, dataset.current_snapshot_id)
 
 
+SnapshotParam = Annotated[
+    int | None,
+    Query(
+        description="Snapshot que se lee (uno correcto de los que se conservan, ver "
+        "`GET /datasets/{id}/snapshots`). Sin él, el último.",
+    ),
+]
+
+
+def _snapshot(db: Session, dataset: Dataset, snapshot_id: int | None) -> DatasetSnapshot:
+    """El snapshot ``snapshot_id`` del dataset (correcto y con fichero) o, sin él, el actual."""
+    if snapshot_id is None:
+        snapshot = _current(db, dataset)
+        if snapshot is None or snapshot.path is None:
+            raise NoSnapshotError
+        return snapshot
+    snapshot = db.get(DatasetSnapshot, snapshot_id)
+    if (
+        snapshot is None
+        or snapshot.dataset_id != dataset.id
+        or snapshot.status != SnapshotStatus.SUCCESS
+        or not snapshot.path
+    ):
+        raise NotFoundError("El resultado no existe o ya no se conserva")
+    return snapshot
+
+
 def _columns(dataset: Dataset, snapshot: DatasetSnapshot | None) -> list[DatasetColumn]:
     if dataset.query:
         meta = {c["name"]: c for c in dataset.query.columns}
@@ -295,9 +322,13 @@ def list_snapshots(
     "/{dataset_id}/query",
     response_model=DatasetResultOut,
     summary="Consultar los datos de un dataset",
-    description="Filtros, agrupación, agregaciones, orden y paginación sobre el último snapshot. "
-    "Todos los valores se enlazan como parámetros.",
-    responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+    description="Filtros, agrupación, agregaciones, orden y paginación sobre el último snapshot "
+    "(o el indicado en `snapshot_id`). Todos los valores se enlazan como parámetros.",
+    responses={
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
 )
 def query_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     request: Request,
@@ -306,11 +337,11 @@ def query_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     db: SessionDep,
     settings: SettingsDep,
     principal: DataReader,
+    snapshot_id: SnapshotParam = None,
 ) -> DatasetResultOut:
     dataset, granted = _get(db, principal, dataset_id, ObjectPermission.VIEW)
-    snapshot = _current(db, dataset)
-    if snapshot is None or snapshot.path is None:
-        raise NoSnapshotError
+    snapshot = _snapshot(db, dataset, snapshot_id)
+    assert snapshot.path is not None  # noqa: S101 (garantizado por _snapshot)
     storage: Storage = request.app.state.storage
     policy = data_policy(db, principal, dataset, granted)
     try:
