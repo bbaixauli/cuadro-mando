@@ -63,6 +63,8 @@ def configure_logging(settings: Settings) -> None:
             "loggers": {
                 # Las peticiones las registra RequestContextMiddleware con más contexto.
                 "uvicorn.access": {"level": "WARNING"},
+                # Cada petición al LLM ya queda auditada; no se registra también la URL.
+                "httpx2": {"level": "WARNING"},
                 "uvicorn.error": {"level": settings.log_level.upper()},
             },
         }

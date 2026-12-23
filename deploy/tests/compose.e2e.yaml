@@ -3,9 +3,29 @@
 x-e2e-env: &e2e-env
   # Clave fija SOLO para pruebas: en producción, una generada con «openssl rand -base64 32».
   CM_SECRETS__MASTER_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  # LLM simulado (e2e/fake-llm/server.py) en lugar de un proxy LiteLLM.
+  CM_LLM__ENABLED: "true"
+  CM_LLM__BASE_URL: http://fake-llm:4000
+  CM_LLM__MODEL: e2e
+  NO_PROXY: ${NO_PROXY:-localhost},127.0.0.1,localhost,postgres,redis,oracle,ldap,api,frontend,fake-llm
 
 services:
   api:
     environment: *e2e-env
+    depends_on:
+      fake-llm:
+        condition: service_healthy
   worker:
     environment: *e2e-env
+  fake-llm:
+    # La misma imagen del backend (ya tiene Python): no hace falta descargar otra.
+    image: ${IMAGE_PREFIX:-localhost/cuadro-mando}-backend:${TAG:-dev}
+    command: ["python", "/fake/server.py"]
+    volumes:
+      - ./e2e/fake-llm:/fake:ro
+    read_only: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

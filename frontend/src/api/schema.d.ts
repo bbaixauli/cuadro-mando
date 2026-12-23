@@ -1498,6 +1498,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/sql": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Proponer una consulta SQL a partir de una petición
+         * @description Envía al LLM la estructura de las tablas elegidas (nunca datos) y la petición, y devuelve el SQL propuesto validado y una explicación. No se ejecuta ni se guarda.
+         */
+        post: operations["assist_sql_api_v1_assistant_sql_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3172,7 +3192,7 @@ export interface components {
             /** Attributes */
             attributes: string[];
             /** Tables */
-            tables: components["schemas"]["TableRef"][];
+            tables: components["schemas"]["TableRef-Output"][];
         };
         /** ServerCreate */
         ServerCreate: {
@@ -3340,6 +3360,58 @@ export interface components {
          * @enum {string}
          */
         SnapshotStatus: "queued" | "running" | "success" | "failed" | "cancelled";
+        /** SqlAssistRequest */
+        SqlAssistRequest: {
+            /** Connection Id */
+            connection_id: number;
+            /**
+             * Prompt
+             * @description Qué debe obtener la consulta.
+             */
+            prompt: string;
+            /**
+             * Tables
+             * @description Tablas que se dan como contexto.
+             */
+            tables: components["schemas"]["TableRef-Input"][];
+            /**
+             * Current Sql
+             * @description SQL actual, para modificarlo.
+             */
+            current_sql?: string | null;
+            /**
+             * Parameters
+             * @description Parámetros ya declarados.
+             */
+            parameters?: string[];
+        };
+        /** SqlAssistResult */
+        SqlAssistResult: {
+            /** Sql */
+            sql: string;
+            /** Explanation */
+            explanation: string;
+            /** Valid */
+            valid: boolean;
+            /** Errors */
+            errors: components["schemas"]["SqlIssueOut"][];
+            /** Placeholders */
+            placeholders: string[];
+            /**
+             * Unknown Tables
+             * @description Tablas que no estaban en el contexto.
+             */
+            unknown_tables: string[];
+            /** Context Truncated */
+            context_truncated: boolean;
+            /** Model */
+            model: string;
+            /**
+             * Truncated
+             * @description La respuesta del LLM se cortó por el límite de tokens.
+             */
+            truncated: boolean;
+        };
         /** SqlIssueOut */
         SqlIssueOut: {
             /** Message */
@@ -3430,7 +3502,14 @@ export interface components {
             columns: components["schemas"]["ColumnOut"][];
         };
         /** TableRef */
-        TableRef: {
+        "TableRef-Input": {
+            /** Schema Name */
+            schema_name: string;
+            /** Name */
+            name: string;
+        };
+        /** TableRef */
+        "TableRef-Output": {
             /** Id */
             id: number;
             /** Name */
@@ -11792,6 +11871,111 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    assist_sql_api_v1_assistant_sql_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SqlAssistRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SqlAssistResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

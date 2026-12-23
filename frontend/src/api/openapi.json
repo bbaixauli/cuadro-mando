@@ -10300,6 +10300,128 @@
           }
         }
       }
+    },
+    "/api/v1/assistant/sql": {
+      "post": {
+        "tags": [
+          "asistente"
+        ],
+        "summary": "Proponer una consulta SQL a partir de una petición",
+        "description": "Envía al LLM la estructura de las tablas elegidas (nunca datos) y la petición, y devuelve el SQL propuesto validado y una explicación. No se ejecuta ni se guarda.",
+        "operationId": "assist_sql_api_v1_assistant_sql_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SqlAssistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlAssistResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15119,7 +15241,7 @@
           },
           "tables": {
             "items": {
-              "$ref": "#/components/schemas/TableRef"
+              "$ref": "#/components/schemas/TableRef-Output"
             },
             "type": "array",
             "title": "Tables"
@@ -15698,6 +15820,124 @@
         ],
         "title": "SnapshotStatus"
       },
+      "SqlAssistRequest": {
+        "properties": {
+          "connection_id": {
+            "type": "integer",
+            "title": "Connection Id"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 3,
+            "title": "Prompt",
+            "description": "Qué debe obtener la consulta."
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/TableRef-Input"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Tables",
+            "description": "Tablas que se dan como contexto."
+          },
+          "current_sql": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Sql",
+            "description": "SQL actual, para modificarlo."
+          },
+          "parameters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Parameters",
+            "description": "Parámetros ya declarados."
+          }
+        },
+        "type": "object",
+        "required": [
+          "connection_id",
+          "prompt",
+          "tables"
+        ],
+        "title": "SqlAssistRequest"
+      },
+      "SqlAssistResult": {
+        "properties": {
+          "sql": {
+            "type": "string",
+            "title": "Sql"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/SqlIssueOut"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "placeholders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Placeholders"
+          },
+          "unknown_tables": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unknown Tables",
+            "description": "Tablas que no estaban en el contexto."
+          },
+          "context_truncated": {
+            "type": "boolean",
+            "title": "Context Truncated"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "La respuesta del LLM se cortó por el límite de tokens."
+          }
+        },
+        "type": "object",
+        "required": [
+          "sql",
+          "explanation",
+          "valid",
+          "errors",
+          "placeholders",
+          "unknown_tables",
+          "context_truncated",
+          "model",
+          "truncated"
+        ],
+        "title": "SqlAssistResult"
+      },
       "SqlIssueOut": {
         "properties": {
           "message": {
@@ -15989,7 +16229,29 @@
         ],
         "title": "TableOut"
       },
-      "TableRef": {
+      "TableRef-Input": {
+        "properties": {
+          "schema_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Schema Name"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_name",
+          "name"
+        ],
+        "title": "TableRef"
+      },
+      "TableRef-Output": {
         "properties": {
           "id": {
             "type": "integer",

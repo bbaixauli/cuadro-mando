@@ -13,10 +13,12 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Path, Query, Request
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import AppError, ErrorResponse, NotFoundError
 from cuadro_mando.api.v1.connections import ConnectionsReader
+from cuadro_mando.config import Settings
 from cuadro_mando.connections import pool_for
 from cuadro_mando.connectors.errors import ConnectionInactiveError, SourceError
 from cuadro_mando.connectors.introspect import list_schemas, list_tables
@@ -68,8 +70,8 @@ class TableList(BaseModel):
 
 def _load(  # noqa: PLR0917 (petición, dependencias y qué se carga)
     request: Request,
-    db: SessionDep,
-    settings: SettingsDep,
+    db: Session,
+    settings: Settings,
     connection_id: int,
     what: str,
     loader: Callable[[Any, ServerEngine], Any],
@@ -135,14 +137,31 @@ def get_tables(  # noqa: PLR0917 (parámetros de ruta, consulta y dependencias)
     _: ConnectionsReader,
     refresh: Refresh = False,
 ) -> TableList:
+    _connection, tables = load_tables(
+        request, db, settings, connection_id, schema_name, refresh=refresh
+    )
+    return tables
+
+
+def load_tables(
+    request: Request,
+    db: Session,
+    settings: Settings,
+    connection_id: int,
+    schema_name: str,
+    *,
+    refresh: bool = False,
+) -> tuple[DbConnection, TableList]:
+    """Tablas de un esquema (de la caché si está), también para el asistente de consultas."""
+
     def loader(conn: Any, engine: ServerEngine) -> dict[str, Any]:
         contents = list_tables(conn, engine, schema_name)
         return {"tables": [asdict(t) for t in contents.tables], "truncated": contents.truncated}
 
-    _connection, data, cached_at = _load(
+    connection, data, cached_at = _load(
         request, db, settings, connection_id, f"tables:{schema_name}", loader, refresh=refresh
     )
-    return TableList(
+    return connection, TableList(
         schema_name=schema_name,
         tables=[TableOut.model_validate(t) for t in data["tables"]],
         truncated=data["truncated"],
