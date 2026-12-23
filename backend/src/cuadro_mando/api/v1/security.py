@@ -20,6 +20,7 @@ from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
 from cuadro_mando.auth.authz import accessible_object_ids, object_permissions
 from cuadro_mando.auth.deps import CurrentPrincipal
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principal
+from cuadro_mando.config import LlmDataPolicy, Settings
 from cuadro_mando.datasets.query import MAX_VALUES
 from cuadro_mando.datasets.security import (
     BUILTIN_ATTRIBUTES,
@@ -118,14 +119,23 @@ class SecurityIn(BaseModel):
 
 
 class LlmAccessIn(BaseModel):
-    allowed: bool = Field(description="Permitir enviar al LLM agregados o una muestra acotada.")
+    allowed: bool | None = Field(
+        description=(
+            "Permitir enviar al LLM agregados o una muestra acotada. Nulo: sin decidir, vale "
+            "lo que diga la política de datos del LLM."
+        )
+    )
     masked_columns: Annotated[list[ColumnRef], Field(max_length=500)] = Field(
         default=[], description="Columnas cuyos valores nunca se envían."
     )
 
 
 class LlmAccessOut(LlmAccessIn):
-    pass
+    effective: bool = Field(
+        description="Si se envía de hecho (lo decidido o el valor por defecto)."
+    )
+    default: bool = Field(description="Valor que se aplica si no se decide.")
+    policy: LlmDataPolicy
 
 
 class SecurityOut(BaseModel):
@@ -199,9 +209,18 @@ def _out(
         columns=_columns(dataset, _current(db, dataset)),
         attributes=_attributes(db, settings),
         tables=_tables(db, principal),
-        llm=LlmAccessOut(
-            allowed=dataset.llm_allowed, masked_columns=dataset.llm_masked_columns or []
-        ),
+        llm=_llm_access(settings, dataset),
+    )
+
+
+def _llm_access(settings: Settings, dataset: Dataset) -> LlmAccessOut:
+    limits = settings.llm.limits()
+    return LlmAccessOut(
+        allowed=dataset.llm_allowed,
+        masked_columns=dataset.llm_masked_columns or [],
+        effective=dataset.llm_allowed_with(limits.datasets_allowed_by_default),
+        default=limits.datasets_allowed_by_default,
+        policy=limits.policy,
     )
 
 

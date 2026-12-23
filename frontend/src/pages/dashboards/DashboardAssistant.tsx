@@ -19,6 +19,7 @@ import { useNavigate } from 'react-router'
 import { useAssistDashboard } from '../../api/assistant'
 import { useCreateDashboard } from '../../api/dashboards'
 import { useDatasets } from '../../api/datasets'
+import { useLlmStatus } from '../../api/llm'
 import { errorMessage } from '../../app/errorMessage'
 
 const MAX_DATASETS = 10
@@ -29,6 +30,8 @@ export function DashboardAssistant({ opened, onClose }: { opened: boolean; onClo
   const navigate = useNavigate()
   const datasets = useDatasets(opened)
   const assist = useAssistDashboard()
+  const llm = useLlmStatus()
+  const examples = llm.data?.data.example_values ?? 0
   const create = useCreateDashboard()
   const [picked, setPicked] = useState<string[]>([])
   const [prompt, setPrompt] = useState('')
@@ -70,7 +73,10 @@ export function DashboardAssistant({ opened, onClose }: { opened: boolean; onClo
     <Modal opened={opened} onClose={close} title={t('dashboards.assistant.title')} size="xl">
       <Stack>
         <Text size="sm" c="dimmed">
-          {t('dashboards.assistant.intro')}
+          {t('dashboards.assistant.intro')}{' '}
+          {examples > 0
+            ? t('dashboards.assistant.dataLocal', { count: examples })
+            : t('dashboards.assistant.dataStrict')}
         </Text>
         <MultiSelect
           label={t('dashboards.assistant.datasets')}
@@ -152,6 +158,8 @@ export function DashboardAssistant({ opened, onClose }: { opened: boolean; onClo
             )}
             <Text size="xs" c="dimmed">
               {t('dashboards.assistant.notCreated', { model: result.model })}
+              {result.example_datasets > 0 &&
+                ` ${t('dashboards.assistant.examples', { count: result.example_datasets })}`}
             </Text>
             {create.error && <Alert color="red">{errorMessage(create.error, t)}</Alert>}
             <Group justify="flex-end">

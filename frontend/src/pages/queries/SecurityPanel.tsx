@@ -8,6 +8,7 @@ import {
   Loader,
   MultiSelect,
   NumberInput,
+  Radio,
   SegmentedControl,
   Select,
   Stack,
@@ -80,26 +81,49 @@ export function DatasetSecurityPanel({
 }
 
 /** Envío al LLM: si se puede analizar el dataset y qué columnas nunca se envían. */
+type LlmChoice = 'default' | 'allow' | 'deny'
+
+const toChoice = (allowed: boolean | null | undefined): LlmChoice =>
+  allowed == null ? 'default' : allowed ? 'allow' : 'deny'
+
 function LlmAccessCard({ datasetId, initial }: { datasetId: number; initial: Security }) {
   const { t } = useTranslation()
   const llm = useLlmStatus()
   const save = useSaveLlmAccess(datasetId)
-  const [allowed, setAllowed] = useState(initial.llm.allowed)
+  const [choice, setChoice] = useState<LlmChoice>(toChoice(initial.llm.allowed))
   const [masked, setMasked] = useState(initial.llm.masked_columns)
   if (!llm.data?.enabled) return null
+  const local = initial.llm.policy === 'local'
+  const effective = choice === 'default' ? initial.llm.default : choice === 'allow'
   const columns = initial.columns.map((c) => ({ value: c.name, label: c.label || c.name }))
   return (
     <Card withBorder>
       <Stack>
         <Title order={5}>{t('security.llm.title')}</Title>
         <Text size="sm" c="dimmed">
-          {t('security.llm.intro')}
+          {t('security.llm.intro', { rows: llm.data.data.sample_rows })}
         </Text>
-        <Switch
-          label={t('security.llm.allowed')}
-          checked={allowed}
-          onChange={(e) => setAllowed(e.currentTarget.checked)}
-        />
+        <Alert color={local ? 'blue' : 'gray'} variant="light">
+          {t(local ? 'security.llm.policyLocal' : 'security.llm.policyStrict')}
+        </Alert>
+        <Radio.Group
+          label={t('security.llm.choice')}
+          value={choice}
+          onChange={(value) => setChoice(value as LlmChoice)}
+        >
+          <Group mt="xs">
+            <Radio
+              value="default"
+              label={t('security.llm.byDefault', {
+                value: t(
+                  initial.llm.default ? 'security.llm.allowedShort' : 'security.llm.deniedShort',
+                ),
+              })}
+            />
+            <Radio value="allow" label={t('security.llm.allow')} />
+            <Radio value="deny" label={t('security.llm.deny')} />
+          </Group>
+        </Radio.Group>
         <MultiSelect
           label={t('security.llm.masked')}
           description={t('security.llm.maskedHelp')}
@@ -107,13 +131,16 @@ function LlmAccessCard({ datasetId, initial }: { datasetId: number; initial: Sec
           value={masked}
           onChange={setMasked}
           searchable
-          disabled={!allowed}
+          disabled={!effective}
         />
         <Group justify="flex-end">
           <Button
             onClick={() =>
               save.mutate(
-                { allowed, masked_columns: masked },
+                {
+                  allowed: choice === 'default' ? null : choice === 'allow',
+                  masked_columns: masked,
+                },
                 {
                   onSuccess: () =>
                     notifications.show({ color: 'green', message: t('security.llm.saved') }),

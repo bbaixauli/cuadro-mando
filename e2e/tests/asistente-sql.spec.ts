@@ -19,6 +19,7 @@ test('el asistente propone una consulta que se revisa, se valida y se guarda', a
 
   await page.getByRole('button', { name: 'Asistente' }).click()
   const asistente = page.getByRole('dialog', { name: 'Asistente de consultas' })
+  await expect(asistente.getByText(/nunca datos/)).toBeVisible()
   await expect(asistente.getByRole('combobox', { name: 'Esquema' })).toHaveValue('public')
   await asistente.getByRole('combobox', { name: /Tablas de contexto/ }).click()
   await page.keyboard.type('app_user')

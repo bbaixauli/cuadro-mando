@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from cuadro_mando.config import Settings
+from cuadro_mando.config import LlmDataPolicy, Settings
 from cuadro_mando.db.models import AuditEvent
 from tests.integration.api.conftest import USER_PASSWORD, login
 from tests.integration.api.test_dashboards import VENTAS, create_ventas
@@ -78,7 +78,13 @@ def test_analisis_de_dataset(
         == 422
     )
     seguridad = _permitir(client, dataset, ["importe"])
-    assert seguridad["llm"] == {"allowed": True, "masked_columns": ["importe"]}
+    assert seguridad["llm"] == {
+        "allowed": True,
+        "masked_columns": ["importe"],
+        "effective": True,
+        "default": False,
+        "policy": "strict",
+    }
     assert client.get(f"/api/v1/datasets/{dataset}").json()["llm_allowed"] is True
 
     llm.reply(completion("## Resumen\nValencia concentra las ventas.", model="analista"))
@@ -196,3 +202,40 @@ def test_permisos_y_desactivado(
         f"/api/v1/datasets/{dataset}/security/llm", json={"allowed": False}
     ).status_code in {403, 404}
     assert llm.requests == []
+
+
+def test_modo_local_permite_por_defecto(
+    client: TestClient, ventas: dict[str, Any], llm: FakeLlm, settings: Settings
+) -> None:
+    settings.llm.data_policy = LlmDataPolicy.LOCAL
+    settings.llm.sample_rows = 3
+    dataset = ventas["dataset_id"]
+    url = f"/api/v1/assistant/analysis/datasets/{dataset}"
+    seguridad = f"/api/v1/datasets/{dataset}/security"
+
+    # Sin decidir: vale lo que diga la política.
+    assert client.get(f"/api/v1/datasets/{dataset}").json()["llm_allowed"] is True
+    assert client.get(seguridad).json()["llm"] == {
+        "allowed": None,
+        "masked_columns": [],
+        "effective": True,
+        "default": True,
+        "policy": "local",
+    }
+    llm.reply(completion("## Resumen\nBien."))
+    respuesta = client.post(url, json={})
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["sent"]["sample_rows"] == 3
+    assert "## Muestra de 3 filas" in llm.last.body["messages"][1]["content"]
+
+    # Quien edita el dataset puede prohibirlo, y volver a dejarlo sin decidir.
+    assert (
+        client.put(f"{seguridad}/llm", json={"allowed": False}).json()["llm"]["effective"] is False
+    )
+    assert client.post(url, json={}).status_code == 403
+    assert client.put(f"{seguridad}/llm", json={"allowed": None}).json()["llm"]["effective"] is True
+
+    # En modo estricto, lo no decidido no se envía.
+    settings.llm.data_policy = LlmDataPolicy.STRICT
+    assert client.post(url, json={}).status_code == 403
+    assert client.get(f"/api/v1/datasets/{dataset}").json()["llm_allowed"] is False

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from cuadro_mando.config import Settings
+from cuadro_mando.config import LlmDataPolicy, Settings
 from cuadro_mando.db.models import AuditEvent
 from tests.integration.api.conftest import USER_PASSWORD, login
 from tests.integration.api.test_connections import _connection
@@ -168,3 +168,43 @@ def test_errores_y_permisos(
     add_user("lector")
     login(autor, "lector", USER_PASSWORD)  # el mismo cliente, con otra sesión
     assert autor.post("/api/v1/assistant/sql", json=peticion).status_code == 403
+
+
+def test_modo_local_envia_valores_de_ejemplo(  # noqa: PLR0917 (fixtures)
+    autor: TestClient,
+    fuente: DbParams,
+    llm: FakeLlm,
+    settings: Settings,
+    add_user: AddUser,
+    add_role: AddRole,
+) -> None:
+    conexion = _connection(autor, fuente, default_schema="asistente")
+    peticion = {
+        "connection_id": conexion["id"],
+        "prompt": "Pedidos por provincia",
+        "tables": [{"schema_name": "asistente", "name": "pedidos"}],
+    }
+    settings.llm.data_policy = LlmDataPolicy.LOCAL
+    settings.llm.example_values = 1
+
+    llm.reply(_propuesta("SELECT provincia FROM asistente.pedidos"))
+    body = autor.post("/api/v1/assistant/sql", json=peticion).json()
+    assert body["example_tables"] == 1
+    usuario = llm.last.body["messages"][1]["content"]
+    assert "provincia text -- ejemplos: Valencia" in usuario
+    assert "Alicante" not in usuario  # un solo valor por columna
+    assert "100" not in usuario  # solo texto: ni importes ni identificadores
+
+    # Quien solo gestiona conexiones no puede leer datos de la fuente: sin ejemplos.
+    add_role("Integración", ["connections.manage"], users=[add_user("integra")])
+    login(autor, "integra", USER_PASSWORD)
+    llm.reply(_propuesta("SELECT provincia FROM asistente.pedidos"))
+    assert autor.post("/api/v1/assistant/sql", json=peticion).json()["example_tables"] == 0
+    assert "Valencia" not in llm.last.body["messages"][1]["content"]
+
+    # En modo estricto nunca, aunque se configure el número de ejemplos.
+    settings.llm.data_policy = LlmDataPolicy.STRICT
+    login(autor, "autor", USER_PASSWORD)
+    llm.reply(_propuesta("SELECT provincia FROM asistente.pedidos"))
+    assert autor.post("/api/v1/assistant/sql", json=peticion).json()["example_tables"] == 0
+    assert "Valencia" not in llm.last.body["messages"][1]["content"]

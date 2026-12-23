@@ -13,8 +13,10 @@ from cuadro_mando.llm.sql_assistant import (
     SchemaTable,
     check_proposal,
     describe_schema,
+    examples_from_sample,
     parse_reply,
     referenced_tables,
+    sample_query,
     sql_messages,
 )
 
@@ -140,3 +142,35 @@ def test_valida_la_propuesta() -> None:
     peligrosa = check_proposal("DELETE FROM ventas.pedidos", "", ServerEngine.POSTGRESQL, [PEDIDOS])
     assert not peligrosa.valid
     assert peligrosa.errors
+
+
+@pytest.mark.parametrize(
+    ("engine", "sql"),
+    [
+        (ServerEngine.POSTGRESQL, 'SELECT * FROM "Ventas"."Pedidos del año"'),
+        (ServerEngine.ORACLE, 'SELECT * FROM "Ventas"."Pedidos del año"'),
+        (ServerEngine.MYSQL, "SELECT * FROM `Ventas`.`Pedidos del año`"),
+    ],
+)
+def test_muestra_con_identificadores_entrecomillados(engine: ServerEngine, sql: str) -> None:
+    assert sample_query(SchemaTable("Ventas", "Pedidos del año"), engine) == sql
+
+
+def test_valores_de_ejemplo_de_una_muestra() -> None:
+    filas = [
+        [1, "Valencia", True, "x" * 41],
+        [2, "Valencia", False, None],
+        [3, " Alicante\n", True, ""],
+        [4, "Castellón", None, "corto"],
+    ]
+    ejemplos = examples_from_sample(["ID", "Provincia", "Activo", "Nota"], filas, 2)
+    assert ejemplos == {
+        "provincia": ("Valencia", "Alicante"),
+        "activo": ("True", "False"),
+        "nota": ("corto",),
+    }
+
+    tabla = SchemaTable(
+        "ventas", "pedidos", columns=[SchemaColumn("provincia", "text", examples=("Valencia",))]
+    )
+    assert "provincia text -- ejemplos: Valencia" in describe_schema([tabla]).text

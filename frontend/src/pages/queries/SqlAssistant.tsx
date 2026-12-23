@@ -17,6 +17,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAssistSql } from '../../api/assistant'
 import { useSchemaExplorer } from '../../api/explorer'
+import { useLlmStatus } from '../../api/llm'
 import { errorMessage } from '../../app/errorMessage'
 
 const MAX_TABLES = 30
@@ -47,6 +48,7 @@ export function SqlAssistant({
   const [prompt, setPrompt] = useState('')
   const [modify, setModify] = useState(currentSql.trim() !== '')
   const assist = useAssistSql()
+  const llm = useLlmStatus()
   const { schemas, tables } = useSchemaExplorer(connectionId, schema)
 
   // Esquema por defecto de la conexión, en cuanto se conoce.
@@ -82,6 +84,7 @@ export function SqlAssistant({
     onClose()
   }
   const result = assist.data
+  const examples = llm.data?.data.example_values ?? 0
   const warnings = result
     ? [
         ...result.errors.map((e) => e.message),
@@ -97,7 +100,10 @@ export function SqlAssistant({
     <Modal opened={opened} onClose={close} title={t('queries.assistant.title')} size="xl">
       <Stack>
         <Text size="sm" c="dimmed">
-          {t('queries.assistant.intro')}
+          {t('queries.assistant.intro')}{' '}
+          {examples > 0
+            ? t('queries.assistant.dataLocal', { count: examples })
+            : t('queries.assistant.dataStrict')}
         </Text>
         <Group grow align="start">
           <Select
@@ -184,6 +190,8 @@ export function SqlAssistant({
             )}
             <Text size="xs" c="dimmed">
               {t('queries.assistant.notExecuted', { model: result.model })}
+              {result.example_tables > 0 &&
+                ` ${t('queries.assistant.examples', { count: result.example_tables })}`}
             </Text>
             <Group justify="flex-end">
               <Button variant="default" onClick={close}>

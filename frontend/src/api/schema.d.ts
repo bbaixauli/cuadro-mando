@@ -1487,7 +1487,7 @@ export interface paths {
         };
         /**
          * Funciones con LLM disponibles
-         * @description Si están activadas y qué casos de uso tienen un modelo configurado.
+         * @description Si están activadas, qué casos de uso tienen un modelo configurado y qué datos se envían según la política de datos.
          */
         get: operations["status_api_v1_llm_status_get"];
         put?: never;
@@ -1529,7 +1529,7 @@ export interface paths {
         put?: never;
         /**
          * Proponer una consulta SQL a partir de una petición
-         * @description Envía al LLM la estructura de las tablas elegidas (nunca datos) y la petición, y devuelve el SQL propuesto validado y una explicación. No se ejecuta ni se guarda.
+         * @description Envía al LLM la estructura de las tablas elegidas y la petición, y devuelve el SQL propuesto validado y una explicación. No se ejecuta ni se guarda. Con la política de datos `local`, y si el usuario puede crear consultas, se añaden unos pocos valores de ejemplo por columna leídos de una muestra de cada tabla.
          */
         post: operations["assist_sql_api_v1_assistant_sql_post"];
         delete?: never;
@@ -1549,7 +1549,7 @@ export interface paths {
         put?: never;
         /**
          * Proponer un cuadro de mando a partir de una descripción
-         * @description Envía al LLM las columnas de los datasets elegidos (nunca datos) y la descripción, y devuelve una especificación validada para abrirla en el editor. Si la primera propuesta no es válida, se pide una corrección. No crea el cuadro.
+         * @description Envía al LLM las columnas de los datasets elegidos y la descripción, y devuelve una especificación validada para abrirla en el editor. Si la primera propuesta no es válida, se pide una corrección. No crea el cuadro. Con la política de datos `local` se añaden los valores más frecuentes de las columnas de texto de los datasets que permiten el envío al LLM (con la seguridad del usuario y sin columnas enmascaradas).
          */
         post: operations["assist_dashboard_api_v1_assistant_dashboard_post"];
         delete?: never;
@@ -1569,7 +1569,7 @@ export interface paths {
         put?: never;
         /**
          * Analizar un dataset con el LLM
-         * @description Solo si el dataset lo permite. Se envían agregados (recuento, estadísticas y valores frecuentes) y una muestra acotada si la seguridad no exige agregación; siempre con la seguridad del usuario y sin las columnas enmascaradas.
+         * @description Solo si el dataset lo permite (o no lo ha decidido y la política de datos es `local`). Se envían agregados (recuento, estadísticas y valores frecuentes) y una muestra acotada si la seguridad no exige agregación; siempre con la seguridad del usuario y sin las columnas enmascaradas.
          */
         post: operations["analyze_dataset_api_v1_assistant_analysis_datasets__dataset_id__post"];
         delete?: never;
@@ -2209,6 +2209,12 @@ export interface components {
              * @description Peticiones al LLM (2 si hubo que corregir la primera).
              */
             attempts: number;
+            /**
+             * Example Datasets
+             * @description Datasets de los que se enviaron valores de ejemplo.
+             * @default 0
+             */
+            example_datasets: number;
         };
         /** DashboardCreate */
         DashboardCreate: {
@@ -2724,9 +2730,9 @@ export interface components {
         LlmAccessIn: {
             /**
              * Allowed
-             * @description Permitir enviar al LLM agregados o una muestra acotada.
+             * @description Permitir enviar al LLM agregados o una muestra acotada. Nulo: sin decidir, vale lo que diga la política de datos del LLM.
              */
-            allowed: boolean;
+            allowed: boolean | null;
             /**
              * Masked Columns
              * @description Columnas cuyos valores nunca se envían.
@@ -2738,21 +2744,57 @@ export interface components {
         LlmAccessOut: {
             /**
              * Allowed
-             * @description Permitir enviar al LLM agregados o una muestra acotada.
+             * @description Permitir enviar al LLM agregados o una muestra acotada. Nulo: sin decidir, vale lo que diga la política de datos del LLM.
              */
-            allowed: boolean;
+            allowed: boolean | null;
             /**
              * Masked Columns
              * @description Columnas cuyos valores nunca se envían.
              * @default []
              */
             masked_columns: string[];
+            /**
+             * Effective
+             * @description Si se envía de hecho (lo decidido o el valor por defecto).
+             */
+            effective: boolean;
+            /**
+             * Default
+             * @description Valor que se aplica si no se decide.
+             */
+            default: boolean;
+            policy: components["schemas"]["LlmDataPolicy"];
         };
+        /**
+         * LlmDataLimits
+         * @description Qué datos se envían al LLM según la política configurada.
+         */
+        LlmDataLimits: {
+            policy: components["schemas"]["LlmDataPolicy"];
+            /** Datasets Allowed By Default */
+            datasets_allowed_by_default: boolean;
+            /** Sample Rows */
+            sample_rows: number;
+            /** Component Rows */
+            component_rows: number;
+            /** Example Values */
+            example_values: number;
+        };
+        /**
+         * LlmDataPolicy
+         * @description Qué datos se envían al LLM.
+         *
+         *     ``strict`` supone que el modelo puede estar en un tercero; ``local`` lo declara quien
+         *     configura la aplicación cuando el modelo no sale de su infraestructura.
+         * @enum {string}
+         */
+        LlmDataPolicy: "strict" | "local";
         /** LlmStatus */
         LlmStatus: {
             /** Enabled */
             enabled: boolean;
             use_cases: components["schemas"]["LlmUseCases"];
+            data: components["schemas"]["LlmDataLimits"];
         };
         /** LlmTestResult */
         LlmTestResult: {
@@ -3611,6 +3653,12 @@ export interface components {
             unknown_tables: string[];
             /** Context Truncated */
             context_truncated: boolean;
+            /**
+             * Example Tables
+             * @description Tablas de las que se enviaron valores de ejemplo.
+             * @default 0
+             */
+            example_tables: number;
             /** Model */
             model: string;
             /**

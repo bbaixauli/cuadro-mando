@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Connection, Credential, Server } from '../../api/connections'
 import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../../test/render'
+import { llmData } from '../../test/llm'
 
 const server: Server = {
   id: 1,
@@ -61,6 +62,7 @@ function connectionsApi(extra: Record<string, (r: Request) => Response | Promise
       jsonResponse({
         enabled: false,
         use_cases: { sql: false, dashboard: false, analysis: false },
+        data: llmData(),
       }),
     ...extra,
   }
@@ -74,6 +76,7 @@ describe('conexiones', () => {
           jsonResponse({
             enabled: true,
             use_cases: { sql: true, dashboard: true, analysis: true },
+            data: llmData(),
           }),
         'POST /api/v1/llm/test': () =>
           jsonResponse({

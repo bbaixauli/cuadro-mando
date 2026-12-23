@@ -21,6 +21,7 @@ from cuadro_mando.auth.authz import accessible_object_ids, object_permissions
 from cuadro_mando.auth.deps import require_scope
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principal
 from cuadro_mando.auth.tokens import TokenScope
+from cuadro_mando.config import Settings
 from cuadro_mando.datasets.query import DataPolicyError, DatasetQuery, DatasetQueryError, run
 from cuadro_mando.datasets.security import data_policy
 from cuadro_mando.datasets.storage import Storage
@@ -196,7 +197,12 @@ def _columns(dataset: Dataset, snapshot: DatasetSnapshot | None) -> list[Dataset
     ]
 
 
-def _out(db: Session, dataset: Dataset, permissions: frozenset[ObjectPermission]) -> DatasetOut:
+def _out(
+    db: Session,
+    settings: Settings,
+    dataset: Dataset,
+    permissions: frozenset[ObjectPermission],
+) -> DatasetOut:
     snapshot = _current(db, dataset)
     return DatasetOut(
         id=dataset.id,
@@ -207,12 +213,12 @@ def _out(db: Session, dataset: Dataset, permissions: frozenset[ObjectPermission]
         current_snapshot=SnapshotOut.of(snapshot) if snapshot else None,
         columns=_columns(dataset, snapshot),
         permissions=sorted(permissions, key=list(ObjectPermission).index),
-        llm_allowed=dataset.llm_allowed,
+        llm_allowed=dataset.llm_allowed_with(settings.llm.limits().datasets_allowed_by_default),
     )
 
 
 @router.get("", response_model=list[DatasetOut], summary="Listar datasets")
-def list_datasets(db: SessionDep, principal: DataReader) -> list[DatasetOut]:
+def list_datasets(db: SessionDep, settings: SettingsDep, principal: DataReader) -> list[DatasetOut]:
     stmt = select(Dataset).order_by(Dataset.name)
     query_ids = accessible_object_ids(db, principal, ObjectType.QUERY, ObjectPermission.VIEW)
     table_ids = accessible_object_ids(db, principal, ObjectType.TABLE, ObjectPermission.VIEW)
@@ -226,15 +232,17 @@ def list_datasets(db: SessionDep, principal: DataReader) -> list[DatasetOut]:
         else:
             visible = dataset_ids is None or dataset.id in dataset_ids
         if visible:
-            result.append(_out(db, dataset, dataset_permissions(db, principal, dataset)))
+            result.append(_out(db, settings, dataset, dataset_permissions(db, principal, dataset)))
     return result
 
 
 @router.get("/{dataset_id}", response_model=DatasetOut, summary="Obtener un dataset")
-def get_dataset(dataset_id: int, db: SessionDep, principal: DataReader) -> DatasetOut:
+def get_dataset(
+    dataset_id: int, db: SessionDep, settings: SettingsDep, principal: DataReader
+) -> DatasetOut:
     dataset, granted = _get(db, principal, dataset_id, ObjectPermission.VIEW)
     policy = data_policy(db, principal, dataset, granted)
-    out = _out(db, dataset, granted)
+    out = _out(db, settings, dataset, granted)
     out.policy = PolicyOut(
         row_filter=policy.row_filter is not None,
         aggregation_required=policy.require_aggregation,

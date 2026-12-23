@@ -1,7 +1,9 @@
 """Asistente de cuadros de mando: de una descripción a una especificación de cuadro.
 
-Al LLM se envían los datasets elegidos con sus **columnas** (nombre, tipo y etiqueta), nunca
-datos. La propuesta se valida contra la especificación (``DashboardSpec``, que es lo que publica
+Al LLM se envían los datasets elegidos con sus **columnas** (nombre, tipo y etiqueta). Con la
+política de datos ``local`` se añaden unos pocos valores de ejemplo por columna de texto,
+calculados con la seguridad del usuario; con ``strict``, nunca datos.
+La propuesta se valida contra la especificación (``DashboardSpec``, que es lo que publica
 el JSON Schema) y contra las columnas reales; si falla, se le devuelven los errores una vez para
 que la corrija. El cuadro no se crea aquí: se abre en el editor para revisarlo.
 """
@@ -94,6 +96,8 @@ class DatasetColumnInfo:
     name: str
     type: str
     label: str | None = None
+    examples: list[str] = field(default_factory=list)
+    """Valores de ejemplo (solo con la política de datos ``local``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,7 +144,10 @@ def describe_datasets(datasets: list[DatasetInfo]) -> str:
     for dataset in datasets:
         lines = [f"Dataset {dataset.id}: {dataset.name}"]
         lines.extend(
-            f"  {c.name} ({c.type})" + (f" — {c.label}" if c.label else "") for c in dataset.columns
+            f"  {c.name} ({c.type})"
+            + (f" — {c.label}" if c.label else "")
+            + (f"; ejemplos: {', '.join(c.examples)}" if c.examples else "")
+            for c in dataset.columns
         )
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)

@@ -10276,7 +10276,7 @@
           "llm"
         ],
         "summary": "Funciones con LLM disponibles",
-        "description": "Si están activadas y qué casos de uso tienen un modelo configurado.",
+        "description": "Si están activadas, qué casos de uso tienen un modelo configurado y qué datos se envían según la política de datos.",
         "operationId": "status_api_v1_llm_status_get",
         "responses": {
           "200": {
@@ -10410,7 +10410,7 @@
           "asistente"
         ],
         "summary": "Proponer una consulta SQL a partir de una petición",
-        "description": "Envía al LLM la estructura de las tablas elegidas (nunca datos) y la petición, y devuelve el SQL propuesto validado y una explicación. No se ejecuta ni se guarda.",
+        "description": "Envía al LLM la estructura de las tablas elegidas y la petición, y devuelve el SQL propuesto validado y una explicación. No se ejecuta ni se guarda. Con la política de datos `local`, y si el usuario puede crear consultas, se añaden unos pocos valores de ejemplo por columna leídos de una muestra de cada tabla.",
         "operationId": "assist_sql_api_v1_assistant_sql_post",
         "requestBody": {
           "content": {
@@ -10532,7 +10532,7 @@
           "asistente"
         ],
         "summary": "Proponer un cuadro de mando a partir de una descripción",
-        "description": "Envía al LLM las columnas de los datasets elegidos (nunca datos) y la descripción, y devuelve una especificación validada para abrirla en el editor. Si la primera propuesta no es válida, se pide una corrección. No crea el cuadro.",
+        "description": "Envía al LLM las columnas de los datasets elegidos y la descripción, y devuelve una especificación validada para abrirla en el editor. Si la primera propuesta no es válida, se pide una corrección. No crea el cuadro. Con la política de datos `local` se añaden los valores más frecuentes de las columnas de texto de los datasets que permiten el envío al LLM (con la seguridad del usuario y sin columnas enmascaradas).",
         "operationId": "assist_dashboard_api_v1_assistant_dashboard_post",
         "requestBody": {
           "content": {
@@ -10654,7 +10654,7 @@
           "asistente"
         ],
         "summary": "Analizar un dataset con el LLM",
-        "description": "Solo si el dataset lo permite. Se envían agregados (recuento, estadísticas y valores frecuentes) y una muestra acotada si la seguridad no exige agregación; siempre con la seguridad del usuario y sin las columnas enmascaradas.",
+        "description": "Solo si el dataset lo permite (o no lo ha decidido y la política de datos es `local`). Se envían agregados (recuento, estadísticas y valores frecuentes) y una muestra acotada si la seguridad no exige agregación; siempre con la seguridad del usuario y sin las columnas enmascaradas.",
         "operationId": "analyze_dataset_api_v1_assistant_analysis_datasets__dataset_id__post",
         "parameters": [
           {
@@ -12712,6 +12712,12 @@
             "type": "integer",
             "title": "Attempts",
             "description": "Peticiones al LLM (2 si hubo que corregir la primera)."
+          },
+          "example_datasets": {
+            "type": "integer",
+            "title": "Example Datasets",
+            "description": "Datasets de los que se enviaron valores de ejemplo.",
+            "default": 0
           }
         },
         "type": "object",
@@ -14025,9 +14031,16 @@
       "LlmAccessIn": {
         "properties": {
           "allowed": {
-            "type": "boolean",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Allowed",
-            "description": "Permitir enviar al LLM agregados o una muestra acotada."
+            "description": "Permitir enviar al LLM agregados o una muestra acotada. Nulo: sin decidir, vale lo que diga la política de datos del LLM."
           },
           "masked_columns": {
             "items": {
@@ -14051,9 +14064,16 @@
       "LlmAccessOut": {
         "properties": {
           "allowed": {
-            "type": "boolean",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Allowed",
-            "description": "Permitir enviar al LLM agregados o una muestra acotada."
+            "description": "Permitir enviar al LLM agregados o una muestra acotada. Nulo: sin decidir, vale lo que diga la política de datos del LLM."
           },
           "masked_columns": {
             "items": {
@@ -14066,13 +14086,71 @@
             "title": "Masked Columns",
             "description": "Columnas cuyos valores nunca se envían.",
             "default": []
+          },
+          "effective": {
+            "type": "boolean",
+            "title": "Effective",
+            "description": "Si se envía de hecho (lo decidido o el valor por defecto)."
+          },
+          "default": {
+            "type": "boolean",
+            "title": "Default",
+            "description": "Valor que se aplica si no se decide."
+          },
+          "policy": {
+            "$ref": "#/components/schemas/LlmDataPolicy"
           }
         },
         "type": "object",
         "required": [
-          "allowed"
+          "allowed",
+          "effective",
+          "default",
+          "policy"
         ],
         "title": "LlmAccessOut"
+      },
+      "LlmDataLimits": {
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/LlmDataPolicy"
+          },
+          "datasets_allowed_by_default": {
+            "type": "boolean",
+            "title": "Datasets Allowed By Default"
+          },
+          "sample_rows": {
+            "type": "integer",
+            "title": "Sample Rows"
+          },
+          "component_rows": {
+            "type": "integer",
+            "title": "Component Rows"
+          },
+          "example_values": {
+            "type": "integer",
+            "title": "Example Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "policy",
+          "datasets_allowed_by_default",
+          "sample_rows",
+          "component_rows",
+          "example_values"
+        ],
+        "title": "LlmDataLimits",
+        "description": "Qué datos se envían al LLM según la política configurada."
+      },
+      "LlmDataPolicy": {
+        "type": "string",
+        "enum": [
+          "strict",
+          "local"
+        ],
+        "title": "LlmDataPolicy",
+        "description": "Qué datos se envían al LLM.\n\n``strict`` supone que el modelo puede estar en un tercero; ``local`` lo declara quien\nconfigura la aplicación cuando el modelo no sale de su infraestructura."
       },
       "LlmStatus": {
         "properties": {
@@ -14082,12 +14160,16 @@
           },
           "use_cases": {
             "$ref": "#/components/schemas/LlmUseCases"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LlmDataLimits"
           }
         },
         "type": "object",
         "required": [
           "enabled",
-          "use_cases"
+          "use_cases",
+          "data"
         ],
         "title": "LlmStatus"
       },
@@ -16680,6 +16762,12 @@
           "context_truncated": {
             "type": "boolean",
             "title": "Context Truncated"
+          },
+          "example_tables": {
+            "type": "integer",
+            "title": "Example Tables",
+            "description": "Tablas de las que se enviaron valores de ejemplo.",
+            "default": 0
           },
           "model": {
             "type": "string",

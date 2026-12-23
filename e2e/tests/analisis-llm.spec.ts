@@ -39,7 +39,10 @@ test('analiza con el LLM un dataset que lo permite, sin enviar columnas enmascar
   await expect(page.getByRole('button', { name: 'Analizar con LLM' })).toHaveCount(0)
 
   await page.getByRole('tab', { name: 'Seguridad' }).click()
-  await page.getByRole('switch', { name: 'Permitir enviar datos de este dataset al LLM' }).check()
+  // Con la política estricta (la de serie), sin decidir no se envía nada.
+  await expect(page.getByText(/Política de datos estricta/)).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Según la política (no)' })).toBeChecked()
+  await page.getByRole('radio', { name: 'Permitir', exact: true }).check()
   await page.getByRole('combobox', { name: /Columnas enmascaradas/ }).click()
   await page.getByRole('option', { name: 'DNI' }).click()
   await page.keyboard.press('Escape')
@@ -48,6 +51,7 @@ test('analiza con el LLM un dataset que lo permite, sin enviar columnas enmascar
 
   await page.getByRole('button', { name: 'Analizar con LLM' }).click()
   const dialogo = page.getByRole('dialog', { name: `Análisis con LLM: ${nombre}` })
+  await expect(dialogo.getByText(/una muestra de hasta 20 filas/)).toBeVisible()
   await dialogo.getByRole('button', { name: 'Analizar' }).click()
   const analisis = dialogo.getByLabel('Análisis')
   await expect(analisis.getByRole('heading', { name: 'Resumen' })).toBeVisible()

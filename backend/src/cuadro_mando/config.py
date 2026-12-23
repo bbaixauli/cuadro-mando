@@ -5,6 +5,7 @@ Los valores anidados usan ``__`` como separador, p. ej. ``CM_DATABASE__URL``.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -336,6 +337,45 @@ class AuditSettings(BaseModel):
     )
 
 
+class LlmDataPolicy(StrEnum):
+    """Qué datos se envían al LLM.
+
+    ``strict`` supone que el modelo puede estar en un tercero; ``local`` lo declara quien
+    configura la aplicación cuando el modelo no sale de su infraestructura.
+    """
+
+    STRICT = "strict"
+    LOCAL = "local"
+
+
+@dataclass(frozen=True, slots=True)
+class LlmLimits:
+    """Límites efectivos del envío de datos al LLM (según la política y los ajustes)."""
+
+    policy: LlmDataPolicy
+    datasets_allowed_by_default: bool
+    sample_rows: int
+    component_rows: int
+    example_values: int
+    context_chars: int
+
+
+_LIMITS = {
+    LlmDataPolicy.STRICT: {
+        "sample_rows": 20,
+        "component_rows": 50,
+        "example_values": 0,
+        "context_chars": 30_000,
+    },
+    LlmDataPolicy.LOCAL: {
+        "sample_rows": 100,
+        "component_rows": 200,
+        "example_values": 5,
+        "context_chars": 60_000,
+    },
+}
+
+
 class LlmSettings(BaseModel):
     """Funciones con LLM a través de un proxy LiteLLM (API compatible con OpenAI).
 
@@ -364,12 +404,53 @@ class LlmSettings(BaseModel):
     )
     ca_file: Path | None = Field(default=None, description="CA en PEM del proxy LiteLLM.")
     tls_verify: bool = Field(default=True, description="Desactivar solo para pruebas.")
+    data_policy: LlmDataPolicy = Field(
+        default=LlmDataPolicy.STRICT,
+        description=(
+            "strict: los asistentes solo envían estructura y el análisis se permite dataset a "
+            "dataset. local (modelo en la propia infraestructura): análisis permitido por "
+            "defecto, muestras mayores y valores de ejemplo en los asistentes."
+        ),
+    )
+    sample_rows: int | None = Field(
+        default=None, ge=0, le=1000, description="Filas de muestra del análisis de un dataset."
+    )
+    component_rows: int | None = Field(
+        default=None, ge=1, le=5000, description="Filas por componente al analizar un cuadro."
+    )
+    example_values: int | None = Field(
+        default=None,
+        ge=0,
+        le=20,
+        description="Valores de ejemplo por columna en los asistentes (solo en modo local).",
+    )
+    context_chars: int | None = Field(
+        default=None, ge=1000, le=1_000_000, description="Tamaño máximo del contexto del análisis."
+    )
 
     @model_validator(mode="after")
     def _check(self) -> LlmSettings:
         if self.enabled and not self.base_url:
             raise ValueError("Con CM_LLM__ENABLED=true hay que indicar CM_LLM__BASE_URL")
         return self
+
+    def limits(self) -> LlmLimits:
+        defaults = _LIMITS[self.data_policy]
+        local = self.data_policy == LlmDataPolicy.LOCAL
+
+        def pick(name: str) -> int:
+            value = getattr(self, name)
+            return defaults[name] if value is None else int(value)
+
+        return LlmLimits(
+            policy=self.data_policy,
+            datasets_allowed_by_default=local,
+            sample_rows=pick("sample_rows"),
+            component_rows=pick("component_rows"),
+            # En modo estricto los asistentes nunca envían datos, aunque se configure.
+            example_values=pick("example_values") if local else 0,
+            context_chars=pick("context_chars"),
+        )
 
 
 class WorkerSettings(BaseModel):
