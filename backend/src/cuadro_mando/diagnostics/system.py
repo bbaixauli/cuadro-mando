@@ -31,7 +31,7 @@ from cuadro_mando.connections import PASSWORD_PURPOSE, connection_params
 from cuadro_mando.connectors import ConnectionParams
 from cuadro_mando.connectors.errors import describe
 from cuadro_mando.crypto import SecretBox
-from cuadro_mando.datasets.storage import Storage
+from cuadro_mando.datasets.storage import Storage, storage_from_settings
 from cuadro_mando.db.migrate import alembic_config
 from cuadro_mando.db.models import DbConnection, DbCredential, QuerySchedule
 from cuadro_mando.diagnostics import Diagnosis, Done, Step, StepFailed, StepStatus
@@ -95,8 +95,15 @@ class SystemDeps:
     settings: Settings
     engine: Engine
     redis: redis.Redis
-    storage: Storage
-    box: SecretBox
+    storage: Storage | None = None
+    """``None``: se crea al comprobarlo (así la CLI muestra el error de configuración)."""
+    box: SecretBox | None = None
+
+    def get_storage(self) -> Storage:
+        return self.storage or storage_from_settings(self.settings.storage)
+
+    def get_box(self) -> SecretBox:
+        return self.box or SecretBox.from_settings(self.settings.secrets)
 
     @property
     def sessions(self) -> sessionmaker[Session]:
@@ -142,13 +149,14 @@ def _storage(deps: SystemDeps) -> Section:
 
     def write() -> Done:
         name = f".cm-diagnostico-{uuid.uuid4().hex}"
-        with deps.storage.open_output(name) as out:
+        storage = deps.get_storage()
+        with storage.open_output(name) as out:
             out.write(b"ok")
         try:
-            if not deps.storage.exists(name):
+            if not storage.exists(name):
                 raise StepFailed("Se escribe, pero el fichero no aparece después.")
         finally:
-            deps.storage.delete(name)
+            storage.delete(name)
         where = (
             str(s.path.resolve())
             if s.backend == StorageBackend.LOCAL
@@ -177,9 +185,9 @@ def _disk(deps: SystemDeps) -> Done:
 
 def _secrets(deps: SystemDeps) -> Section:
     d = Diagnosis(Kind.NETWORK)
-    box = deps.box
 
     def check() -> Done:
+        box = deps.get_box()
         with deps.sessions() as db:
             credentials = db.scalars(select(DbCredential.password_encrypted)).all()
         if not box.configured:
@@ -306,6 +314,7 @@ def _llm(deps: SystemDeps) -> Section:
 
 def _connection_checks(deps: SystemDeps) -> list[Callable[[], Section]]:
     try:
+        box = deps.get_box()
         with deps.sessions() as db:
             connections = db.scalars(
                 select(DbConnection).where(DbConnection.is_active).order_by(DbConnection.name)
@@ -313,7 +322,7 @@ def _connection_checks(deps: SystemDeps) -> list[Callable[[], Section]]:
             params: list[tuple[DbConnection, ConnectionParams | Exception]] = []
             for c in connections:
                 try:
-                    params.append((c, connection_params(deps.box, c, deps.settings.connections)))
+                    params.append((c, connection_params(box, c, deps.settings.connections)))
                 except Exception as exc:  # p. ej. la credencial no se puede descifrar
                     params.append((c, exc))
     except Exception:  # sin BBDD interna: ya lo dice su apartado
@@ -348,7 +357,12 @@ def _guard(key: str, title: str, group: Group, check: Callable[[], Section]) -> 
         return Section(key, title, group, [step])
 
 
-def diagnose_system(deps: SystemDeps) -> SystemStatus:
+SOURCES = "sources"
+"""Nombre de ``only`` para las fuentes de datos (cada conexión activa)."""
+
+
+def diagnose_system(deps: SystemDeps, only: set[str] | None = None) -> SystemStatus:
+    """Todos los apartados, o solo los de ``only`` (claves de apartado o ``sources``)."""
     started = time.perf_counter()
     checks: list[tuple[str, str, Group, Callable[[], Section]]] = [
         ("database", "BBDD interna", Group.APP, lambda: _database(deps)),
@@ -359,7 +373,8 @@ def diagnose_system(deps: SystemDeps) -> SystemStatus:
         ("ldap", "LDAP", Group.INTEGRATIONS, lambda: _ldap(deps)),
         ("llm", "LLM", Group.INTEGRATIONS, lambda: _llm(deps)),
     ]
-    sources = _connection_checks(deps)
+    checks = [c for c in checks if only is None or c[0] in only]
+    sources = _connection_checks(deps) if only is None or SOURCES in only else []
     with ThreadPoolExecutor(max_workers=MAX_PARALLEL) as pool:
         futures = [pool.submit(_guard, k, t, g, c) for k, t, g, c in checks]
         futures += [

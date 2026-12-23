@@ -424,3 +424,100 @@ def hint_for(message: str, kind: Kind) -> str | None:
     """Causa y qué revisar en una sola frase, o ``None`` si el error no se reconoce."""
     found = explain(message, kind)
     return f"{found.cause} {found.hint}" if found else None
+
+
+# --- Códigos que ponen los propios pasos (no salen de un mensaje de error) -----------------
+
+STEP_CODES: dict[str, str] = {
+    "DNS": "El nombre del servidor no se resuelve desde el contenedor.",
+    "TCP-rechazada": "No hay nada escuchando en ese puerto.",
+    "TCP-tiempo": "El puerto no responde: suele ser un cortafuegos o la VPN.",
+    "TCP-ruta": "No hay ruta de red hasta el servidor.",
+    "TLS": "El certificado no se puede verificar (otra causa; el mensaje la indica).",
+    "TLS-autofirmado": "Certificado autofirmado o de una CA privada: falta la CA.",
+    "TLS-CA": "El certificado lo firma una CA que no es de confianza.",
+    "TLS-caducado": "El certificado ha caducado o aún no es válido.",
+    "TLS-nombre": "El certificado no es para el nombre usado en «Host».",
+    "TLS-protocolo": "Falla la negociación TLS: el puerto no habla TLS o no hay versión común.",
+    "PROTOCOLO": "En ese puerto responde otro servicio o motor (p. ej. otro tipo de BBDD, HTTP).",
+    "SSL": "El servidor de BBDD responde, pero no tiene TLS activado.",
+    "ESQUEMA": "El esquema por defecto de la conexión no existe o no se puede usar.",
+    "ORA-12505": "Oracle: no es un SID de ese listener (puede ser un nombre de servicio).",
+    "ORA-12514": "Oracle: el valor no es un servicio de ese listener (puede ser un SID).",
+    "LDAP-config": "Configuración LDAP incompleta o no válida (CM_LDAP__*).",
+    "LDAP-starttls": "El servidor LDAP no acepta StartTLS.",
+    "LDAP-usuario": "El usuario no se encuentra con la base y el filtro configurados.",
+    "LDAP-ambiguo": "El filtro encuentra varias entradas para el mismo usuario.",
+    "LDAP-grupo": "El usuario no pertenece al grupo requerido (CM_LDAP__REQUIRED_GROUP).",
+    "LDAP-<n>": "El directorio responde con el código de resultado LDAP <n>.",
+    "LLM-config": "Configuración del LLM incompleta o no válida (CM_LLM__*).",
+    "LLM-401": "La clave del LLM no es válida o ha caducado.",
+    "LLM-403": "La clave del LLM no tiene permiso (o lo deniega el proxy).",
+    "LLM-404": "No hay una API compatible con OpenAI en la URL configurada.",
+    "LLM-429": "Límite de peticiones o de gasto de la clave.",
+    "LLM-<5xx>": "El LLM o el proxy fallan al atender la petición.",
+    "LLM-modelo": "El modelo no existe o la clave no puede usarlo.",
+    "LLM-tiempo": "El LLM no responde a tiempo.",
+    "PROXY-407": "El proxy HTTP pide usuario y contraseña.",
+    "BBDD-migraciones": "La BBDD interna no tiene las migraciones al día.",
+    "CLAVE-maestra": "Hay credenciales cifradas, pero no hay clave maestra.",
+    "CLAVE-desconocida": "Hay credenciales cifradas con una clave maestra no configurada.",
+    "WORKER-ninguno": "No hay ningún worker activo: los trabajos se quedan en cola.",
+    "PLANIFICADOR-ninguno": "No hay planificador activo y hay consultas planificadas.",
+}
+
+_KIND_TITLES = {
+    Kind.ORACLE: "Oracle",
+    Kind.POSTGRESQL: "PostgreSQL",
+    Kind.MYSQL: "MySQL / MariaDB",
+    Kind.LDAP: "LDAP / Active Directory",
+    Kind.LLM: "LLM",
+    Kind.NETWORK: "Red y TLS (todas las integraciones)",
+}
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|").replace("\n", " ")
+
+
+def _row(e: _Entry) -> str:
+    return f"| `{e.code}` | `{_cell(e.pattern.pattern)}` | {_cell(e.cause)} | {_cell(e.hint)} |"
+
+
+def catalog_markdown() -> str:
+    """Documento con los errores reconocidos (``docs/errores-conocidos.md``)."""
+    lines = [
+        "# Errores reconocidos en las pruebas de integraciones",
+        "",
+        "<!-- Generado con `cuadro-mando-diag --catalog`; no editar a mano. -->",
+        "",
+        "Las pruebas por pasos (servidores y conexiones de BBDD, LDAP, LLM, estado del sistema y "
+        "`cuadro-mando-diag`) marcan cada fallo con un código y, si lo reconocen, una pista de qué "
+        "revisar. Esta es la lista completa.",
+        "",
+        "## Códigos de los pasos",
+        "",
+        "| Código | Significado |",
+        "|---|---|",
+        *(f"| `{code}` | {_cell(text)} |" for code, text in STEP_CODES.items()),
+        "",
+        "## Mensajes de error reconocidos",
+        "",
+        "Se busca el primer patrón (expresión regular, sin distinguir mayúsculas) que aparece "
+        "en el mensaje original del driver o del servidor.",
+    ]
+    for kind, title in _KIND_TITLES.items():
+        entries = [
+            e for e in CATALOG if kind in e.kinds and (kind == Kind.NETWORK) == (e.kinds == _ALL)
+        ]
+        if not entries:
+            continue
+        lines += [
+            "",
+            f"### {title}",
+            "",
+            "| Código | Mensaje | Causa | Qué revisar |",
+            "|---|---|---|---|",
+            *(_row(e) for e in entries),
+        ]
+    return "\n".join(lines) + "\n"

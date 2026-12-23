@@ -7,7 +7,7 @@
 # de solo lectura (usa /tmp).
 #
 # Órdenes: api (por defecto) | worker | scheduler | migrate | db <args de cuadro-mando-db> |
-#          <cualquier otro comando>
+#          diag <args de cuadro-mando-diag> | <cualquier otro comando>
 set -eu
 
 ca_dir="${CM_EXTRA_CA_DIR:-/certs}"
@@ -43,6 +43,9 @@ case "$cmd" in
         ;;
     db)
         exec cuadro-mando-db "$@"
+        ;;
+    diag)
+        exec cuadro-mando-diag "$@"
         ;;
     *)
         exec "$cmd" "$@"

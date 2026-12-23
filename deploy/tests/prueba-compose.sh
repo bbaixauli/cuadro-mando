@@ -52,5 +52,9 @@ curl -fsS "$base/api/v1/info" | grep -q '"name":"cuadro-mando"'
 curl -fsS "$base/ruta/de/la/spa" | grep -q "<title>Cuadro de mando</title>"
 echo "ok"
 
+echo "==> Diagnóstico (diag) contra el stack"
+compose run --rm --no-deps -T api diag --only database storage secrets redis processes ldap llm ||
+    { echo "FALLO: diag encuentra errores en el stack" >&2; exit 1; }
+
 echo "==> Pruebas E2E contra $base"
 (cd e2e && E2E_BASE_URL="$base" npm test)
