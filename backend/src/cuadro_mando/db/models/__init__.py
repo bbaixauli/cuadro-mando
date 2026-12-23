@@ -13,6 +13,7 @@ from cuadro_mando.db.models.connection import (
     ServerEngine,
     TlsMode,
 )
+from cuadro_mando.db.models.dashboard import Dashboard
 from cuadro_mando.db.models.dataset import Dataset, DatasetKind, DatasetSnapshot, SnapshotStatus
 from cuadro_mando.db.models.export import DatasetExport
 from cuadro_mando.db.models.query import SavedQuery
@@ -40,6 +41,7 @@ __all__ = [
     "AuditEvent",
     "AuthSource",
     "Base",
+    "Dashboard",
     "Dataset",
     "DatasetAggRule",
     "DatasetExport",

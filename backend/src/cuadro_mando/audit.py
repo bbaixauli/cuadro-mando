@@ -61,6 +61,12 @@ class AuditAction(StrEnum):
     TABLE_DELETE = "table.delete"
     TABLE_ROWS = "table.rows"
     TABLE_IMPORT = "table.import"
+    DASHBOARD_CREATE = "dashboard.create"
+    DASHBOARD_UPDATE = "dashboard.update"
+    DASHBOARD_DELETE = "dashboard.delete"
+    DASHBOARD_PUBLISH = "dashboard.publish"
+    DASHBOARD_UNPUBLISH = "dashboard.unpublish"
+    DASHBOARD_VIEW = "dashboard.view"
     OBJECT_SHARE = "object.share"
 
 

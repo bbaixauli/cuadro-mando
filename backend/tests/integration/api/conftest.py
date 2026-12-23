@@ -13,6 +13,7 @@ from cuadro_mando.auth.service import create_local_user
 from cuadro_mando.config import Settings
 from cuadro_mando.db.models import (
     AuditEvent,
+    Dashboard,
     DatasetRowRule,
     DbConnection,
     DbCredential,
@@ -48,6 +49,7 @@ def clean_users(migrated_engine: Engine) -> None:
     with Session(migrated_engine) as db, db.begin():
         db.execute(delete(Role))  # en cascada: permisos, asignaciones y permisos por objeto
         db.execute(delete(UserSession))
+        db.execute(delete(Dashboard))
         db.execute(delete(DatasetRowRule))  # pueden apuntar a tablas internas
         db.execute(delete(SavedQuery))  # en cascada: datasets y snapshots
         db.execute(delete(InternalTable))  # en cascada: filas, datasets y snapshots
