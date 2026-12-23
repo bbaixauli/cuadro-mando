@@ -9,7 +9,8 @@ Responde a ``POST /v1/chat/completions`` de forma determinista según el caso de
   (las pruebas lo ponen en columnas enmascaradas).
 - ``test`` y el resto: «OK».
 
-``GET /health`` sirve para el healthcheck del contenedor.
+``GET /v1/models`` lista el modelo de las pruebas (``e2e``) y ``GET /health`` sirve para el
+healthcheck del contenedor.
 """
 
 from __future__ import annotations
@@ -110,7 +111,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self) -> None:
-        self._send(200, {"status": "ok"})
+        if self.path.rstrip("/") == "/v1/models":
+            self._send(
+                200, {"object": "list", "data": [{"id": "e2e", "object": "model"}]}
+            )
+        else:
+            self._send(200, {"status": "ok"})
 
     def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length") or 0)

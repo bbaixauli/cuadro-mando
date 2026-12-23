@@ -173,6 +173,33 @@ class LlmClient:
             )
         return _reply(response, model, duration_ms)
 
+    def models(self) -> list[str]:
+        """Modelos que la clave puede usar (``GET /v1/models``); lanza :class:`LlmError`."""
+        try:
+            with self._client() as client:
+                response = client.get("/v1/models")
+        except httpx2.TimeoutException as exc:
+            raise LlmTimeoutError("El LLM no ha respondido a tiempo.") from exc
+        except httpx2.HTTPError as exc:
+            raise LlmError(f"No se puede contactar con el LLM: {exc}") from exc
+        if response.status_code >= HTTPStatus.BAD_REQUEST:
+            raise LlmError(
+                f"El LLM ha rechazado la petición ({response.status_code}).",
+                detail={"status": response.status_code, "error": _error_text(response)},
+            )
+        try:
+            data = response.json()["data"]
+            return [str(item["id"]) for item in data]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise LlmError(
+                "La respuesta no tiene el formato de la API de OpenAI.",
+                detail={
+                    "status": response.status_code,
+                    "content_type": response.headers.get("content-type", ""),
+                    "error": response.text[:_ERROR_TEXT_MAX],
+                },
+            ) from exc
+
 
 def _error_text(response: httpx2.Response) -> str:
     try:

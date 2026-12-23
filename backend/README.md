@@ -680,7 +680,14 @@ Las funciones con LLM usan un proxy **LiteLLM** con su API compatible con OpenAI
   - En el cuadro de uso aparece como tipo de uso «LLM», con las columnas «Modelo LLM» y «Tokens LLM».
 - **API**:
   - `GET /api/v1/llm/status` dice si está activado, qué casos de uso tienen modelo y qué datos se envían (`data`); la interfaz lo usa para mostrar u ocultar las funciones y explicar qué se envía.
-  - `POST /api/v1/llm/test` (`connections.manage`) hace una petición mínima. En la interfaz es el botón «Probar LLM» de *Conexiones*.
+  - `POST /api/v1/llm/test` (`connections.manage`; en la interfaz, «Probar LLM» de *Conexiones*)
+    prueba por pasos: configuración (URL con `/v1` de más, modelo, CA, clave por `http://`), ruta
+    (directa o por el proxy de `CM_LLM__PROXY` / `HTTPS_PROXY`, respetando `NO_PROXY`), DNS, TCP y
+    TLS, la API (`GET /v1/models` con la clave: 401 clave no válida, 404 URL equivocada, HTML en
+    lugar de JSON, 502 del proxy…), que cada modelo configurado esté entre los de la clave y una
+    respuesta mínima de cada uno (con pistas para el tiempo agotado y el límite de gasto). Responde
+    siempre 200 con `ok` y los pasos, también con las funciones desactivadas, para revisar la
+    configuración antes de activarlas.
 
 ### Política de datos
 

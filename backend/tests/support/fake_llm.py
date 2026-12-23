@@ -66,10 +66,17 @@ class FakeLlm:
     url: str
     requests: list[Recorded] = field(default_factory=list)
     planned: deque[Planned] = field(default_factory=deque)
+    models: list[str] = field(default_factory=lambda: ["general", "sql-coder", "modelo-de-pruebas"])
+    """Modelos de ``GET /v1/models``."""
+    planned_get: deque[Planned] = field(default_factory=deque)
 
     def reply(self, body: Any, *, status: int = 200, delay: float = 0) -> None:
         """Programa la próxima respuesta (después, ``completion("OK")``)."""
         self.planned.append(Planned(status, body, delay))
+
+    def reply_get(self, body: Any, *, status: int = 200, delay: float = 0) -> None:
+        """Programa la próxima respuesta a un GET (después, la lista de ``models``)."""
+        self.planned_get.append(Planned(status, body, delay))
 
     def next(self) -> Planned:
         return self.planned.popleft() if self.planned else Planned(200, completion("OK"))
@@ -87,6 +94,15 @@ def fake_llm(tls: ServerCert | None = None) -> Iterator[FakeLlm]:
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             pass
 
+        def do_GET(self) -> None:
+            state.requests.append(Recorded(self.path, dict(self.headers.items()), None))
+            planned = (
+                state.planned_get.popleft()
+                if state.planned_get
+                else Planned(200, {"object": "list", "data": [{"id": m} for m in state.models]})
+            )
+            self._answer(planned)
+
         def do_POST(self) -> None:
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length)
@@ -95,7 +111,9 @@ def fake_llm(tls: ServerCert | None = None) -> Iterator[FakeLlm]:
             except ValueError:
                 body = raw.decode(errors="replace")
             state.requests.append(Recorded(self.path, dict(self.headers.items()), body))
-            planned = state.next()
+            self._answer(state.next())
+
+        def _answer(self, planned: Planned) -> None:
             if planned.delay:
                 time.sleep(planned.delay)
             data = (

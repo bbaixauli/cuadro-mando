@@ -92,6 +92,8 @@ describe('conexiones', () => {
           }),
         'POST /api/v1/llm/test': () =>
           jsonResponse({
+            ok: true,
+            steps: [step('api', 'API', 'ok', 'API compatible con OpenAI')],
             model: 'general-2026',
             reply: 'OK',
             duration_ms: 420,
@@ -107,6 +109,50 @@ describe('conexiones', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Probar LLM' })
     expect(await within(dialog).findByText('El LLM responde')).toBeInTheDocument()
     expect(within(dialog).getByText('Modelo general-2026 · 420 ms · 21 tokens')).toBeInTheDocument()
+    expect(within(dialog).getByText('API compatible con OpenAI')).toBeInTheDocument()
+  })
+
+  it('muestra el paso del LLM que falla con su pista', async () => {
+    mockFetch(
+      connectionsApi({
+        'GET /api/v1/llm/status': () =>
+          jsonResponse({
+            enabled: true,
+            use_cases: { sql: true, dashboard: true, analysis: true },
+            data: llmData(),
+          }),
+        'POST /api/v1/llm/test': () =>
+          jsonResponse({
+            ok: false,
+            duration_ms: 30,
+            steps: [
+              step('config', 'Configuración', 'ok', 'http://litellm:4000, modelo general'),
+              step(
+                'api',
+                'API',
+                'failed',
+                'El LLM ha rechazado la petición (401). Invalid key',
+                'LLM-401',
+                'Revisa CM_LLM__API_KEY.',
+              ),
+              step('chat', 'Respuesta de general', 'skipped', ''),
+            ],
+            model: null,
+            reply: null,
+            prompt_tokens: null,
+            completion_tokens: null,
+            total_tokens: null,
+          }),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Probar LLM' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Probar LLM' })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Invalid key')
+    const api = within(dialog).getAllByRole('listitem')[1]
+    expect(api).toHaveTextContent('LLM-401')
+    expect(api).toHaveTextContent('Revisa CM_LLM__API_KEY.')
   })
 
   it('sin LLM activado no hay botón de prueba', async () => {
