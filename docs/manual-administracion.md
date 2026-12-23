@@ -25,6 +25,8 @@ de cada uno: *Usuarios*, *Roles*, *Conexiones*, *Auditoría* y *Estado del siste
 
 *Administración → Usuarios* (permiso *Gestionar usuarios*). Cada usuario tiene un **origen**:
 
+![Usuarios](img/usuarios.png)
+
 | Origen | Cómo entra | Contraseña |
 | --- | --- | --- |
 | **Local** | Usuario y contraseña de la aplicación | La pone un administrador (*Contraseña inicial*) y el usuario debe cambiarla al entrar |
@@ -59,6 +61,8 @@ de ese usuario: sirve para comprobar qué ve sin pedirle la contraseña.
 Los permisos se dan a **roles** y los roles a usuarios. Hay dos clases de permisos.
 
 **Globales** (*Administración → Roles*, permiso *Gestionar roles*):
+
+![Roles](img/roles.png)
 
 | Permiso | Permite |
 | --- | --- |
@@ -146,6 +150,8 @@ env` debe mostrar las `CM_LDAP__*`.
 
 No se puede borrar un servidor ni una credencial que use alguna conexión.
 
+![Conexiones](img/conexiones.png)
+
 **Usa un usuario de solo lectura** en la fuente. La aplicación ya abre las sesiones en modo de
 solo lectura en PostgreSQL y MySQL, y solo admite sentencias `SELECT`/`WITH`, pero en Oracle no
 hay sesiones de solo lectura: sus permisos son la única garantía.
@@ -184,6 +190,8 @@ hay sesiones de solo lectura: sus permisos son la única garantía.
   `cm_diagnostico`, que puede aparecer en la auditoría de la BBDD de origen.
 - **Probar conexión** añade el usuario y la contraseña, el esquema por defecto y la lectura del
   catálogo (tablas visibles).
+
+![Resultado de «Probar conexión»](img/probar-conexion.png)
 
 Cada paso que falla trae la causa probable y qué revisar. Recuerda que `localhost` es el propio
 contenedor de la aplicación, no el servidor anfitrión.
@@ -235,6 +243,8 @@ Con *Activar la seguridad de fila*, cada usuario solo ve las filas que le corres
 
 Un usuario ve las filas que cumplen **todas** las reglas de **alguno** de sus roles; con varios
 roles, la unión. **Sin ninguna regla que le aplique, no ve nada.**
+
+![Seguridad de fila con una tabla de mapeo](img/seguridad.png)
 
 Ejemplo: tabla interna «Delegados» con las columnas `usuario` y `provincia`, y una regla para
 *Todos los usuarios*: `provincia` IN (tabla «Delegados», columna del usuario `usuario`, columna de
@@ -301,6 +311,8 @@ Cada llamada con un token queda en la auditoría (`api.call`), salvo con `CM_AUD
 *Administración → Auditoría* (permiso *Ver auditoría*) muestra, con filtros por usuario, acción,
 resultado, objeto y fechas:
 
+![Auditoría](img/auditoria.png)
+
 - inicios y cierres de sesión (los fallidos, con el motivo) y cambios de contraseña;
 - todos los cambios de administración: usuarios, roles, permisos, conexiones, seguridad de datos y
   tokens;
@@ -318,6 +330,8 @@ Lo ven quienes tienen *Ver auditoría* y se puede compartir con otros roles.
 ## Estado del sistema y diagnóstico
 
 *Administración → Estado del sistema* (permiso *Gestionar conexiones*) comprueba a la vez:
+
+![Estado del sistema](img/estado.png)
 
 | Apartado | Qué comprueba |
 | --- | --- |

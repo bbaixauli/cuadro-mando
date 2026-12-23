@@ -13,9 +13,23 @@ Gestión en GitHub: un **milestone** por fase, **issues** por funcionalidad (ép
 
 - Tests unitarios del código nuevo; integración si toca BBDD/LDAP/Redis; E2E Playwright si añade flujo de UI.
 - Migración Alembic probada en PostgreSQL **y** Oracle.
-- Lint/format (ruff, mypy, eslint, prettier) y CI en verde.
+- Lint/format (ruff, mypy, oxlint, prettier) y CI en verde.
 - Eventos de auditoría añadidos cuando aplique.
-- Documentación actualizada (OpenAPI, `docs/`).
+- Documentación actualizada (OpenAPI, `docs/`; ver [índice de la documentación](README.md)).
+
+## Estado
+
+Este documento es el plan inicial; el seguimiento vivo está en las issues y milestones de GitHub.
+A diciembre de 2026:
+
+- **M0–M7 terminadas**: todas las issues #1–#37 cerradas.
+- **Trabajo posterior cerrado**: política de envío de datos al LLM (#81), arreglos de despliegue en
+  Windows y del paso de variables del `.env` (#83, #85), errores completos de la fuente (#88), Oracle
+  por SID (#90), diagnóstico de integraciones externas (#92), ejecución con parámetros desde la
+  cabecera de la consulta (#95) y documentación (#87).
+- **Abiertas**: volumen de datasets del planificador (#105), estilos configurables (#96), cambios en
+  la administración (#98) y nuevos mecanismos de exportación (#100).
+- **Futuro** (#38–#41): sin planificar.
 
 ## Fases y backlog
 
@@ -39,7 +53,7 @@ Gestión en GitHub: un **milestone** por fase, **issues** por funcionalidad (ép
 13. (#13) Servidores de BBDD, credenciales compartidas (cifradas) y conexiones; test de conexión.
 14. (#14) Conectores Oracle, PostgreSQL y MariaDB/MySQL (TLS, CA, *timeout*, *fetch* por lotes) con tests de integración.
 15. (#15) Explorador de esquemas (tablas/columnas) con caché.
-16. (#16) Definición de consultas: editor SQL (Monaco), validación solo lectura (sqlglot), parámetros de origen, vista previa limitada.
+16. (#16) Definición de consultas: editor SQL (CodeMirror), validación solo lectura (sqlglot), parámetros de origen, vista previa limitada.
 17. (#17) Almacén de datasets: snapshots Parquet + capa de consulta DuckDB (filtros, orden, paginación, agregaciones).
 18. (#18) Ejecución planificada (scheduler + workers Dramatiq/Redis), historial de ejecuciones, retención simple.
 19. (#19) Ejecución bajo demanda configurable por consulta, con *rate limit* y concurrencia por conexión.

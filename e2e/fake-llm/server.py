@@ -99,7 +99,7 @@ def _content(use_case: str, body: dict[str, Any]) -> str:
 
 
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, format: str, *args: Any) -> None:
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 (firma de la clase base)
         pass
 
     def _send(self, status: int, payload: dict[str, Any]) -> None:
@@ -143,4 +143,4 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104 (contenedor de pruebas)
