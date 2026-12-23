@@ -923,6 +923,7 @@ export const es = {
       rows: 'Filas',
       values: 'Valores',
       version: 'Versión',
+      retention: 'Se conserva',
     },
     status: {
       queued: 'En cola',
@@ -946,6 +947,26 @@ export const es = {
       intervalHelp: 'Tiempo mínimo entre dos ejecuciones bajo demanda',
       save: 'Aplicar',
       saved: 'Ejecución bajo demanda actualizada',
+    },
+    retention: {
+      title: 'Retención de resultados',
+      help: 'Qué resultados correctos se guardan. Siempre los últimos indicados; además, el último de cada uno de los días, semanas y meses más recientes con resultados (retención Abuelo-Padre-Hijo). Los días se cuentan en la zona horaria de la planificación.',
+      useDefault: 'Usar la retención general',
+      fields: {
+        last: 'Últimos',
+        daily: 'Días',
+        weekly: 'Semanas',
+        monthly: 'Meses',
+      },
+      save: 'Aplicar retención',
+      saved: 'Retención actualizada',
+      applyNow: 'Al aplicar se borran los resultados que ya no se conserven.',
+      reasons: {
+        last: 'Últimos',
+        daily: 'Diaria',
+        weekly: 'Semanal',
+        monthly: 'Mensual',
+      },
     },
   },
   run: {

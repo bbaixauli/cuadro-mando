@@ -14,6 +14,8 @@ from typing import Annotated
 from pydantic import BaseModel, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from cuadro_mando.datasets.retention import RetentionPolicy
+
 
 class DatabaseSettings(BaseModel):
     """BBDD interna (metadatos): PostgreSQL u Oracle ≥ 19c."""
@@ -326,7 +328,22 @@ class DatasetsSettings(BaseModel):
     """Snapshots de consultas y consultas sobre ellos (DuckDB)."""
 
     keep_snapshots: int = Field(
-        default=3, ge=1, le=1000, description="Snapshots correctos que se conservan por dataset."
+        default=3,
+        ge=1,
+        le=1000,
+        description="Snapshots correctos más recientes que se conservan siempre por consulta.",
+    )
+    retention_daily: int = Field(
+        default=0,
+        ge=0,
+        le=3660,
+        description="Retención diaria: el último snapshot de cada uno de estos días más recientes.",
+    )
+    retention_weekly: int = Field(
+        default=0, ge=0, le=520, description="Retención semanal: el último de cada semana (ISO)."
+    )
+    retention_monthly: int = Field(
+        default=0, ge=0, le=1200, description="Retención mensual: el último de cada mes."
     )
     query_max_rows: int = Field(
         default=10_000, ge=1, le=1_000_000, description="Filas como máximo por consulta."
@@ -343,6 +360,16 @@ class DatasetsSettings(BaseModel):
     export_max_rows: int = Field(
         default=1_000_000, ge=1, le=50_000_000, description="Filas como máximo por exportación."
     )
+
+    def retention(self) -> RetentionPolicy:
+        """Política de retención general (la de las consultas que no definen la suya)."""
+        return RetentionPolicy(
+            last=self.keep_snapshots,
+            daily=self.retention_daily,
+            weekly=self.retention_weekly,
+            monthly=self.retention_monthly,
+        )
+
     export_sync_max_rows: int = Field(
         default=100_000,
         ge=0,

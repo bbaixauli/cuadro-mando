@@ -31,6 +31,11 @@ const detail: QueryDetail = {
   on_demand: false,
   on_demand_interval: 300,
   version: 1,
+  retention: {
+    custom: false,
+    policy: { last: 3, daily: 0, weekly: 0, monthly: 0 },
+    default: { last: 3, daily: 0, weekly: 0, monthly: 0 },
+  },
   dataset_id: null,
 }
 
@@ -328,5 +333,45 @@ describe('planificación de consultas', () => {
 
     await userEvent.click(within(suya!).getByRole('button', { name: 'Cancelar' }))
     expect(await within(tabla).findByText('Cancelada')).toBeInTheDocument()
+  })
+
+  it('define una retención propia y muestra por qué se conserva cada resultado', async () => {
+    const requests = mockFetch(
+      api({
+        'GET /api/v1/queries/7/runs': () =>
+          jsonResponse([
+            snapshot({ id: 5, retention: ['last', 'daily'] }),
+            snapshot({ id: 4, retention: ['monthly'] }),
+          ]),
+        'PATCH /api/v1/queries/7': async (r) => {
+          const body = await r.json()
+          return jsonResponse({
+            ...detail,
+            updated_at: '2026-12-02T10:00:00Z',
+            retention: { ...detail.retention, custom: true, policy: body.retention },
+          })
+        },
+      }),
+    )
+    renderApp({ path: '/consultas/7' })
+    await openTab()
+
+    const historial = await screen.findByRole('table', { name: 'Historial de ejecuciones' })
+    const filas = within(historial).getAllByRole('row').slice(1)
+    expect(filas[0]).toHaveTextContent('ÚltimosDiaria')
+    expect(filas[1]).toHaveTextContent('Mensual')
+
+    const dias = screen.getByRole('textbox', { name: 'Días' })
+    expect(dias).toBeDisabled()
+    await userEvent.click(screen.getByRole('switch', { name: 'Usar la retención general' }))
+    await userEvent.clear(dias)
+    await userEvent.type(dias, '7')
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar retención' }))
+
+    expect(await screen.findByText('Retención actualizada')).toBeInTheDocument()
+    const patch = requests.find((r) => r.method === 'PATCH')!
+    expect(await patch.json()).toEqual({
+      retention: { last: 3, daily: 7, weekly: 0, monthly: 0 },
+    })
   })
 })

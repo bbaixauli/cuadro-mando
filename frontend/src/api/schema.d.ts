@@ -3282,6 +3282,7 @@ export interface components {
             permissions: components["schemas"]["ObjectPermission"][];
             /** Version */
             version: number;
+            retention: components["schemas"]["RetentionOut"];
             /** Sql */
             sql: string;
             /** Parameters */
@@ -3331,6 +3332,8 @@ export interface components {
             on_demand?: boolean | null;
             /** On Demand Interval */
             on_demand_interval?: number | null;
+            /** @description Retención propia de los snapshots; `null` explícito vuelve a la general. No crea versión. Se aplica al momento. */
+            retention?: components["schemas"]["RetentionIn"] | null;
         };
         /** QueryVersionDetail */
         QueryVersionDetail: {
@@ -3391,6 +3394,47 @@ export interface components {
             /** Source Type */
             source_type: string;
         };
+        /**
+         * RetentionIn
+         * @description Retención de los snapshots: ver ``cuadro_mando.datasets.retention``.
+         */
+        RetentionIn: {
+            /**
+             * Last
+             * @description Últimos snapshots correctos, siempre.
+             */
+            last: number;
+            /**
+             * Daily
+             * @description Días (el último de cada uno).
+             * @default 0
+             */
+            daily: number;
+            /**
+             * Weekly
+             * @description Semanas ISO (el último de cada).
+             * @default 0
+             */
+            weekly: number;
+            /**
+             * Monthly
+             * @description Meses (el último de cada uno).
+             * @default 0
+             */
+            monthly: number;
+        };
+        /** RetentionOut */
+        RetentionOut: {
+            /** Custom */
+            custom: boolean;
+            policy: components["schemas"]["RetentionIn"];
+            default: components["schemas"]["RetentionIn"];
+        };
+        /**
+         * RetentionReason
+         * @enum {string}
+         */
+        RetentionReason: "last" | "daily" | "weekly" | "monthly";
         /** RoleCreate */
         RoleCreate: {
             /** Name */
@@ -3594,6 +3638,11 @@ export interface components {
             attempt: number;
             /** Error */
             error: string | null;
+            /**
+             * Retention
+             * @description Por qué se conserva (últimos, diaria, semanal, mensual): ver la retención de la consulta. Vacío en los que no son correctos.
+             */
+            retention?: components["schemas"]["RetentionReason"][];
             /**
              * Progress Rows
              * @description Filas escritas hasta ahora (solo en ejecuciones en curso).
@@ -3931,6 +3980,11 @@ export interface components {
             attempt: number;
             /** Error */
             error: string | null;
+            /**
+             * Retention
+             * @description Por qué se conserva (últimos, diaria, semanal, mensual): ver la retención de la consulta. Vacío en los que no son correctos.
+             */
+            retention?: components["schemas"]["RetentionReason"][];
         };
         /**
          * SnapshotStatus

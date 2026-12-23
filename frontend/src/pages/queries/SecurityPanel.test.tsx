@@ -25,6 +25,11 @@ const detail: QueryDetail = {
   on_demand: false,
   on_demand_interval: 300,
   version: 1,
+  retention: {
+    custom: false,
+    policy: { last: 3, daily: 0, weekly: 0, monthly: 0 },
+    default: { last: 3, daily: 0, weekly: 0, monthly: 0 },
+  },
   dataset_id: 11,
 }
 

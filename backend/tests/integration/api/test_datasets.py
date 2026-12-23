@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -236,3 +237,56 @@ def test_dataset_sin_datos(
     respuesta = autor.post(f"/api/v1/datasets/{dataset_id}/query", json={})
     assert respuesta.status_code == 409
     assert respuesta.json()["error"]["code"] == "no_snapshot"
+
+
+def test_retencion_abuelo_padre_hijo_por_consulta(
+    app: FastAPI,
+    migrated_engine: Engine,
+    autor: TestClient,
+    consulta: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    url = f"/api/v1/queries/{consulta['id']}"
+    assert consulta["retention"] == {
+        "custom": False,
+        "policy": {"last": 3, "daily": 0, "weekly": 0, "monthly": 0},
+        "default": {"last": 3, "daily": 0, "weekly": 0, "monthly": 0},
+    }
+    # Con muchos «últimos» no se borra nada mientras se preparan los datos.
+    cambio = autor.patch(url, json={"retention": {"last": 50}})
+    assert cambio.status_code == 200, cambio.text
+    assert cambio.json()["retention"]["custom"] is True
+    assert cambio.json()["version"] == 1  # la retención no es parte de la definición
+
+    ids = [_materialize(app, migrated_engine, consulta["id"]).id for _ in range(5)]
+    # Fechas: dos el 1 de marzo, uno el 2, uno el 3 y el último el 10 (UTC, mediodía).
+    fechas = [(1, 9), (1, 12), (2, 12), (3, 12), (10, 12)]
+    with Session(migrated_engine) as db, db.begin():
+        for snapshot_id, (dia, hora) in zip(ids, fechas, strict=True):
+            db.get_one(DatasetSnapshot, snapshot_id).started_at = dt.datetime(
+                2026, 3, dia, hora, tzinfo=dt.UTC
+            )
+
+    # Se aplica al guardar: el último y el último de cada uno de los 3 días más recientes.
+    cambio = autor.patch(url, json={"retention": {"last": 1, "daily": 3}})
+    assert cambio.status_code == 200, cambio.text
+    runs = autor.get(f"{url}/runs").json()
+    assert [(r["id"], r["retention"]) for r in runs] == [
+        (ids[4], ["last", "daily"]),
+        (ids[3], ["daily"]),
+        (ids[2], ["daily"]),
+    ]
+    ficheros = sorted(p.name for p in (tmp_path / "datasets").rglob("*.parquet"))
+    assert ficheros == sorted(f"{i}.parquet" for i in ids[2:])
+
+    dataset_id = _dataset_id(autor, consulta["id"])
+    snapshots = autor.get(f"/api/v1/datasets/{dataset_id}/snapshots").json()
+    assert snapshots[1]["retention"] == ["daily"]
+
+    # «null» vuelve a la general (los 3 últimos).
+    vuelta = autor.patch(url, json={"retention": None})
+    assert vuelta.json()["retention"]["custom"] is False
+    assert len(autor.get(f"{url}/runs").json()) == 3
+
+    invalida = autor.patch(url, json={"retention": {"last": 0}})
+    assert invalida.status_code == 422

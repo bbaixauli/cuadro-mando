@@ -286,7 +286,32 @@ Las consultas se ejecutan en segundo plano, en los **workers**, y su resultado s
   30 s a 15 min).
 - **Historial**: cada ejecución con su origen, quién la lanzó, valores, duración, filas y error. Una
   ejecución en cola o en curso se puede cancelar.
-- Se conservan los últimos `CM_DATASETS__KEEP_SNAPSHOTS` resultados correctos de cada dataset (3).
+- **Historial de versiones** de cada consulta (pestaña *Historial*): quién cambió qué y cuándo,
+  con restauración. Ver [Versiones](manual-usuario.md#versiones).
+
+### Retención de resultados
+
+Cada consulta conserva sus resultados correctos según una política **Abuelo-Padre-Hijo**:
+
+| Variable | Por defecto | Qué conserva |
+| --- | --- | --- |
+| `CM_DATASETS__KEEP_SNAPSHOTS` | 3 | Los últimos resultados, siempre |
+| `CM_DATASETS__RETENTION_DAILY` | 0 | El último de cada uno de los N días más recientes con resultados |
+| `CM_DATASETS__RETENTION_WEEKLY` | 0 | El último de cada una de las N semanas (de lunes a domingo) |
+| `CM_DATASETS__RETENTION_MONTHLY` | 0 | El último de cada uno de los N meses |
+
+- Por defecto solo se guardan los 3 últimos, como hasta ahora. Una política habitual para
+  consultas diarias es 3 últimos, 7 días, 4 semanas y 12 meses: unos 25 resultados por consulta.
+- Los periodos se cuentan entre los que **tienen resultados**: si una consulta deja de ejecutarse,
+  su historial no se borra con el tiempo. Los días se cuentan en la zona horaria de la
+  planificación de la consulta (o `CM_WORKER__TIMEZONE`).
+- Quien edita una consulta puede darle una retención propia en *Planificación → Retención de
+  resultados*. Se aplica al momento: se borran los resultados que dejan de conservarse.
+- La retención se aplica tras cada ejecución. Las ejecuciones fallidas se guardan mientras sean
+  más recientes que el más antiguo de los últimos resultados correctos.
+- El historial de ejecuciones indica por qué se conserva cada resultado (*Últimos*, *Diaria*,
+  *Semanal*, *Mensual*). Calcula el disco multiplicando el tamaño de un resultado por los que se
+  conservan.
 
 Si las ejecuciones se quedan en cola, revisa *Estado del sistema → Workers y planificador*.
 

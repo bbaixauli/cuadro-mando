@@ -14,6 +14,7 @@ export type ValidateResult = components['schemas']['ValidateResult']
 export type PreviewRequest = components['schemas']['PreviewRequest']
 export type PreviewResult = components['schemas']['PreviewResult']
 export type ObjectPermission = components['schemas']['ObjectPermission']
+export type RetentionIn = components['schemas']['RetentionIn']
 export type QueryVersionSummary = components['schemas']['QueryVersionSummary']
 export type QueryVersionDetail = components['schemas']['QueryVersionDetail']
 

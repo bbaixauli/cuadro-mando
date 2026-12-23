@@ -17,12 +17,15 @@ import {
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconDeviceFloppy, IconPlayerStop, IconTrash } from '@tabler/icons-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../../api/auth'
-import { type QueryDetail, useSaveQuery } from '../../api/savedQueries'
+import { type QueryDetail, type RetentionIn, useSaveQuery } from '../../api/savedQueries'
 import {
   isActive,
+  type RetentionReason,
+  runsKey,
   type Schedule,
   type Snapshot,
   type SnapshotStatus,
@@ -93,6 +96,7 @@ export function SchedulePanel({ query }: Props) {
           />
         )}
       </Card>
+      <RetentionForm key={`retention-${query.updated_at}`} query={query} canEdit={canEdit} />
       <RunHistory query={query} canEdit={canEdit} />
     </Stack>
   )
@@ -154,6 +158,101 @@ function OnDemandForm({ query }: Props) {
         </Alert>
       )}
     </Card>
+  )
+}
+
+const RETENTION_FIELDS = ['last', 'daily', 'weekly', 'monthly'] as const
+
+/** Retención de los resultados: la general o una propia (Abuelo-Padre-Hijo). */
+function RetentionForm({ query, canEdit }: Props & { canEdit: boolean }) {
+  const { t } = useTranslation()
+  const save = useSaveQuery()
+  const queryClient = useQueryClient()
+  const { retention } = query
+  const [useDefault, setUseDefault] = useState(!retention.custom)
+  const [values, setValues] = useState<RetentionIn>(retention.policy)
+  const shown = useDefault ? retention.default : values
+  const changed =
+    useDefault !== !retention.custom ||
+    (!useDefault && RETENTION_FIELDS.some((f) => values[f] !== retention.policy[f]))
+  const apply = () =>
+    save.mutate(
+      { id: query.id, body: { retention: useDefault ? null : values } },
+      {
+        onSuccess: () => {
+          void queryClient.invalidateQueries({ queryKey: runsKey(query.id) })
+          notifications.show({ color: 'green', message: t('schedule.retention.saved') })
+        },
+      },
+    )
+  return (
+    <Card withBorder>
+      <Title order={4} mb="xs">
+        {t('schedule.retention.title')}
+      </Title>
+      <Text size="sm" c="dimmed" mb="sm">
+        {t('schedule.retention.help')}
+      </Text>
+      <Stack gap="sm">
+        <Switch
+          label={t('schedule.retention.useDefault')}
+          checked={useDefault}
+          onChange={(e) => setUseDefault(e.currentTarget.checked)}
+          disabled={!canEdit}
+        />
+        <Group align="end">
+          {RETENTION_FIELDS.map((field) => (
+            <NumberInput
+              key={field}
+              label={t(`schedule.retention.fields.${field}`)}
+              value={shown[field] ?? 0}
+              onChange={(v) =>
+                setValues((current) => ({ ...current, [field]: typeof v === 'number' ? v : 0 }))
+              }
+              min={field === 'last' ? 1 : 0}
+              max={field === 'last' ? 1000 : 3660}
+              disabled={useDefault || !canEdit}
+              w={150}
+            />
+          ))}
+          {canEdit && (
+            <Button
+              variant="light"
+              leftSection={<IconDeviceFloppy size={16} />}
+              onClick={apply}
+              loading={save.isPending}
+              disabled={!changed}
+            >
+              {t('schedule.retention.save')}
+            </Button>
+          )}
+        </Group>
+        {canEdit && changed && (
+          <Text size="xs" c="dimmed">
+            {t('schedule.retention.applyNow')}
+          </Text>
+        )}
+      </Stack>
+      {save.error && (
+        <Alert color="red" mt="sm">
+          {errorMessage(save.error, t)}
+        </Alert>
+      )}
+    </Card>
+  )
+}
+
+function RetentionBadges({ reasons }: { reasons: RetentionReason[] }) {
+  const { t } = useTranslation()
+  if (reasons.length === 0) return <>—</>
+  return (
+    <Group gap={4}>
+      {reasons.map((r) => (
+        <Badge key={r} size="xs" variant="outline" color="gray">
+          {t(`schedule.retention.reasons.${r}`)}
+        </Badge>
+      ))}
+    </Group>
   )
 }
 
@@ -354,6 +453,7 @@ function RunHistory({ query, canEdit }: HistoryProps) {
                 <Table.Th>{t('schedule.columns.rows')}</Table.Th>
                 {query.parameters.length > 0 && <Table.Th>{t('schedule.columns.values')}</Table.Th>}
                 <Table.Th>{t('schedule.columns.version')}</Table.Th>
+                <Table.Th>{t('schedule.columns.retention')}</Table.Th>
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
@@ -399,6 +499,9 @@ function RunHistory({ query, canEdit }: HistoryProps) {
                     </Table.Td>
                   )}
                   <Table.Td>{s.query_version === null ? '—' : `v${s.query_version}`}</Table.Td>
+                  <Table.Td>
+                    <RetentionBadges reasons={s.retention ?? []} />
+                  </Table.Td>
                   <Table.Td>
                     {canCancel(s) && (
                       <Button

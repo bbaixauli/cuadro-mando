@@ -54,6 +54,8 @@ class SavedQuery(IdMixin, TimestampMixin, Base):
     """Segundos mínimos entre ejecuciones bajo demanda (*rate limit* por consulta)."""
     version: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
     """Número de la versión actual de la definición (ver ``SavedQueryVersion``)."""
+    retention: Mapped[dict[str, int] | None] = mapped_column(PortableJSON())
+    """Retención propia de sus snapshots (``RetentionPolicy.to_json``); ``None``: la general."""
 
     connection: Mapped[DbConnection] = relationship()
     owner: Mapped[User | None] = relationship()

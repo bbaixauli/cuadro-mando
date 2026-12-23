@@ -55,7 +55,8 @@ diagnóstico; en producción no hace falta publicarla, porque el frontend ya la 
 - 2 CPU y 4 GB de RAM para empezar; más memoria si hay consultas grandes (DuckDB usa hasta
   `CM_DATASETS__DUCKDB_MEMORY_LIMIT` por proceso) o muchos workers.
 - Disco para los datasets: cada consulta guarda sus últimos `CM_DATASETS__KEEP_SNAPSHOTS` resultados
-  (3).
+  (3), más los que conserve la retención diaria, semanal y mensual si se activa (ver
+  [Retención de resultados](manual-administracion.md#retención-de-resultados)).
 - Acceso de red desde los contenedores a las fuentes de datos, al LDAP y al LiteLLM, si se usan.
 
 ## Instalación

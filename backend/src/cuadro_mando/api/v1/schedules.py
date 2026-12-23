@@ -37,7 +37,8 @@ from cuadro_mando.api.v1.queries import (
 from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType, AuditResult
 from cuadro_mando.auth.authz import object_permissions
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principal
-from cuadro_mando.datasets.snapshots import dataset_for_query, queue_snapshot
+from cuadro_mando.datasets.retention import RetentionReason
+from cuadro_mando.datasets.snapshots import dataset_for_query, dataset_retention, queue_snapshot
 from cuadro_mando.db.models import (
     Dataset,
     DatasetSnapshot,
@@ -235,11 +236,15 @@ class RunOut(SnapshotOut):
     )
 
 
-def _runs_out(jobs: Jobs, snapshots: list[DatasetSnapshot]) -> list[RunOut]:
+def _runs_out(
+    jobs: Jobs,
+    snapshots: list[DatasetSnapshot],
+    reasons: dict[int, set[RetentionReason]] | None = None,
+) -> list[RunOut]:
     running = [s.id for s in snapshots if s.status == SnapshotStatus.RUNNING]
     progress = jobs.progress(running)
     return [
-        RunOut(**SnapshotOut.of(s).model_dump(), progress_rows=progress.get(s.id))
+        RunOut(**SnapshotOut.of(s, reasons).model_dump(), progress_rows=progress.get(s.id))
         for s in snapshots
     ]
 
@@ -350,6 +355,7 @@ def list_runs(
     request: Request,
     query_id: int,
     db: SessionDep,
+    settings: SettingsDep,
     _: QueryViewer,
     limit: Annotated[int, Query(ge=1, le=200)] = 20,
 ) -> list[RunOut]:
@@ -360,7 +366,13 @@ def list_runs(
         .order_by(DatasetSnapshot.started_at.desc(), DatasetSnapshot.id.desc())
         .limit(limit)
     )
-    return _runs_out(request.app.state.jobs, list(snapshots))
+    dataset = db.scalar(select(Dataset).where(Dataset.query_id == query_id))
+    reasons = (
+        dataset_retention(db, dataset, settings.datasets, settings.worker.timezone)
+        if dataset
+        else {}
+    )
+    return _runs_out(request.app.state.jobs, list(snapshots), reasons)
 
 
 @router.post(

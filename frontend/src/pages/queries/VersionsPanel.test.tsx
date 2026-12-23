@@ -33,6 +33,11 @@ const detail = (over: Partial<QueryDetail> = {}): QueryDetail => ({
   on_demand: false,
   on_demand_interval: 300,
   version: 2,
+  retention: {
+    custom: false,
+    policy: { last: 3, daily: 0, weekly: 0, monthly: 0 },
+    default: { last: 3, daily: 0, weekly: 0, monthly: 0 },
+  },
   dataset_id: null,
   ...over,
 })

@@ -37,9 +37,12 @@ from cuadro_mando.auth.permissions import (
     Permission,
     Principal,
 )
+from cuadro_mando.config import Settings
 from cuadro_mando.connections import pool_for
 from cuadro_mando.connectors.errors import ConnectionInactiveError, SourceError
-from cuadro_mando.datasets.snapshots import delete_files
+from cuadro_mando.datasets.retention import RetentionPolicy
+from cuadro_mando.datasets.snapshots import delete_files, prune, retention_for
+from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import (
     Dataset,
     DbConnection,
@@ -134,6 +137,31 @@ class QueryCreate(_ParametersMixin):
     on_demand_interval: Annotated[int, OnDemandInterval] = 300
 
 
+class RetentionIn(BaseModel):
+    """Retención de los snapshots: ver ``cuadro_mando.datasets.retention``."""
+
+    last: int = Field(ge=1, le=1000, description="Últimos snapshots correctos, siempre.")
+    daily: int = Field(default=0, ge=0, le=3660, description="Días (el último de cada uno).")
+    weekly: int = Field(default=0, ge=0, le=520, description="Semanas ISO (el último de cada).")
+    monthly: int = Field(default=0, ge=0, le=1200, description="Meses (el último de cada uno).")
+
+    def policy(self) -> RetentionPolicy:
+        return RetentionPolicy(self.last, self.daily, self.weekly, self.monthly)
+
+    @classmethod
+    def of(cls, policy: RetentionPolicy) -> RetentionIn:
+        return cls(**policy.to_json())
+
+
+class RetentionOut(BaseModel):
+    custom: bool
+    """Si la consulta tiene retención propia (si no, usa la general)."""
+    policy: RetentionIn
+    """La que se aplica."""
+    default: RetentionIn
+    """La general (``CM_DATASETS__KEEP_SNAPSHOTS`` y ``CM_DATASETS__RETENTION_*``)."""
+
+
 class QueryUpdate(_ParametersMixin):
     name: Annotated[str, Name] | None = None
     description: Annotated[str, Description] | None = None
@@ -143,6 +171,11 @@ class QueryUpdate(_ParametersMixin):
     columns: Columns | None = None
     on_demand: bool | None = None
     on_demand_interval: Annotated[int, OnDemandInterval] | None = None
+    retention: RetentionIn | None = Field(
+        default=None,
+        description="Retención propia de los snapshots; `null` explícito vuelve a la general. "
+        "No crea versión. Se aplica al momento.",
+    )
 
 
 class ConnectionRef(BaseModel):
@@ -171,6 +204,7 @@ class QuerySummary(BaseModel):
 class QueryDetail(QuerySummary):
     version: int
     """Versión actual de la definición."""
+    retention: RetentionOut
     sql: str
     parameters: list[ParameterDef]
     columns: list[ColumnMeta]
@@ -318,7 +352,19 @@ def _summary_fields(query: SavedQuery, permissions: frozenset[ObjectPermission])
     }
 
 
-def _detail(db: Session, principal: Principal, query: SavedQuery) -> QueryDetail:
+def _retention(query: SavedQuery, settings: Settings) -> RetentionOut:
+    default = settings.datasets.retention()
+    policy = RetentionPolicy.from_json(query.retention) if query.retention else default
+    return RetentionOut(
+        custom=query.retention is not None,
+        policy=RetentionIn.of(policy),
+        default=RetentionIn.of(default),
+    )
+
+
+def _detail(
+    db: Session, principal: Principal, query: SavedQuery, settings: Settings
+) -> QueryDetail:
     permissions = object_permissions(db, principal, ObjectType.QUERY, query.id)
     return QueryDetail(
         **_summary_fields(query, permissions),
@@ -328,8 +374,20 @@ def _detail(db: Session, principal: Principal, query: SavedQuery) -> QueryDetail
         on_demand=query.on_demand,
         on_demand_interval=query.on_demand_interval,
         version=query.version,
+        retention=_retention(query, settings),
         dataset_id=db.scalar(select(Dataset.id).where(Dataset.query_id == query.id)),
     )
+
+
+def _apply_retention(db: Session, storage: Storage, query: SavedQuery, settings: Settings) -> None:
+    """Aplica al momento la retención de la consulta a sus snapshots."""
+    dataset = db.scalar(select(Dataset).where(Dataset.query_id == query.id))
+    if dataset is None:
+        return
+    policy, tz = retention_for(db, query, settings.datasets, settings.worker.timezone)
+    removed = prune(db, storage, dataset, policy, tz)
+    if removed:
+        log.info("retencion_aplicada", consulta=query.name, borrados=removed)
 
 
 def _get(db: Session, query_id: int) -> SavedQuery:
@@ -384,7 +442,7 @@ def list_queries(db: SessionDep, principal: CurrentPrincipal) -> list[QuerySumma
     responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
 )
 def create_query(
-    body: QueryCreate, db: SessionDep, actor: QueryCreator, audit: AuditDep
+    body: QueryCreate, db: SessionDep, settings: SettingsDep, actor: QueryCreator, audit: AuditDep
 ) -> QueryDetail:
     connection = _connection(db, body.connection_id)
     _check(analyze(body.sql, ServerEngine(connection.server.engine)), body.parameters)
@@ -406,7 +464,7 @@ def create_query(
     versions.record(db, query, actor.username)
     _audit(audit, AuditAction.QUERY_CREATE, actor, query, {"connection": connection.name})
     log.info("consulta_creada", consulta=query.name, por=actor.username)
-    return _detail(db, actor, query)
+    return _detail(db, actor, query, settings)
 
 
 @router.post("/validate", response_model=ValidateResult, summary="Validar el SQL de una consulta")
@@ -530,8 +588,10 @@ def preview_query(  # noqa: PLR0917 (petición, cuerpo y dependencias)
     summary="Obtener una consulta",
     responses={404: {"model": ErrorResponse}},
 )
-def get_query(query_id: int, db: SessionDep, principal: QueryViewer) -> QueryDetail:
-    return _detail(db, principal, _get(db, query_id))
+def get_query(
+    query_id: int, db: SessionDep, settings: SettingsDep, principal: QueryViewer
+) -> QueryDetail:
+    return _detail(db, principal, _get(db, query_id), settings)
 
 
 @router.patch(
@@ -544,8 +604,14 @@ def get_query(query_id: int, db: SessionDep, principal: QueryViewer) -> QueryDet
         422: {"model": ErrorResponse},
     },
 )
-def update_query(
-    query_id: int, body: QueryUpdate, db: SessionDep, actor: QueryEditor, audit: AuditDep
+def update_query(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
+    request: Request,
+    query_id: int,
+    body: QueryUpdate,
+    db: SessionDep,
+    settings: SettingsDep,
+    actor: QueryEditor,
+    audit: AuditDep,
 ) -> QueryDetail:
     query = _get(db, query_id)
     before = versions.definition(query)
@@ -580,8 +646,12 @@ def update_query(
         query.on_demand = body.on_demand
     if body.on_demand_interval is not None:
         query.on_demand_interval = body.on_demand_interval
+    if "retention" in changes:
+        query.retention = body.retention.policy().to_json() if body.retention else None
     db.flush()
     created = versions.bump(db, query, before, actor.username)
+    if "retention" in changes:
+        _apply_retention(db, request.app.state.storage, query, settings)
     detail: dict[str, Any] = {"changes": sorted(changes)}
     if created is not None:
         detail["version"] = created.version
@@ -589,7 +659,7 @@ def update_query(
     log.info(
         "consulta_modificada", consulta=query.name, cambios=sorted(changes), por=actor.username
     )
-    return _detail(db, actor, query)
+    return _detail(db, actor, query, settings)
 
 
 @router.delete(
@@ -699,8 +769,13 @@ def get_query_version(
         422: {"model": ErrorResponse},
     },
 )
-def restore_query_version(
-    query_id: int, number: int, db: SessionDep, actor: QueryEditor, audit: AuditDep
+def restore_query_version(  # noqa: PLR0917 (ruta y dependencias)
+    query_id: int,
+    number: int,
+    db: SessionDep,
+    settings: SettingsDep,
+    actor: QueryEditor,
+    audit: AuditDep,
 ) -> QueryDetail:
     query = _get(db, query_id)
     version = _get_version(db, query, number)
@@ -731,4 +806,4 @@ def restore_query_version(
         {"restored": number, "version": created.version if created else query.version},
     )
     log.info("consulta_restaurada", consulta=query.name, version=number, por=actor.username)
-    return _detail(db, actor, query)
+    return _detail(db, actor, query, settings)

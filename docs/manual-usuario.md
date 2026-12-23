@@ -100,8 +100,12 @@ aplicación la lanza en segundo plano y guarda el resultado.
 - **Ejecutar**: lanza la consulta ahora. Si tiene parámetros, pide sus valores, con los de la
   planificación ya puestos. Quien solo tiene permiso de ejecución puede lanzarla si la consulta
   admite **ejecución bajo demanda**, y no más de una vez cada cierto tiempo.
+- **Retención de resultados**: por defecto se guardan los últimos resultados (la retención
+  general). Quien edita puede conservar además el último de cada día, semana y mes, para poder
+  consultar cómo estaban los datos en el pasado. Al aplicarla se borran los resultados que dejan de
+  conservarse. Ver [Retención de resultados](manual-administracion.md#retención-de-resultados).
 - **Historial de ejecuciones**: cada ejecución con su estado, quién o qué la lanzó, los valores,
-  la duración, las filas y la versión de la consulta con que se hizo. Una ejecución en cola o en
+  la duración, las filas, la versión de la consulta con que se hizo y por qué se conserva. Una ejecución en cola o en
   curso se puede cancelar. Si una falla, los cuadros siguen mostrando el último resultado correcto.
 
 ### Versiones

@@ -15666,6 +15666,9 @@
             "type": "integer",
             "title": "Version"
           },
+          "retention": {
+            "$ref": "#/components/schemas/RetentionOut"
+          },
           "sql": {
             "type": "string",
             "title": "Sql"
@@ -15714,6 +15717,7 @@
           "updated_at",
           "permissions",
           "version",
+          "retention",
           "sql",
           "parameters",
           "columns",
@@ -15887,6 +15891,17 @@
               }
             ],
             "title": "On Demand Interval"
+          },
+          "retention": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetentionIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Retención propia de los snapshots; `null` explícito vuelve a la general. No crea versión. Se aplica al momento."
           }
         },
         "type": "object",
@@ -16069,6 +16084,78 @@
           "source_type"
         ],
         "title": "ResultColumnOut"
+      },
+      "RetentionIn": {
+        "properties": {
+          "last": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Last",
+            "description": "Últimos snapshots correctos, siempre."
+          },
+          "daily": {
+            "type": "integer",
+            "maximum": 3660.0,
+            "minimum": 0.0,
+            "title": "Daily",
+            "description": "Días (el último de cada uno).",
+            "default": 0
+          },
+          "weekly": {
+            "type": "integer",
+            "maximum": 520.0,
+            "minimum": 0.0,
+            "title": "Weekly",
+            "description": "Semanas ISO (el último de cada).",
+            "default": 0
+          },
+          "monthly": {
+            "type": "integer",
+            "maximum": 1200.0,
+            "minimum": 0.0,
+            "title": "Monthly",
+            "description": "Meses (el último de cada uno).",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "last"
+        ],
+        "title": "RetentionIn",
+        "description": "Retención de los snapshots: ver ``cuadro_mando.datasets.retention``."
+      },
+      "RetentionOut": {
+        "properties": {
+          "custom": {
+            "type": "boolean",
+            "title": "Custom"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/RetentionIn"
+          },
+          "default": {
+            "$ref": "#/components/schemas/RetentionIn"
+          }
+        },
+        "type": "object",
+        "required": [
+          "custom",
+          "policy",
+          "default"
+        ],
+        "title": "RetentionOut"
+      },
+      "RetentionReason": {
+        "type": "string",
+        "enum": [
+          "last",
+          "daily",
+          "weekly",
+          "monthly"
+        ],
+        "title": "RetentionReason"
       },
       "RoleCreate": {
         "properties": {
@@ -16713,6 +16800,14 @@
               }
             ],
             "title": "Error"
+          },
+          "retention": {
+            "items": {
+              "$ref": "#/components/schemas/RetentionReason"
+            },
+            "type": "array",
+            "title": "Retention",
+            "description": "Por qué se conserva (últimos, diaria, semanal, mensual): ver la retención de la consulta. Vacío en los que no son correctos."
           },
           "progress_rows": {
             "anyOf": [
@@ -17729,6 +17824,14 @@
               }
             ],
             "title": "Error"
+          },
+          "retention": {
+            "items": {
+              "$ref": "#/components/schemas/RetentionReason"
+            },
+            "type": "array",
+            "title": "Retention",
+            "description": "Por qué se conserva (últimos, diaria, semanal, mensual): ver la retención de la consulta. Vacío en los que no son correctos."
           }
         },
         "type": "object",
