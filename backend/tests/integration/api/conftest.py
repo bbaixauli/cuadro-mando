@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -30,12 +31,13 @@ USER_PASSWORD = "Usuario-Normal-2026"
 
 
 @pytest.fixture
-def settings(internal_db: DbParams, redis_url: str) -> Settings:
+def settings(internal_db: DbParams, redis_url: str, tmp_path: Path) -> Settings:
     return make_settings(
         database={"url": internal_db.sqlalchemy_url},
         redis={"url": redis_url},
         auth={"max_failed_logins": 3, "lockout_minutes": 15},
         secrets={"master_key": MASTER_KEY},
+        storage={"path": tmp_path / "datasets"},
     )
 
 
@@ -44,7 +46,7 @@ def clean_users(migrated_engine: Engine) -> None:
     with Session(migrated_engine) as db, db.begin():
         db.execute(delete(Role))  # en cascada: permisos, asignaciones y permisos por objeto
         db.execute(delete(UserSession))
-        db.execute(delete(SavedQuery))
+        db.execute(delete(SavedQuery))  # en cascada: datasets y snapshots
         db.execute(delete(User))
         db.execute(delete(DbConnection))
         db.execute(delete(DbServer))

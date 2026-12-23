@@ -100,3 +100,9 @@ def ldap_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[LdapParams
 def postgres_tls(tmp_path_factory: pytest.TempPathFactory) -> Iterator[containers.TlsDbParams]:
     with containers.postgres_tls(tmp_path_factory.mktemp("pg-tls")) as params:
         yield params
+
+
+@pytest.fixture(scope="session")
+def s3_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[containers.S3Params]:
+    with containers.s3(tmp_path_factory.mktemp("s3")) as params:
+        yield params

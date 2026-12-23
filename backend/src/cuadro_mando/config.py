@@ -228,6 +228,64 @@ class SecretsSettings(BaseModel):
         return self.master_key.get_secret_value() if self.master_key else None
 
 
+class StorageBackend(StrEnum):
+    LOCAL = "local"
+    S3 = "s3"
+
+
+class StorageSettings(BaseModel):
+    """Dónde se guardan los datasets (ficheros Parquet): volumen local o almacenamiento S3.
+
+    S3 admite servicios compatibles (MinIO, Ceph…) con ``s3_endpoint``, una CA propia con
+    ``s3_ca_file`` y un proxy con ``s3_proxy`` (no se usan las variables ``HTTPS_PROXY``).
+    """
+
+    backend: StorageBackend = StorageBackend.LOCAL
+    path: Path = Field(
+        default=Path("data/datasets"), description="Directorio de los datasets (backend local)."
+    )
+    s3_bucket: str | None = None
+    s3_prefix: str = Field(default="datasets", description="Prefijo de las claves en el bucket.")
+    s3_endpoint: str | None = Field(
+        default=None, description="Host[:puerto] de un servicio compatible (sin esquema)."
+    )
+    s3_scheme: str = Field(default="https", pattern="^https?$")
+    s3_region: str | None = None
+    s3_access_key: SecretStr | None = None
+    s3_secret_key: SecretStr | None = None
+    s3_ca_file: Path | None = Field(default=None, description="CA en PEM para el endpoint.")
+    s3_proxy: str | None = Field(
+        default=None, description="Proxy HTTP(S), p. ej. http://proxy:3128"
+    )
+    s3_force_path_style: bool = Field(
+        default=True, description="Rutas tipo endpoint/bucket/clave (lo habitual fuera de AWS)."
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> StorageSettings:
+        if self.backend is StorageBackend.S3 and not self.s3_bucket:
+            raise ValueError("Con CM_STORAGE__BACKEND=s3 hay que indicar CM_STORAGE__S3_BUCKET")
+        return self
+
+
+class DatasetsSettings(BaseModel):
+    """Snapshots de consultas y consultas sobre ellos (DuckDB)."""
+
+    keep_snapshots: int = Field(
+        default=3, ge=1, le=1000, description="Snapshots correctos que se conservan por dataset."
+    )
+    query_max_rows: int = Field(
+        default=10_000, ge=1, le=1_000_000, description="Filas como máximo por consulta."
+    )
+    duckdb_memory_limit: str = Field(
+        default="1GB", pattern=r"^\d+(\.\d+)?\s*[KMGT]i?B$", description="Memoria de DuckDB."
+    )
+    duckdb_threads: int = Field(default=2, ge=1, le=64)
+    write_row_group_size: int = Field(
+        default=100_000, ge=1000, description="Filas por grupo en los ficheros Parquet."
+    )
+
+
 class ConnectionsSettings(BaseModel):
     """Conexiones a las fuentes de datos."""
 
@@ -283,6 +341,8 @@ class Settings(BaseSettings):
     ldap: LdapSettings = LdapSettings()
     secrets: SecretsSettings = SecretsSettings()
     connections: ConnectionsSettings = ConnectionsSettings()
+    storage: StorageSettings = StorageSettings()
+    datasets: DatasetsSettings = DatasetsSettings()
 
     @property
     def cookie_secure(self) -> bool:

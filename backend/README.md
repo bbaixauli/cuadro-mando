@@ -264,6 +264,42 @@ objeto.
 - No se borra una conexión que use alguna consulta (409 `in_use`). Al borrar una consulta se
   borran sus permisos.
 
+## Datasets
+
+Un **dataset** son datos materializados que consumen cuadros de mando, descargas y la API, sin
+volver a la fuente. Hoy hay uno por consulta (sus snapshots). Las tablas internas y las cargadas
+por la API llegarán en M3. Un dataset de consulta tiene los permisos de la consulta.
+
+- **Snapshots** (`cuadro_mando/datasets/snapshots.py`, `materialize()`):
+  - ejecutan la consulta y escriben el resultado en **Parquet** (zstd) lote a lote, sin cargarlo
+    entero en memoria;
+  - se escriben en una ruta temporal y se mueven al terminar, de modo que nunca se lee un fichero
+    a medias;
+  - guardan filas, tamaño, duración, si se cortó por el límite, el hash SHA-256 del SQL con los
+    valores de los parámetros, quién o qué lo lanzó y, si falla, el error;
+  - si un snapshot falla, el dataset sigue sirviendo el último correcto;
+  - se conservan los `CM_DATASETS__KEEP_SNAPSHOTS` (3) últimos correctos;
+  - los nombres de columna repetidos se renombran (`id`, `id_2`).
+- **Almacenamiento** (`CM_STORAGE__*`, ver `.env.example`):
+  - directorio local (`CM_STORAGE__PATH`, en Docker el volumen `datasets-data`) o S3 compatible
+    (MinIO, Ceph, SeaweedFS…), con endpoint, CA propia (`S3_CA_FILE`) y proxy (`S3_PROXY`);
+  - se usa el sistema de ficheros de pyarrow: DuckDB no necesita su extensión `httpfs`, que se
+    descarga de Internet.
+- **Consultas** (`POST /api/v1/datasets/{id}/query`, `cuadro_mando/datasets/query.py`):
+  - filtros (`eq`, `ne`, `lt`, `le`, `gt`, `ge`, `in`, `not_in`, `between`, `contains`,
+    `starts_with`, `is_null`, `not_null`), agrupación, agregaciones (`count`, `count_distinct`,
+    `sum`, `avg`, `min`, `max`), orden, paginación y total;
+  - el SQL de DuckDB lo **construye el servidor**: las columnas se comprueban contra el esquema y
+    se citan, y los valores van enlazados con `CAST` al tipo de la columna;
+  - DuckDB se abre sin acceso a ficheros ni red, con memoria y hilos limitados
+    (`CM_DATASETS__DUCKDB_MEMORY_LIMIT`, `…_THREADS`), y como mucho devuelve
+    `CM_DATASETS__QUERY_MAX_ROWS` filas;
+  - el punto de extensión para la seguridad de datos de M3 es `DataPolicy`: filtros obligatorios
+    y columnas por las que se permite agrupar.
+- `GET /api/v1/datasets`, `/datasets/{id}` (columnas con la etiqueta y el formato de la consulta)
+  y `/datasets/{id}/snapshots`.
+- Al borrar una consulta se borran su dataset, sus snapshots y sus ficheros.
+
 ### Clave maestra y cifrado
 
 Las contraseñas se cifran con AES-256-GCM (`cuadro_mando.crypto`) y **nunca** salen por la API ni

@@ -6,6 +6,7 @@ from cuadro_mando.api.v1 import (
     audit,
     auth,
     connections,
+    datasets,
     explorer,
     info,
     queries,
@@ -26,3 +27,4 @@ router.include_router(connections.router)
 router.include_router(explorer.router)
 router.include_router(queries.router)
 router.include_router(sharing.router)
+router.include_router(datasets.router)

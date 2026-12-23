@@ -698,7 +698,7 @@ export interface paths {
         post?: never;
         /**
          * Borrar una consulta
-         * @description Se borran también los permisos de los roles sobre ella.
+         * @description Se borran también los permisos de los roles sobre ella y sus snapshots.
          */
         delete: operations["delete_query_api_v1_queries__query_id__delete"];
         options?: never;
@@ -744,10 +744,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar datasets */
+        get: operations["list_datasets_api_v1_datasets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{dataset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Obtener un dataset */
+        get: operations["get_dataset_api_v1_datasets__dataset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{dataset_id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Snapshots de un dataset
+         * @description Los más recientes primero (también los fallidos y en curso).
+         */
+        get: operations["list_snapshots_api_v1_datasets__dataset_id__snapshots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{dataset_id}/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Consultar los datos de un dataset
+         * @description Filtros, agrupación, agregaciones, orden y paginación sobre el último snapshot. Todos los valores se enlazan como parámetros.
+         */
+        post: operations["query_dataset_api_v1_datasets__dataset_id__query_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Aggregate */
+        Aggregate: {
+            func: components["schemas"]["AggregateFunc"];
+            /**
+             * Column
+             * @description Sin columna: count(*).
+             */
+            column?: string | null;
+            /** Alias */
+            alias?: string | null;
+        };
+        /**
+         * AggregateFunc
+         * @enum {string}
+         */
+        AggregateFunc: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
         /**
          * AuditAction
          * @enum {string}
@@ -1046,6 +1136,99 @@ export interface components {
              */
             password?: string | null;
         };
+        /** DatasetColumn */
+        DatasetColumn: {
+            /** Name */
+            name: string;
+            type: components["schemas"]["ColumnType"];
+            /** Source Type */
+            source_type?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Format */
+            format?: string | null;
+        };
+        /**
+         * DatasetKind
+         * @enum {string}
+         */
+        DatasetKind: "query" | "table" | "upload";
+        /** DatasetOut */
+        DatasetOut: {
+            /** Id */
+            id: number;
+            kind: components["schemas"]["DatasetKind"];
+            /** Name */
+            name: string;
+            /** Query Id */
+            query_id: number | null;
+            current_snapshot: components["schemas"]["SnapshotOut"] | null;
+            /** Columns */
+            columns: components["schemas"]["DatasetColumn"][];
+            /** Permissions */
+            permissions: components["schemas"]["ObjectPermission"][];
+        };
+        /** DatasetQuery */
+        DatasetQuery: {
+            /**
+             * Columns
+             * @description Columnas a devolver (sin agrupar). Por defecto, todas.
+             */
+            columns?: string[] | null;
+            /**
+             * Filters
+             * @default []
+             */
+            filters: components["schemas"]["Filter"][];
+            /**
+             * Group By
+             * @default []
+             */
+            group_by: string[];
+            /**
+             * Aggregates
+             * @default []
+             */
+            aggregates: components["schemas"]["Aggregate"][];
+            /**
+             * Order By
+             * @default []
+             */
+            order_by: components["schemas"]["Order"][];
+            /**
+             * Limit
+             * @default 1000
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * With Total
+             * @description Contar también el total de filas.
+             * @default false
+             */
+            with_total: boolean;
+        };
+        /** DatasetResultOut */
+        DatasetResultOut: {
+            /** Columns */
+            columns: components["schemas"]["DatasetColumn"][];
+            /** Rows */
+            rows: unknown[][];
+            /** Total */
+            total: number | null;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Snapshot Id */
+            snapshot_id: number;
+            /** Snapshot Finished At */
+            snapshot_finished_at: string | null;
+        };
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -1061,6 +1244,22 @@ export interface components {
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
         };
+        /** Filter */
+        Filter: {
+            /** Column */
+            column: string;
+            /** @default eq */
+            op: components["schemas"]["FilterOp"];
+            /** Value */
+            value?: unknown;
+            /** Values */
+            values?: unknown[] | null;
+        };
+        /**
+         * FilterOp
+         * @enum {string}
+         */
+        FilterOp: "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "in" | "not_in" | "between" | "contains" | "starts_with" | "is_null" | "not_null";
         /** GrantUpdate */
         GrantUpdate: {
             /** Permissions */
@@ -1125,6 +1324,16 @@ export interface components {
          * @enum {string}
          */
         ObjectType: "query" | "dataset" | "dashboard" | "table";
+        /** Order */
+        Order: {
+            /** Column */
+            column: string;
+            /**
+             * Desc
+             * @default false
+             */
+            desc: boolean;
+        };
         /** OwnerRef */
         OwnerRef: {
             /** Id */
@@ -1530,6 +1739,44 @@ export interface components {
             /** My Permissions */
             my_permissions: components["schemas"]["ObjectPermission"][];
         };
+        /** SnapshotOut */
+        SnapshotOut: {
+            /** Id */
+            id: number;
+            status: components["schemas"]["SnapshotStatus"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Row Count */
+            row_count: number | null;
+            /** Size Bytes */
+            size_bytes: number | null;
+            /** Truncated */
+            truncated: boolean;
+            /** Sql Hash */
+            sql_hash: string | null;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            } | null;
+            /** Trigger */
+            trigger: string;
+            /** Triggered By */
+            triggered_by: string | null;
+            /** Error */
+            error: string | null;
+        };
+        /**
+         * SnapshotStatus
+         * @enum {string}
+         */
+        SnapshotStatus: "running" | "success" | "failed";
         /** SqlIssueOut */
         SqlIssueOut: {
             /** Message */
@@ -5845,6 +6092,323 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_datasets_api_v1_datasets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_dataset_api_v1_datasets__dataset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_snapshots_api_v1_datasets__dataset_id__snapshots_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                dataset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    query_dataset_api_v1_datasets__dataset_id__query_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatasetQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetResultOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
