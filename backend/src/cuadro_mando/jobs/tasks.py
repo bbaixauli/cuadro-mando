@@ -8,12 +8,19 @@
 - La concurrencia por conexión se limita entre **todos** los workers con un semáforo en Redis
   (``max_concurrency`` de la conexión). Si está llena, el mensaje se vuelve a encolar un poco
   después, sin gastar reintentos.
+- **Progreso y cancelación**: tras cada lote escrito, el worker publica las filas en Redis
+  (``cm:progreso:<snapshot>``) y mira si se ha pedido cancelar la consulta
+  (``cm:cancelar:<consulta>``, con la hora de la petición). Se cancelan las ejecuciones encoladas
+  antes de esa hora, también sus reintentos pendientes. Una consulta que aún no ha devuelto el
+  primer lote termina al llegar este o al agotar su tiempo máximo.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
 import threading
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -32,7 +39,13 @@ from cuadro_mando.config import Settings
 from cuadro_mando.connections import pool_for, query_limits
 from cuadro_mando.connectors.pool import PoolRegistry
 from cuadro_mando.crypto import SecretBox
-from cuadro_mando.datasets.snapshots import materialize
+from cuadro_mando.datasets.snapshots import (
+    OnBatch,
+    RunCancelledError,
+    dataset_for_query,
+    materialize,
+    new_snapshot,
+)
 from cuadro_mando.datasets.storage import Storage, storage_from_settings
 from cuadro_mando.db.engine import engine_from_settings, session_factory
 from cuadro_mando.db.models import DatasetSnapshot, QuerySchedule, SavedQuery, SnapshotStatus
@@ -42,6 +55,18 @@ log = structlog.get_logger(__name__)
 
 # Las consultas pueden tardar horas: el límite real es el tiempo máximo de la conexión.
 ACTOR_TIME_LIMIT_MS = 24 * 3600 * 1000
+
+
+PROGRESS_TTL_SECONDS = 24 * 3600
+CANCEL_TTL_SECONDS = 24 * 3600
+
+
+def progress_key(snapshot_id: int) -> str:
+    return f"cm:progreso:{snapshot_id}"
+
+
+def cancel_key(query_id: int) -> str:
+    return f"cm:cancelar:{query_id}"
 
 
 class SourceFailedError(Exception):
@@ -153,6 +178,37 @@ class Jobs:
             **options,
         )
 
+    # --- Progreso y cancelación -----------------------------------------------------------------
+
+    def request_cancel(self, query_id: int, by: str) -> None:
+        """Cancela las ejecuciones de ``query_id`` encoladas hasta ahora (y sus reintentos)."""
+        payload = json.dumps({"at": int(time.time() * 1000), "by": by})
+        self.redis.set(cancel_key(query_id), payload, ex=CANCEL_TTL_SECONDS)
+
+    def cancelled_by(self, query_id: int, enqueued_ms: int) -> str | None:
+        """Quién canceló la ejecución encolada en ``enqueued_ms``, o ``None`` si sigue viva."""
+        raw = self.redis.get(cancel_key(query_id))
+        if raw is None:
+            return None
+        data = json.loads(raw)
+        return str(data["by"]) if int(data["at"]) >= enqueued_ms else None
+
+    def progress(self, snapshot_ids: list[int]) -> dict[int, int]:
+        """Filas escritas hasta ahora por las ejecuciones en curso."""
+        if not snapshot_ids:
+            return {}
+        values = self.redis.mget([progress_key(i) for i in snapshot_ids])
+        return {i: int(v) for i, v in zip(snapshot_ids, values, strict=True) if v is not None}
+
+    def _on_batch(self, query_id: int, enqueued_ms: int, snapshot: DatasetSnapshot) -> OnBatch:
+        def on_batch(rows: int) -> None:
+            self.redis.set(progress_key(snapshot.id), rows, ex=PROGRESS_TTL_SECONDS)
+            by = self.cancelled_by(query_id, enqueued_ms)
+            if by is not None:
+                raise RunCancelledError(f"Cancelada por {by}")
+
+        return on_batch
+
     # --- Actor ------------------------------------------------------------------------------------
 
     def _should_retry(self, retries: int, exc: BaseException) -> bool:
@@ -175,8 +231,21 @@ class Jobs:
             if query is None:
                 log.info("consulta_borrada", consulta=query_id)
                 return
+            enqueued_ms = message.message_timestamp if message else int(time.time() * 1000)
+            if snapshot is not None and snapshot.status == SnapshotStatus.CANCELLED:
+                return
+            cancelled = self.cancelled_by(query_id, enqueued_ms)
+            if cancelled is not None:
+                if snapshot is not None and snapshot.status == SnapshotStatus.QUEUED:
+                    self._fail(db, snapshot, f"Cancelada por {cancelled}", SnapshotStatus.CANCELLED)
+                log.info("ejecucion_cancelada", consulta=query_id, por=cancelled)
+                return
+            # En un reintento, el intento anterior ya quedó en el historial: se crea otro snapshot
+            # con el mismo origen.
+            trigger = snapshot.trigger_type if snapshot else "schedule"
+            triggered_by = snapshot.triggered_by if snapshot else None
             if snapshot is not None and snapshot.status != SnapshotStatus.QUEUED:
-                snapshot = None  # reintento: el intento anterior ya quedó en el historial
+                snapshot = None
             if values is None:
                 schedule = db.query(QuerySchedule).filter_by(query_id=query.id).one_or_none()
                 values = dict(schedule.param_values) if schedule else {}
@@ -196,6 +265,10 @@ class Jobs:
                     self._requeue(query_id, snapshot_id, values, message)
                     return
                 pool = pool_for(ctx.pools, ctx.box, connection, cfg)
+                if snapshot is None:
+                    snapshot = new_snapshot(dataset_for_query(db, query), trigger, triggered_by)
+                    db.add(snapshot)
+                    db.flush()
                 result = materialize(
                     db,
                     ctx.storage,
@@ -204,11 +277,11 @@ class Jobs:
                     values,
                     limits=query_limits(connection, cfg),
                     settings=self.settings.datasets,
-                    trigger=snapshot.trigger_type if snapshot else "schedule",
-                    triggered_by=snapshot.triggered_by if snapshot else None,
                     snapshot=snapshot,
                     attempt=attempt,
+                    on_batch=self._on_batch(query_id, enqueued_ms, snapshot),
                 )
+                self.redis.delete(progress_key(snapshot.id))
             if result.status == SnapshotStatus.FAILED:
                 raise SourceFailedError(result.error or "Error en la fuente")
 
@@ -229,13 +302,18 @@ class Jobs:
         )
 
     @staticmethod
-    def _fail(db: Session, snapshot: DatasetSnapshot | None, error: str) -> None:
+    def _fail(
+        db: Session,
+        snapshot: DatasetSnapshot | None,
+        error: str,
+        status: SnapshotStatus = SnapshotStatus.FAILED,
+    ) -> None:
         if snapshot is not None:
-            snapshot.status = SnapshotStatus.FAILED
+            snapshot.status = status
             snapshot.error = error
             snapshot.finished_at = utcnow()
             db.commit()
-        log.warning("ejecucion_cancelada", motivo=error)
+        log.warning("ejecucion_no_realizada", motivo=error)
 
     def close(self) -> None:
         self.broker.close()

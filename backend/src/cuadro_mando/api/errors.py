@@ -43,10 +43,12 @@ class AppError(Exception):
         detail: Any | None = None,
         code: str | None = None,
         status_code: int | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.detail = detail
+        self.headers = headers
         if code is not None:
             self.code = code
         if status_code is not None:
@@ -66,6 +68,20 @@ class ConflictError(AppError):
 class ForbiddenError(AppError):
     status_code = HTTPStatus.FORBIDDEN
     code = "forbidden"
+
+
+class RateLimitedError(AppError):
+    """429 con ``Retry-After`` (segundos)."""
+
+    status_code = HTTPStatus.TOO_MANY_REQUESTS
+    code = "rate_limited"
+
+    def __init__(self, message: str, retry_after: int) -> None:
+        super().__init__(
+            message,
+            detail={"retry_after": retry_after},
+            headers={"Retry-After": str(retry_after)},
+        )
 
 
 def error_response(
@@ -91,7 +107,9 @@ def error_response(
 async def _app_error(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, AppError):
         raise exc
-    return error_response(request, exc.status_code, exc.code, exc.message, detail=exc.detail)
+    return error_response(
+        request, exc.status_code, exc.code, exc.message, detail=exc.detail, headers=exc.headers
+    )
 
 
 async def _validation_error(request: Request, exc: Exception) -> JSONResponse:

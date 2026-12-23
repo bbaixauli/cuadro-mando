@@ -4,7 +4,7 @@ import type { components } from './schema'
 
 export type Schedule = components['schemas']['ScheduleOut']
 export type ScheduleIn = components['schemas']['ScheduleIn']
-export type Snapshot = components['schemas']['SnapshotOut']
+export type Snapshot = components['schemas']['RunOut']
 export type SnapshotStatus = components['schemas']['SnapshotStatus']
 
 const key = (queryId: number) => ['saved-queries', 'detail', queryId, 'jobs'] as const
@@ -65,5 +65,18 @@ export function useRunNow(queryId: number) {
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [...key(queryId), 'runs'] }),
     meta: { silent: true },
+  })
+}
+
+export function useCancelRun(queryId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (snapshotId: number) =>
+      unwrap(
+        await api.POST('/api/v1/queries/{query_id}/runs/{snapshot_id}/cancel', {
+          params: { path: { query_id: queryId, snapshot_id: snapshotId } },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...key(queryId), 'runs'] }),
   })
 }

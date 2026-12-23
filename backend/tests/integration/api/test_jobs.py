@@ -15,7 +15,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from cuadro_mando.config import Settings, WorkerSettings
-from cuadro_mando.db.models import Dataset, DatasetSnapshot, SnapshotStatus
+from cuadro_mando.db.models import AuditEvent, Dataset, DatasetSnapshot, SnapshotStatus
 from cuadro_mando.jobs.scheduler import Scheduler
 from cuadro_mando.jobs.tasks import Jobs
 from tests.integration.api.conftest import USER_PASSWORD, login
@@ -40,7 +40,9 @@ def settings(settings: Settings) -> Settings:
         max_retries=1,
         threads=2,
     )
-    return settings.model_copy(update={"worker": worker})
+    # Lotes pequeños: el progreso y la cancelación se comprueban tras cada lote.
+    connections = settings.connections.model_copy(update={"fetch_batch_size": 100})
+    return settings.model_copy(update={"worker": worker, "connections": connections})
 
 
 @pytest.fixture
@@ -121,7 +123,7 @@ def _wait(
 
 
 def _finished(snapshots: list[DatasetSnapshot], count: int = 1) -> bool:
-    terminal = {SnapshotStatus.SUCCESS, SnapshotStatus.FAILED}
+    terminal = {SnapshotStatus.SUCCESS, SnapshotStatus.FAILED, SnapshotStatus.CANCELLED}
     return len([s for s in snapshots if s.status in terminal]) >= count
 
 
@@ -287,3 +289,146 @@ def test_permisos(
     )
     assert lector.post(f"/api/v1/queries/{qid}/run").status_code == 403
     assert lector.get(f"/api/v1/queries/{qid}/runs").json() == []
+
+
+# --- Bajo demanda (#19) --------------------------------------------------------------------------
+
+SLOW_SQL = (
+    "SELECT n FROM generate_series(1, 100000) AS n WHERE n <= :hasta AND pg_sleep(0.002)::text = ''"
+)
+
+
+def _executor(
+    autor: TestClient,
+    qid: int,
+    add_user: AddUser,
+    add_role: AddRole,
+    new_client: Callable[[], TestClient],
+    *,
+    username: str = "ejecutor",
+) -> TestClient:
+    usuario = add_user(username)
+    rol = add_role(f"Ejecutores {username}", users=[usuario])
+    autor.put(f"/api/v1/sharing/query/{qid}/roles/{rol}", json={"permissions": ["execute"]})
+    cliente = new_client()
+    login(cliente, username, USER_PASSWORD)
+    return cliente
+
+
+def _audit(engine: Engine, action: str) -> list[AuditEvent]:
+    with Session(engine) as db:
+        return list(
+            db.scalars(
+                select(AuditEvent).where(AuditEvent.action == action).order_by(AuditEvent.id)
+            )
+        )
+
+
+def test_bajo_demanda_desactivado_por_defecto_y_rate_limit(  # noqa: PLR0917
+    autor: TestClient,
+    fuente: DbParams,
+    worker: Worker,
+    migrated_engine: Engine,
+    add_user: AddUser,
+    add_role: AddRole,
+    new_client: Callable[[], TestClient],
+) -> None:
+    consulta = _query(autor, fuente)
+    qid = consulta["id"]
+    assert (consulta["on_demand"], consulta["on_demand_interval"]) == (False, 300)
+    ejecutor = _executor(autor, qid, add_user, add_role, new_client)
+
+    negada = ejecutor.post(f"/api/v1/queries/{qid}/run")
+    assert negada.status_code == 403
+    assert negada.json()["error"]["code"] == "on_demand_disabled"
+    # Solo quien edita la consulta la configura.
+    assert ejecutor.patch(f"/api/v1/queries/{qid}", json={"on_demand": True}).status_code == 403
+
+    cambio = autor.patch(
+        f"/api/v1/queries/{qid}", json={"on_demand": True, "on_demand_interval": 60}
+    )
+    assert cambio.json()["on_demand"] is True
+    lanzada = ejecutor.post(f"/api/v1/queries/{qid}/run", json={"values": {"hasta": 7}})
+    assert lanzada.status_code == 202, lanzada.text
+    assert (lanzada.json()["trigger"], lanzada.json()["triggered_by"]) == ("on_demand", "ejecutor")
+    snapshots = _wait(migrated_engine, qid, _finished)
+    assert (snapshots[0].status, snapshots[0].row_count) == (SnapshotStatus.SUCCESS, 7)
+
+    limitada = ejecutor.post(f"/api/v1/queries/{qid}/run")
+    assert limitada.status_code == 429
+    assert limitada.json()["error"]["code"] == "rate_limited"
+    assert 0 < int(limitada.headers["Retry-After"]) <= 60
+    # Quien edita la consulta no tiene ese límite.
+    assert autor.post(f"/api/v1/queries/{qid}/run").status_code == 202
+
+    eventos = _audit(migrated_engine, "query.run")
+    assert [(e.username, e.result, (e.detail or {}).get("mode")) for e in eventos] == [
+        ("ejecutor", "success", "on_demand"),
+        ("ejecutor", "failure", "on_demand"),
+        ("autor", "success", "manual"),
+    ]
+    # Una ejecución terminada no se cancela.
+    terminada = ejecutor.post(f"/api/v1/queries/{qid}/runs/{snapshots[0].id}/cancel")
+    assert terminada.status_code == 409
+
+
+def test_cancelar_una_ejecucion_en_cola(  # noqa: PLR0917
+    autor: TestClient,
+    fuente: DbParams,
+    jobs: Jobs,
+    settings: Settings,
+    migrated_engine: Engine,
+    add_user: AddUser,
+    add_role: AddRole,
+    new_client: Callable[[], TestClient],
+) -> None:
+    consulta = _query(autor, fuente)
+    qid = consulta["id"]
+    otro = _executor(autor, qid, add_user, add_role, new_client, username="otro")
+
+    encolada = autor.post(f"/api/v1/queries/{qid}/run").json()
+    # Quien no la lanzó ni edita la consulta no la cancela.
+    assert otro.post(f"/api/v1/queries/{qid}/runs/{encolada['id']}/cancel").status_code == 403
+    cancelada = autor.post(f"/api/v1/queries/{qid}/runs/{encolada['id']}/cancel")
+    assert cancelada.status_code == 202, cancelada.text
+    assert cancelada.json()["status"] == "cancelled"
+    assert cancelada.json()["error"] == "Cancelada por autor"
+    assert _audit(migrated_engine, "query.cancel")[0].username == "autor"
+
+    # El worker descarta el mensaje y las ejecuciones posteriores no se ven afectadas. (La
+    # cancelada, más antigua que el último snapshot correcto, la borra la retención.)
+    nueva = autor.post(f"/api/v1/queries/{qid}/run")
+    assert nueva.status_code == 202
+    w = Worker(jobs.broker, queues={settings.worker.queue}, worker_threads=1, worker_timeout=100)
+    w.start()
+    try:
+        _wait(migrated_engine, qid, lambda s: any(x.status == SnapshotStatus.SUCCESS for x in s))
+        time.sleep(1)
+    finally:
+        w.stop(timeout=10_000)
+    snapshots = _wait(migrated_engine, qid, lambda _: True)
+    assert [(s.id, s.status) for s in snapshots] == [(nueva.json()["id"], SnapshotStatus.SUCCESS)]
+
+
+def test_progreso_y_cancelacion_en_curso(
+    autor: TestClient, fuente: DbParams, worker: Worker, migrated_engine: Engine
+) -> None:
+    consulta = _query(autor, fuente, sql=SLOW_SQL)
+    qid = consulta["id"]
+    lanzada = autor.post(f"/api/v1/queries/{qid}/run", json={"values": {"hasta": 100000}}).json()
+
+    deadline = time.monotonic() + 30
+    while True:
+        en_curso = autor.get(f"/api/v1/queries/{qid}/runs").json()[0]
+        if en_curso["status"] == "running" and (en_curso["progress_rows"] or 0) >= 200:
+            break
+        assert time.monotonic() < deadline, en_curso
+        time.sleep(0.2)
+
+    assert autor.post(f"/api/v1/queries/{qid}/runs/{lanzada['id']}/cancel").status_code == 202
+    snapshots = _wait(migrated_engine, qid, _finished)
+    assert snapshots[0].status == SnapshotStatus.CANCELLED
+    assert snapshots[0].error == "Cancelada por autor"
+    time.sleep(1.5)  # una cancelación no se reintenta
+    assert len(_wait(migrated_engine, qid, lambda _: True)) == 1
+    assert autor.get(f"/api/v1/queries/{qid}/runs").json()[0]["progress_rows"] is None

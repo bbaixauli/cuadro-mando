@@ -321,6 +321,15 @@ Las consultas se ejecutan **en segundo plano**, fuera de la API, con dos proceso
   - **Concurrencia por conexión**: no se ejecutan a la vez más consultas que la concurrencia máxima
     de la conexión (semáforo distribuido en Redis); el resto se reencola sin gastar
     reintentos.
+- **Bajo demanda** (desactivada por defecto): con `on_demand` en la consulta, quien tiene permiso
+  de **ejecución** sobre ella puede lanzarla (`POST …/run`, origen `on_demand`). Entre dos
+  ejecuciones así deben pasar `on_demand_interval` segundos (300 por defecto; clave con caducidad
+  en Redis, válida entre réplicas): si no, 429 `rate_limited` con `Retry-After`. Quien edita la
+  consulta no tiene ese límite. Los intentos rechazados también se auditan.
+- **Progreso y cancelación**: `GET …/runs` devuelve `progress_rows` de las ejecuciones en curso
+  (filas escritas, publicadas por el worker tras cada lote). `POST …/runs/{id}/cancel` (quien la
+  lanzó o quien edita la consulta) cancela una en cola al momento y una en curso al escribir el
+  siguiente lote; también descarta sus reintentos pendientes. Se audita como `query.cancel`.
 - Ambos escriben un latido en `/tmp/cuadro-mando-<proceso>.heartbeat` que comprueba el
   healthcheck (`python -m cuadro_mando.healthcheck --heartbeat <fichero>`).
 

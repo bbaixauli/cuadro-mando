@@ -5741,7 +5741,7 @@
           "planificación"
         ],
         "summary": "Ejecutar ahora",
-        "description": "Encola la ejecución para los workers. El progreso se ve en los snapshots del dataset. 409 `already_running` si ya hay una en cola o en curso.",
+        "description": "Encola la ejecución para los workers; el progreso se ve en `GET …/runs`.\n\n- Con permiso de **edición**, siempre (origen `manual`).\n- Con permiso de **ejecución**, solo si la consulta admite ejecución bajo demanda (403 `on_demand_disabled`) y no se ha lanzado otra en los últimos `on_demand_interval` segundos (429 `rate_limited`, con `Retry-After`). Origen `on_demand`.\n\n409 `already_running` si ya hay una en cola o en curso.",
         "operationId": "run_now_api_v1_queries__query_id__run_post",
         "parameters": [
           {
@@ -5777,7 +5777,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SnapshotOut"
+                  "$ref": "#/components/schemas/RunOut"
                 }
               }
             }
@@ -5851,6 +5851,16 @@
               }
             },
             "description": "Conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
           }
         }
       }
@@ -5861,7 +5871,7 @@
           "planificación"
         ],
         "summary": "Historial de ejecuciones",
-        "description": "Snapshots del dataset de la consulta, los más recientes primero (también los fallidos, en cola y en curso).",
+        "description": "Snapshots del dataset de la consulta, los más recientes primero (también los fallidos, cancelados, en cola y en curso, estos con su progreso).",
         "operationId": "list_runs_api_v1_queries__query_id__runs_get",
         "parameters": [
           {
@@ -5894,7 +5904,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SnapshotOut"
+                    "$ref": "#/components/schemas/RunOut"
                   },
                   "title": "Response List Runs Api V1 Queries  Query Id  Runs Get"
                 }
@@ -5960,6 +5970,118 @@
               }
             },
             "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/queries/{query_id}/runs/{snapshot_id}/cancel": {
+      "post": {
+        "tags": [
+          "planificación"
+        ],
+        "summary": "Cancelar una ejecución",
+        "description": "Una en cola se cancela al momento; una en curso, cuando el worker escribe el siguiente lote (o al agotar su tiempo máximo si la fuente aún no ha devuelto filas). También se descartan sus reintentos pendientes. Puede cancelarla quien edita la consulta o quien la lanzó. 409 `not_active` si ya ha terminado.",
+        "operationId": "cancel_run_api_v1_queries__query_id__runs__snapshot_id__cancel_post",
+        "parameters": [
+          {
+            "name": "query_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Query Id"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Snapshot Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         }
       }
@@ -6050,6 +6172,7 @@
           "query.delete",
           "query.preview",
           "query.run",
+          "query.cancel",
           "query.schedule",
           "object.share"
         ],
@@ -8013,6 +8136,20 @@
             "maxItems": 1000,
             "title": "Columns",
             "default": []
+          },
+          "on_demand": {
+            "type": "boolean",
+            "title": "On Demand",
+            "description": "Permite que quien tenga permiso de ejecución la lance contra la fuente.",
+            "default": false
+          },
+          "on_demand_interval": {
+            "type": "integer",
+            "maximum": 86400.0,
+            "minimum": 0.0,
+            "title": "On Demand Interval",
+            "description": "Segundos mínimos entre ejecuciones bajo demanda.",
+            "default": 300
           }
         },
         "type": "object",
@@ -8086,6 +8223,14 @@
             },
             "type": "array",
             "title": "Columns"
+          },
+          "on_demand": {
+            "type": "boolean",
+            "title": "On Demand"
+          },
+          "on_demand_interval": {
+            "type": "integer",
+            "title": "On Demand Interval"
           }
         },
         "type": "object",
@@ -8099,7 +8244,9 @@
           "permissions",
           "sql",
           "parameters",
-          "columns"
+          "columns",
+          "on_demand",
+          "on_demand_interval"
         ],
         "title": "QueryDetail"
       },
@@ -8242,6 +8389,31 @@
               }
             ],
             "title": "Columns"
+          },
+          "on_demand": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Demand"
+          },
+          "on_demand_interval": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 86400.0,
+                "minimum": 0.0,
+                "description": "Segundos mínimos entre ejecuciones bajo demanda."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Demand Interval"
           }
         },
         "type": "object",
@@ -8512,6 +8684,154 @@
         },
         "type": "object",
         "title": "RoleUpdate"
+      },
+      "RunOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SnapshotStatus"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Count"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "sql_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sql Hash"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameters"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "triggered_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triggered By"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "progress_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Rows",
+            "description": "Filas escritas hasta ahora (solo en ejecuciones en curso)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "started_at",
+          "finished_at",
+          "duration_ms",
+          "row_count",
+          "size_bytes",
+          "truncated",
+          "sql_hash",
+          "parameters",
+          "trigger",
+          "triggered_by",
+          "attempt",
+          "error"
+        ],
+        "title": "RunOut"
       },
       "RunRequest": {
         "properties": {
@@ -9244,7 +9564,8 @@
           "queued",
           "running",
           "success",
-          "failed"
+          "failed",
+          "cancelled"
         ],
         "title": "SnapshotStatus"
       },

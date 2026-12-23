@@ -19,10 +19,24 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
-from cuadro_mando.api.errors import AppError, ConflictError, ErrorResponse
+from cuadro_mando.api.errors import (
+    AppError,
+    ConflictError,
+    ErrorResponse,
+    ForbiddenError,
+    NotFoundError,
+    RateLimitedError,
+)
 from cuadro_mando.api.v1.datasets import SnapshotOut
-from cuadro_mando.api.v1.queries import InvalidParameterError, QueryEditor, QueryViewer
-from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
+from cuadro_mando.api.v1.queries import (
+    InvalidParameterError,
+    QueryEditor,
+    QueryExecutor,
+    QueryViewer,
+)
+from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType, AuditResult
+from cuadro_mando.auth.authz import object_permissions
+from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principal
 from cuadro_mando.datasets.snapshots import dataset_for_query, queue_snapshot
 from cuadro_mando.db.models import (
     Dataset,
@@ -207,25 +221,61 @@ def active_run(db: Session, query: SavedQuery, timeout_seconds: int) -> DatasetS
     )
 
 
+def on_demand_key(query_id: int) -> str:
+    return f"cm:bajo-demanda:{query_id}"
+
+
+class RunOut(SnapshotOut):
+    progress_rows: int | None = Field(
+        default=None, description="Filas escritas hasta ahora (solo en ejecuciones en curso)."
+    )
+
+
+def _runs_out(jobs: Jobs, snapshots: list[DatasetSnapshot]) -> list[RunOut]:
+    running = [s.id for s in snapshots if s.status == SnapshotStatus.RUNNING]
+    progress = jobs.progress(running)
+    return [
+        RunOut(**SnapshotOut.of(s).model_dump(), progress_rows=progress.get(s.id))
+        for s in snapshots
+    ]
+
+
+def _can_edit(db: Session, actor: Principal, query_id: int) -> bool:
+    return ObjectPermission.EDIT in object_permissions(db, actor, ObjectType.QUERY, query_id)
+
+
 @router.post(
     "/run",
-    response_model=SnapshotOut,
+    response_model=RunOut,
     status_code=HTTPStatus.ACCEPTED,
     summary="Ejecutar ahora",
-    description="Encola la ejecución para los workers. El progreso se ve en los snapshots del "
-    "dataset. 409 `already_running` si ya hay una en cola o en curso.",
-    responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+    description="Encola la ejecución para los workers; el progreso se ve en `GET …/runs`.\n\n"
+    "- Con permiso de **edición**, siempre (origen `manual`).\n"
+    "- Con permiso de **ejecución**, solo si la consulta admite ejecución bajo demanda "
+    "(403 `on_demand_disabled`) y no se ha lanzado otra en los últimos `on_demand_interval` "
+    "segundos (429 `rate_limited`, con `Retry-After`). Origen `on_demand`.\n\n"
+    "409 `already_running` si ya hay una en cola o en curso.",
+    responses={
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
+    },
 )
 def run_now(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     request: Request,
     query_id: int,
     db: SessionDep,
     settings: SettingsDep,
-    actor: QueryEditor,
+    actor: QueryExecutor,
     audit: AuditDep,
     body: RunRequest | None = None,
-) -> SnapshotOut:
+) -> RunOut:
     query = db.get_one(SavedQuery, query_id)
+    editor = _can_edit(db, actor, query_id)
+    if not editor and not query.on_demand:
+        raise ForbiddenError(
+            "La consulta no admite ejecución bajo demanda", code="on_demand_disabled"
+        )
     connection = query.connection
     if not connection.is_active:
         raise ConflictError("La conexión está desactivada", code="connection_inactive")
@@ -237,40 +287,67 @@ def run_now(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     _check_values(
         query, values if values is not None else (schedule.param_values if schedule else {})
     )
-    snapshot = queue_snapshot(db, query, "manual", actor.username)
+    jobs: Jobs = request.app.state.jobs
+    trigger = "manual" if editor else "on_demand"
+    event: dict[str, Any] = {
+        "object_type": AuditObjectType.QUERY,
+        "object_id": query.id,
+        "object_name": query.name,
+    }
+    # Rate limit atómico entre réplicas: la clave caduca al acabar el intervalo.
+    if (
+        not editor
+        and query.on_demand_interval > 0
+        and not jobs.redis.set(
+            on_demand_key(query.id), actor.username, nx=True, ex=query.on_demand_interval
+        )
+    ):
+        retry_after = max(int(jobs.redis.ttl(on_demand_key(query.id))), 1)
+        audit(
+            AuditAction.QUERY_RUN,
+            actor.user,
+            result=AuditResult.FAILURE,
+            detail={"mode": trigger, "error": "rate_limited", "retry_after": retry_after},
+            **event,
+        )
+        db.commit()  # el intento queda auditado aunque se rechace
+        raise RateLimitedError(
+            f"Se ha ejecutado hace poco: espera {retry_after} s", retry_after=retry_after
+        )
+    snapshot = queue_snapshot(db, query, trigger, actor.username)
     audit(
         AuditAction.QUERY_RUN,
         actor.user,
-        object_type=AuditObjectType.QUERY,
-        object_id=query.id,
-        object_name=query.name,
-        detail={"snapshot": snapshot.id},
+        detail={"snapshot": snapshot.id, "mode": trigger, "values": values},
+        **event,
     )
     db.commit()  # el worker debe ver el snapshot al recibir el mensaje
-    jobs: Jobs = request.app.state.jobs
     jobs.enqueue(
         query.id,
         snapshot.id,
         max_retries=schedule.max_retries if schedule else settings.worker.max_retries,
         values=values,
     )
-    log.info("ejecucion_manual", consulta=query.name, snapshot=snapshot.id, por=actor.username)
-    return SnapshotOut.of(snapshot)
+    log.info(
+        "ejecucion", modo=trigger, consulta=query.name, snapshot=snapshot.id, por=actor.username
+    )
+    return RunOut(**SnapshotOut.of(snapshot).model_dump())
 
 
 @router.get(
     "/runs",
-    response_model=list[SnapshotOut],
+    response_model=list[RunOut],
     summary="Historial de ejecuciones",
     description="Snapshots del dataset de la consulta, los más recientes primero (también los "
-    "fallidos, en cola y en curso).",
+    "fallidos, cancelados, en cola y en curso, estos con su progreso).",
 )
 def list_runs(
+    request: Request,
     query_id: int,
     db: SessionDep,
     _: QueryViewer,
     limit: Annotated[int, Query(ge=1, le=200)] = 20,
-) -> list[SnapshotOut]:
+) -> list[RunOut]:
     snapshots = db.scalars(
         select(DatasetSnapshot)
         .join(Dataset, Dataset.id == DatasetSnapshot.dataset_id)
@@ -278,4 +355,51 @@ def list_runs(
         .order_by(DatasetSnapshot.started_at.desc(), DatasetSnapshot.id.desc())
         .limit(limit)
     )
-    return [SnapshotOut.of(s) for s in snapshots]
+    return _runs_out(request.app.state.jobs, list(snapshots))
+
+
+@router.post(
+    "/runs/{snapshot_id}/cancel",
+    response_model=RunOut,
+    status_code=HTTPStatus.ACCEPTED,
+    summary="Cancelar una ejecución",
+    description="Una en cola se cancela al momento; una en curso, cuando el worker escribe el "
+    "siguiente lote (o al agotar su tiempo máximo si la fuente aún no ha devuelto filas). "
+    "También se descartan sus reintentos pendientes. Puede cancelarla quien edita la consulta o "
+    "quien la lanzó. 409 `not_active` si ya ha terminado.",
+    responses={409: {"model": ErrorResponse}},
+)
+def cancel_run(  # noqa: PLR0917 (petición, ruta y dependencias)
+    request: Request,
+    query_id: int,
+    snapshot_id: int,
+    db: SessionDep,
+    actor: QueryExecutor,
+    audit: AuditDep,
+) -> RunOut:
+    query = db.get_one(SavedQuery, query_id)
+    snapshot = db.get(DatasetSnapshot, snapshot_id)
+    dataset = db.get(Dataset, snapshot.dataset_id) if snapshot else None
+    if snapshot is None or dataset is None or dataset.query_id != query.id:
+        raise NotFoundError("La ejecución no existe")
+    if snapshot.triggered_by != actor.username and not _can_edit(db, actor, query_id):
+        raise ForbiddenError("Solo puede cancelarla quien la lanzó o quien edita la consulta")
+    if snapshot.status not in {SnapshotStatus.QUEUED, SnapshotStatus.RUNNING}:
+        raise ConflictError("La ejecución ya ha terminado", code="not_active")
+    jobs: Jobs = request.app.state.jobs
+    jobs.request_cancel(query.id, actor.username)
+    if snapshot.status == SnapshotStatus.QUEUED:
+        snapshot.status = SnapshotStatus.CANCELLED
+        snapshot.error = f"Cancelada por {actor.username}"
+        snapshot.finished_at = utcnow()
+    audit(
+        AuditAction.QUERY_CANCEL,
+        actor.user,
+        object_type=AuditObjectType.QUERY,
+        object_id=query.id,
+        object_name=query.name,
+        detail={"snapshot": snapshot.id},
+    )
+    db.flush()
+    log.info("cancelacion", consulta=query.name, snapshot=snapshot.id, por=actor.username)
+    return _runs_out(jobs, [snapshot])[0]

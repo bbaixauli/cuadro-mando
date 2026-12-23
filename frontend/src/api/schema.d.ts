@@ -851,7 +851,12 @@ export interface paths {
         put?: never;
         /**
          * Ejecutar ahora
-         * @description Encola la ejecución para los workers. El progreso se ve en los snapshots del dataset. 409 `already_running` si ya hay una en cola o en curso.
+         * @description Encola la ejecución para los workers; el progreso se ve en `GET …/runs`.
+         *
+         *     - Con permiso de **edición**, siempre (origen `manual`).
+         *     - Con permiso de **ejecución**, solo si la consulta admite ejecución bajo demanda (403 `on_demand_disabled`) y no se ha lanzado otra en los últimos `on_demand_interval` segundos (429 `rate_limited`, con `Retry-After`). Origen `on_demand`.
+         *
+         *     409 `already_running` si ya hay una en cola o en curso.
          */
         post: operations["run_now_api_v1_queries__query_id__run_post"];
         delete?: never;
@@ -869,11 +874,31 @@ export interface paths {
         };
         /**
          * Historial de ejecuciones
-         * @description Snapshots del dataset de la consulta, los más recientes primero (también los fallidos, en cola y en curso).
+         * @description Snapshots del dataset de la consulta, los más recientes primero (también los fallidos, cancelados, en cola y en curso, estos con su progreso).
          */
         get: operations["list_runs_api_v1_queries__query_id__runs_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/queries/{query_id}/runs/{snapshot_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancelar una ejecución
+         * @description Una en cola se cancela al momento; una en curso, cuando el worker escribe el siguiente lote (o al agotar su tiempo máximo si la fuente aún no ha devuelto filas). También se descartan sus reintentos pendientes. Puede cancelarla quien edita la consulta o quien la lanzó. 409 `not_active` si ya ha terminado.
+         */
+        post: operations["cancel_run_api_v1_queries__query_id__runs__snapshot_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -904,7 +929,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "query.schedule" | "object.share";
+        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "query.cancel" | "query.schedule" | "object.share";
         /** AuditCatalog */
         AuditCatalog: {
             /** Actions */
@@ -1526,6 +1551,18 @@ export interface components {
              * @default []
              */
             columns: components["schemas"]["ColumnMeta"][];
+            /**
+             * On Demand
+             * @description Permite que quien tenga permiso de ejecución la lance contra la fuente.
+             * @default false
+             */
+            on_demand: boolean;
+            /**
+             * On Demand Interval
+             * @description Segundos mínimos entre ejecuciones bajo demanda.
+             * @default 300
+             */
+            on_demand_interval: number;
         };
         /** QueryDetail */
         QueryDetail: {
@@ -1550,6 +1587,10 @@ export interface components {
             parameters: components["schemas"]["ParameterDef"][];
             /** Columns */
             columns: components["schemas"]["ColumnMeta"][];
+            /** On Demand */
+            on_demand: boolean;
+            /** On Demand Interval */
+            on_demand_interval: number;
         };
         /** QuerySummary */
         QuerySummary: {
@@ -1583,6 +1624,10 @@ export interface components {
             parameters?: components["schemas"]["ParameterDef"][] | null;
             /** Columns */
             columns?: components["schemas"]["ColumnMeta"][] | null;
+            /** On Demand */
+            on_demand?: boolean | null;
+            /** On Demand Interval */
+            on_demand_interval?: number | null;
         };
         /** ResultColumnOut */
         ResultColumnOut: {
@@ -1661,6 +1706,46 @@ export interface components {
             permissions?: components["schemas"]["Permission"][] | null;
             /** Ldap Groups */
             ldap_groups?: string[] | null;
+        };
+        /** RunOut */
+        RunOut: {
+            /** Id */
+            id: number;
+            status: components["schemas"]["SnapshotStatus"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Row Count */
+            row_count: number | null;
+            /** Size Bytes */
+            size_bytes: number | null;
+            /** Truncated */
+            truncated: boolean;
+            /** Sql Hash */
+            sql_hash: string | null;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            } | null;
+            /** Trigger */
+            trigger: string;
+            /** Triggered By */
+            triggered_by: string | null;
+            /** Attempt */
+            attempt: number;
+            /** Error */
+            error: string | null;
+            /**
+             * Progress Rows
+             * @description Filas escritas hasta ahora (solo en ejecuciones en curso).
+             */
+            progress_rows?: number | null;
         };
         /** RunRequest */
         RunRequest: {
@@ -1898,7 +1983,7 @@ export interface components {
          * SnapshotStatus
          * @enum {string}
          */
-        SnapshotStatus: "queued" | "running" | "success" | "failed";
+        SnapshotStatus: "queued" | "running" | "success" | "failed" | "cancelled";
         /** SqlIssueOut */
         SqlIssueOut: {
             /** Message */
@@ -6809,7 +6894,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SnapshotOut"];
+                    "application/json": components["schemas"]["RunOut"];
                 };
             };
             /** @description Bad Request */
@@ -6866,6 +6951,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Internal Server Error */
             500: {
                 headers: {
@@ -6896,7 +6990,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SnapshotOut"][];
+                    "application/json": components["schemas"]["RunOut"][];
                 };
             };
             /** @description Bad Request */
@@ -6928,6 +7022,92 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_run_api_v1_queries__query_id__runs__snapshot_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: number;
+                snapshot_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

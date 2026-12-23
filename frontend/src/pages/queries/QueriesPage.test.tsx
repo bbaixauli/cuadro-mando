@@ -41,6 +41,8 @@ const detail: QueryDetail = {
     { name: 'minimo', label: 'Importe mínimo', type: 'number', required: true, default: 0 },
   ],
   columns: [{ name: 'importe', label: 'Importe', format: 'currency:EUR' }],
+  on_demand: false,
+  on_demand_interval: 300,
 }
 
 const preview: PreviewResult = {

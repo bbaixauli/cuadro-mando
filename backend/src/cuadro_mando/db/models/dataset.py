@@ -29,6 +29,7 @@ class SnapshotStatus(StrEnum):
     RUNNING = "running"
     SUCCESS = "success"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 class Dataset(IdMixin, TimestampMixin, Base):
