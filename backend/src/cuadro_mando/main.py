@@ -26,6 +26,7 @@ from cuadro_mando.connectors.pool import PoolRegistry
 from cuadro_mando.crypto import SecretBox
 from cuadro_mando.db.engine import engine_from_settings, session_factory
 from cuadro_mando.logging_config import configure_logging
+from cuadro_mando.schema_cache import SchemaCache
 
 log = structlog.get_logger(__name__)
 
@@ -45,6 +46,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.auth.initial_admin_password is not None:
             ensure_initial_admin(app.state.session_factory, settings.auth)
         app.state.redis = redis_client
+        app.state.schema_cache = SchemaCache(
+            redis_client, settings.connections.schema_cache_seconds
+        )
 
         def check_database() -> None:
             with engine.connect() as conn:

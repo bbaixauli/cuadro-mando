@@ -251,6 +251,9 @@ class ConnectionsSettings(BaseModel):
     pool_idle_seconds: float = Field(
         default=300, ge=0, description="Se cierran las conexiones inactivas más tiempo."
     )
+    schema_cache_seconds: int = Field(
+        default=3600, ge=0, description="Caché de esquemas, tablas y columnas de las fuentes."
+    )
 
 
 class Settings(BaseSettings):

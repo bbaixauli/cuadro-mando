@@ -2,6 +2,7 @@ import {
   ActionIcon,
   Badge,
   Button,
+  Drawer,
   Group,
   Menu,
   Modal,
@@ -14,6 +15,7 @@ import {
 } from '@mantine/core'
 import {
   IconAlertTriangle,
+  IconBinaryTree,
   IconDots,
   IconKey,
   IconPencil,
@@ -25,6 +27,7 @@ import {
 } from '@tabler/icons-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { SchemaExplorer } from '../../components/SchemaExplorer'
 import {
   type Connection,
   type Credential,
@@ -90,6 +93,7 @@ export function ConnectionsPage() {
   const [connection, setConnection] = useState<Editing<Connection>>(null)
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null)
   const [testing, setTesting] = useState<Connection | null>(null)
+  const [exploring, setExploring] = useState<Connection | null>(null)
 
   const create = () => {
     if (tab === 'servers') setServer('new')
@@ -131,6 +135,7 @@ export function ConnectionsPage() {
           <ConnectionsTable
             onEdit={setConnection}
             onTest={setTesting}
+            onExplore={setExploring}
             onDelete={(c) => setDeleting({ kind: 'connection', id: c.id, name: c.name })}
           />
         </Tabs.Panel>
@@ -153,6 +158,15 @@ export function ConnectionsPage() {
       <ConnectionModal connection={connection} onClose={() => setConnection(null)} />
       <DeleteModal target={deleting} onClose={() => setDeleting(null)} />
       <TestModal connection={testing} onClose={() => setTesting(null)} />
+      <Drawer
+        opened={exploring !== null}
+        onClose={() => setExploring(null)}
+        title={`${t('explorer.title')}: ${exploring?.name ?? ''}`}
+        position="right"
+        size="md"
+      >
+        {exploring && <SchemaExplorer connectionId={exploring.id} height="calc(100vh - 100px)" />}
+      </Drawer>
     </Stack>
   )
 }
@@ -160,10 +174,12 @@ export function ConnectionsPage() {
 function ConnectionsTable({
   onEdit,
   onTest,
+  onExplore,
   onDelete,
 }: {
   onEdit: (c: Connection) => void
   onTest: (c: Connection) => void
+  onExplore: (c: Connection) => void
   onDelete: (c: Connection) => void
 }) {
   const { t } = useTranslation()
@@ -221,6 +237,13 @@ function ConnectionsTable({
                       onClick={() => onTest(c)}
                     >
                       {t('connections.test')}
+                    </Menu.Item>
+                    <Menu.Item
+                      leftSection={<IconBinaryTree size={16} />}
+                      disabled={!c.is_active}
+                      onClick={() => onExplore(c)}
+                    >
+                      {t('explorer.title')}
                     </Menu.Item>
                     <EditDeleteItems onEdit={() => onEdit(c)} onDelete={() => onDelete(c)} />
                   </RowMenu>

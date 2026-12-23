@@ -29,9 +29,10 @@ USER_PASSWORD = "Usuario-Normal-2026"
 
 
 @pytest.fixture
-def settings(internal_db: DbParams) -> Settings:
+def settings(internal_db: DbParams, redis_url: str) -> Settings:
     return make_settings(
         database={"url": internal_db.sqlalchemy_url},
+        redis={"url": redis_url},
         auth={"max_failed_logins": 3, "lockout_minutes": 15},
         secrets={"master_key": MASTER_KEY},
     )
