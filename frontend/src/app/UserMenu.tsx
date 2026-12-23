@@ -1,5 +1,5 @@
 import { Avatar, Group, Menu, Text, UnstyledButton } from '@mantine/core'
-import { IconApi, IconKey, IconLogout } from '@tabler/icons-react'
+import { IconApi, IconDownload, IconKey, IconLogout } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useLogout, useMe } from '../api/auth'
@@ -36,6 +36,12 @@ export function UserMenu() {
             {t('auth.changePassword')}
           </Menu.Item>
         )}
+        <Menu.Item
+          leftSection={<IconDownload size={16} />}
+          onClick={() => navigate('/exportaciones')}
+        >
+          {t('downloads.title')}
+        </Menu.Item>
         <Menu.Item leftSection={<IconApi size={16} />} onClick={() => navigate('/tokens')}>
           {t('tokens.title')}
         </Menu.Item>

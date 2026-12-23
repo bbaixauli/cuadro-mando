@@ -2,6 +2,7 @@ import { AppShell, Burger, Group, NavLink, Text, Title } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { useTranslation } from 'react-i18next'
 import { NavLink as RouterNavLink, Outlet } from 'react-router'
+import { ExportsWatcher } from './ExportsWatcher'
 import { useCan } from '../api/auth'
 import { navItems } from './nav'
 import { UserMenu } from './UserMenu'
@@ -55,6 +56,7 @@ export function AppLayout() {
 
       <AppShell.Main>
         <Outlet />
+        <ExportsWatcher />
       </AppShell.Main>
     </AppShell>
   )

@@ -39,6 +39,7 @@ from cuadro_mando.config import Settings
 from cuadro_mando.connections import pool_for, query_limits
 from cuadro_mando.connectors.pool import PoolRegistry
 from cuadro_mando.crypto import SecretBox
+from cuadro_mando.datasets.exporting import run_export
 from cuadro_mando.datasets.snapshots import (
     OnBatch,
     RunCancelledError,
@@ -48,7 +49,13 @@ from cuadro_mando.datasets.snapshots import (
 )
 from cuadro_mando.datasets.storage import Storage, storage_from_settings
 from cuadro_mando.db.engine import engine_from_settings, session_factory
-from cuadro_mando.db.models import DatasetSnapshot, QuerySchedule, SavedQuery, SnapshotStatus
+from cuadro_mando.db.models import (
+    DatasetExport,
+    DatasetSnapshot,
+    QuerySchedule,
+    SavedQuery,
+    SnapshotStatus,
+)
 from cuadro_mando.db.types import utcnow
 
 log = structlog.get_logger(__name__)
@@ -158,7 +165,20 @@ class Jobs:
             },
         )
 
+        self.export_dataset = dramatiq.Actor(
+            self._export_dataset,
+            broker=self.broker,
+            actor_name="export_dataset",
+            queue_name=cfg.queue,
+            priority=10,
+            options={"max_retries": 0, "time_limit": ACTOR_TIME_LIMIT_MS},
+        )
+
     # --- Encolar --------------------------------------------------------------------------------
+
+    def enqueue_export(self, export_id: int) -> None:
+        """Encola la preparación de una exportación grande (ya creada «en cola»)."""
+        self.export_dataset.send(export_id)
 
     def enqueue(
         self,
@@ -284,6 +304,13 @@ class Jobs:
                 self.redis.delete(progress_key(snapshot.id))
             if result.status == SnapshotStatus.FAILED:
                 raise SourceFailedError(result.error or "Error en la fuente")
+
+    def _export_dataset(self, export_id: int) -> None:
+        with self.context.session() as db:
+            export = db.get(DatasetExport, export_id)
+            if export is None or export.status != SnapshotStatus.QUEUED:
+                return
+            run_export(db, self.context.storage, export, self.settings.datasets)
 
     def _requeue(
         self,

@@ -22,6 +22,7 @@ const detail: QueryDetail = {
   columns: [],
   on_demand: false,
   on_demand_interval: 300,
+  dataset_id: null,
 }
 
 const snapshot = (over: Partial<Snapshot>): Snapshot => ({

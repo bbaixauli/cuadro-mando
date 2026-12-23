@@ -36,6 +36,9 @@ class Storage:
         self.filesystem.create_dir(posixpath.dirname(full), recursive=True)
         return self.filesystem.open_output_stream(full)
 
+    def open_input(self, path: str) -> Any:
+        return self.filesystem.open_input_stream(self.full(path))
+
     def temp_path(self, path: str) -> str:
         """Ruta temporal junto a ``path`` (para escribir y luego mover)."""
         if not self.atomic_rename:

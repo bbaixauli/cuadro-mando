@@ -27,6 +27,7 @@ from cuadro_mando.connectors.query import QueryLimits, QueryStream, execute
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import (
     Dataset,
+    DatasetExport,
     DatasetKind,
     DatasetSnapshot,
     SavedQuery,
@@ -138,13 +139,21 @@ def snapshot_path(dataset_id: int, snapshot_id: int) -> str:
 
 
 def delete_files(db: Session, storage: Storage, query: SavedQuery) -> None:
-    """Borra los ficheros de los snapshots de la consulta (las filas caen en cascada)."""
+    """Borra los ficheros de los snapshots y exportaciones de la consulta (las filas caen en
+    cascada)."""
     dataset = db.scalar(select(Dataset).where(Dataset.query_id == query.id))
     if dataset is None:
         return
     for path in db.scalars(
         select(DatasetSnapshot.path).where(
             DatasetSnapshot.dataset_id == dataset.id, DatasetSnapshot.path.is_not(None)
+        )
+    ):
+        if path:
+            storage.delete(path)
+    for path in db.scalars(
+        select(DatasetExport.path).where(
+            DatasetExport.dataset_id == dataset.id, DatasetExport.path.is_not(None)
         )
     ):
         if path:

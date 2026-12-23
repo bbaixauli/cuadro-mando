@@ -12,7 +12,7 @@ limita las columnas por las que se puede agrupar.
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Annotated, Any, Self
@@ -315,3 +315,88 @@ def run(
         limit=min(spec.limit, settings.query_max_rows),
         offset=spec.offset,
     )
+
+
+class DatasetStream:
+    """Resultado de una consulta sobre un dataset leído por lotes de Arrow (para exportar).
+
+    Mantiene abierta la conexión de DuckDB hasta agotar ``batches()`` o llamar a ``close()``.
+    """
+
+    def __init__(self, con: duckdb.DuckDBPyConnection, reader: pa.RecordBatchReader) -> None:
+        self._con = con
+        self._reader = reader
+        self.schema: pa.Schema = reader.schema
+
+    def batches(self) -> Iterator[pa.RecordBatch]:
+        try:
+            yield from self._reader
+        finally:
+            self.close()
+
+    def close(self) -> None:
+        self._con.close()
+
+
+def _export_spec(spec: DatasetQuery, max_rows: int) -> DatasetQuery:
+    return spec.model_copy(update={"limit": max_rows, "offset": 0, "with_total": False})
+
+
+def count(
+    source: pads.Dataset,
+    spec: DatasetQuery,
+    settings: DatasetsSettings,
+    policy: DataPolicy | None = None,
+) -> int:
+    """Filas que devolvería ``spec`` sin paginar."""
+    built = build(
+        spec.model_copy(update={"with_total": True}), source.schema, max_rows=1, policy=policy
+    )
+    assert built.count_sql is not None  # noqa: S101
+    con = _connect(settings)
+    try:
+        con.register("src", source)
+        row = _execute(con, built.count_sql, built.count_params).fetchone()
+    finally:
+        con.close()
+    return int(row[0]) if row else 0
+
+
+def open_stream(
+    source: pads.Dataset,
+    spec: DatasetQuery,
+    settings: DatasetsSettings,
+    *,
+    max_rows: int,
+    policy: DataPolicy | None = None,
+    batch_rows: int = 10_000,
+) -> DatasetStream:
+    """Ejecuta ``spec`` sin paginar (hasta ``max_rows`` filas) y devuelve el lector por lotes.
+
+    Los errores de la especificación (``DatasetQueryError``) saltan aquí, antes de leer nada.
+    """
+    built = build(_export_spec(spec, max_rows), source.schema, max_rows=max_rows, policy=policy)
+    con = _connect(settings)
+    try:
+        con.register("src", source)
+        try:
+            reader = con.sql(built.sql, params=built.params).to_arrow_reader(batch_rows)
+        except duckdb.ConversionException as exc:
+            raise DatasetQueryError(f"Valor no válido para la columna: {exc}") from exc
+        except duckdb.InvalidInputException as exc:
+            raise DatasetQueryError(str(exc).splitlines()[0]) from exc
+    except BaseException:
+        con.close()
+        raise
+    return DatasetStream(con, reader)
+
+
+def _execute(
+    con: duckdb.DuckDBPyConnection, sql: str, params: list[Any]
+) -> duckdb.DuckDBPyConnection:
+    try:
+        return con.execute(sql, params)
+    except duckdb.ConversionException as exc:
+        raise DatasetQueryError(f"Valor no válido para la columna: {exc}") from exc
+    except duckdb.InvalidInputException as exc:
+        raise DatasetQueryError(str(exc).splitlines()[0]) from exc

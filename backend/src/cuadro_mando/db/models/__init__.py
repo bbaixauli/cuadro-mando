@@ -14,6 +14,7 @@ from cuadro_mando.db.models.connection import (
     TlsMode,
 )
 from cuadro_mando.db.models.dataset import Dataset, DatasetKind, DatasetSnapshot, SnapshotStatus
+from cuadro_mando.db.models.export import DatasetExport
 from cuadro_mando.db.models.query import SavedQuery
 from cuadro_mando.db.models.role import (
     ObjectGrant,
@@ -33,6 +34,7 @@ __all__ = [
     "AuthSource",
     "Base",
     "Dataset",
+    "DatasetExport",
     "DatasetKind",
     "DatasetSnapshot",
     "DbConnection",
