@@ -40,6 +40,10 @@ docker compose up -d --build --wait
 docker compose -f compose.yaml -f compose.oracle.yaml up -d --build --wait
 ```
 
+Las variables `CM_*` del `.env` (LDAP, LLM, auditoría…) llegan a los servicios del backend
+(`env_file`). Lo que `compose.yaml` fija en `environment` tiene prioridad. Para usar otro fichero,
+indica `CM_ENV_FILE=ruta`. Para comprobar que llegan: `docker compose exec api env`.
+
 Con Podman: `export DOCKER_HOST=unix:///run/user/$UID/podman/podman.sock` y los mismos comandos.
 Atajos: `make up`, `make up-oracle`, `make down`.
 

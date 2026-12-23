@@ -31,6 +31,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
+echo "==> Las variables CM_* del fichero .env llegan a los servicios del backend"
+env_file="$(mktemp)"
+printf 'CM_LDAP__USER_SEARCH_FILTER=(sAMAccountName={username})\n' > "$env_file"
+config="$(CM_ENV_FILE="$env_file" compose config --format json)"
+rm -f "$env_file"
+for service in migrate api worker scheduler; do
+    printf '%s' "$config" |
+        python3 -c "import json, sys; e = json.load(sys.stdin)['services']['$service']['environment']; sys.exit(e.get('CM_LDAP__USER_SEARCH_FILTER') != '(sAMAccountName={username})')" ||
+        { echo "FALLO: CM_LDAP__USER_SEARCH_FILTER no llega a $service" >&2; exit 1; }
+done
+echo "ok"
+
 echo "==> Levantando el stack (${files[*]})"
 compose up -d --build --wait --wait-timeout 600
 
