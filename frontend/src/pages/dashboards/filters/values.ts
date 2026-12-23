@@ -150,3 +150,44 @@ export function presetRange(preset: DatePreset, today: Date, n?: number | null):
 
 /** Clave estable de un valor de opción (distingue `1` de `"1"`). */
 export const optionKey = (value: unknown) => JSON.stringify(value)
+
+/** Prefijo de los parámetros de la URL con valores de filtros: `?f.periodo={"preset":…}`. */
+export const PARAM_PREFIX = 'f.'
+
+/**
+ * Valores de los filtros según la URL (para compartir lo que se ve): los que no aparecen, o no
+ * valen, toman su valor inicial; `null` en la URL es «sin filtro».
+ */
+export function valuesFromParams(
+  filters: readonly GlobalFilter[],
+  params: URLSearchParams,
+): FilterValues {
+  const values = initialValues(filters)
+  for (const f of filters) {
+    const raw = params.get(PARAM_PREFIX + f.id)
+    if (raw === null) continue
+    try {
+      values[f.id] = normalize(f.type, JSON.parse(raw))
+    } catch {
+      // Valor manipulado o cortado: se queda el inicial.
+    }
+  }
+  return values
+}
+
+/** Parámetros de la URL con los valores que difieren del inicial (y el resto intacto). */
+export function valuesToParams(
+  filters: readonly GlobalFilter[],
+  values: FilterValues,
+  params: URLSearchParams,
+): URLSearchParams {
+  const next = new URLSearchParams(params)
+  for (const key of [...next.keys()]) if (key.startsWith(PARAM_PREFIX)) next.delete(key)
+  const initial = initialValues(filters)
+  for (const f of filters) {
+    const value = values[f.id] ?? null
+    if (JSON.stringify(value) !== JSON.stringify(initial[f.id] ?? null))
+      next.set(PARAM_PREFIX + f.id, JSON.stringify(value))
+  }
+  return next
+}

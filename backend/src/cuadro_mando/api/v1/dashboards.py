@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import datetime as dt
 from http import HTTPStatus
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
+import pyarrow as pa
 import structlog
 from fastapi import APIRouter, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -42,6 +44,8 @@ from cuadro_mando.dashboards.spec import (
     GlobalFilter,
     ValuesSource,
 )
+from cuadro_mando.datasets.export import ExportColumn, ExportFormat, ExportStats
+from cuadro_mando.datasets.exporting import file_name, iter_bytes
 from cuadro_mando.datasets.query import (
     Aggregate,
     AggregateFunc,
@@ -124,6 +128,13 @@ class DashboardDetail(DashboardSummary):
 class ComponentDataRequest(BaseModel):
     values: dict[str, Any] = Field(
         default={}, description="Valores de los filtros globales por id (si faltan, el inicial)."
+    )
+
+
+class ComponentExportRequest(ComponentDataRequest):
+    format: ExportFormat
+    csv_delimiter: Literal[",", ";", "\t"] = Field(
+        default=",", description="Separador del CSV (Excel en español suele esperar «;»)."
     )
 
 
@@ -643,6 +654,74 @@ def dashboard_component_data(  # noqa: PLR0917 (petición, ruta, cuerpo y depend
     if component is None:
         raise NotFoundError("El componente no existe")
     return component_data(request, db, settings, principal, component, spec.filters, body.values)
+
+
+def _batch(data: ComponentDataOut) -> pa.RecordBatch:
+    columns = list(zip(*data.rows, strict=True)) if data.rows else [() for _ in data.columns]
+    return pa.record_batch(
+        [pa.array(list(values)) for values in columns], names=[c.name for c in data.columns]
+    )
+
+
+@router.post(
+    "/{dashboard_id}/components/{component_id}/export",
+    summary="Descargar los datos de un componente",
+    description="Los mismos datos que `/data` (filtros, seguridad de datos y límite del "
+    "componente) como CSV, JSON o Excel, con las etiquetas y formatos de las columnas. Exige "
+    "permiso de descarga sobre el dataset. Cabecera `X-Row-Count`.",
+    response_class=StreamingResponse,
+    responses={
+        200: {
+            "content": {"text/csv": {}, "application/json": {}, ExportFormat.XLSX.media_type: {}},
+            "description": "El fichero.",
+        },
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
+def export_component(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
+    request: Request,
+    dashboard_id: int,
+    component_id: str,
+    body: ComponentExportRequest,
+    db: SessionDep,
+    settings: SettingsDep,
+    principal: DashboardViewer,
+    audit: AuditDep,
+    draft: Annotated[bool, Query()] = False,
+) -> StreamingResponse:
+    dashboard = _get(db, dashboard_id)
+    permissions = object_permissions(db, principal, ObjectType.DASHBOARD, dashboard.id)
+    raw, _ = _visible_spec(dashboard, permissions, draft)
+    spec = DashboardSpec.model_validate(raw)
+    component = spec.component(component_id)
+    if component is None:
+        raise NotFoundError("El componente no existe")
+    if component.data is None:
+        raise InvalidSpecError("El componente no tiene datos")
+    get_dataset(db, principal, component.data.dataset_id, ObjectPermission.DOWNLOAD)
+    data = component_data(request, db, settings, principal, component, spec.filters, body.values)
+    columns = [ExportColumn(c.name, c.type, c.label, c.format) for c in data.columns]
+    name = file_name(f"{dashboard.name} {component.title or component.id}", body.format)
+    _audit(
+        audit,
+        AuditAction.DASHBOARD_EXPORT,
+        principal,
+        dashboard,
+        detail={"component": component.id, "format": body.format.value, "rows": len(data.rows)},
+    )
+    db.commit()
+    content = iter_bytes(
+        body.format, columns, [_batch(data)], ExportStats(), csv_delimiter=body.csv_delimiter
+    )
+    return StreamingResponse(
+        content,
+        media_type=body.format.media_type,
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{name}\"; filename*=UTF-8''{name}",
+            "X-Row-Count": str(len(data.rows)),
+        },
+    )
 
 
 @router.post(

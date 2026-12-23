@@ -465,3 +465,71 @@ def test_opciones_de_filtros(
     lector = new_client()
     login(lector, "lector", USER_PASSWORD)
     assert [o["value"] for o in _opciones(lector, url)["options"]] == ["Alicante"]
+
+
+def test_exportar_componente(  # noqa: PLR0917 (fixtures)
+    client: TestClient,
+    ventas: dict[str, Any],
+    add_user: AddUser,
+    add_role: AddRole,
+    new_client: NewClient,
+    migrated_engine: Engine,
+) -> None:
+    cuadro = _crear(client, spec=_spec(ventas["dataset_id"]))
+    url = f"/api/v1/dashboards/{cuadro['id']}/components/por-provincia/export"
+
+    csv = client.post(
+        url, params={"draft": True}, json={"format": "csv", "csv_delimiter": ";", "values": {}}
+    )
+    assert csv.status_code == 200, csv.text
+    assert csv.headers["x-row-count"] == "2"
+    assert "comercial-por-provincia-" in csv.headers["content-disposition"]
+    # Etiquetas de las columnas y los datos con los filtros iniciales (marzo).
+    assert csv.content.decode("utf-8-sig").splitlines() == [
+        "Provincia;sum importe;Ventas",
+        "Valencia;150.0;2",
+        "Alicante;30.0;1",
+    ]
+
+    filtrado = client.post(
+        url,
+        params={"draft": True},
+        json={"format": "json", "values": {"periodo": None, "provincias": ["Castellón"]}},
+    )
+    assert filtrado.json() == [{"provincia": "Castellón", "m0": 1000, "m1": 1}]
+
+    excel = client.post(url, params={"draft": True}, json={"format": "xlsx"})
+    assert excel.status_code == 200
+    assert excel.content[:2] == b"PK"
+
+    texto = client.post(
+        f"/api/v1/dashboards/{cuadro['id']}/components/nota/export",
+        params={"draft": True},
+        json={"format": "csv"},
+    )
+    assert texto.status_code == 422
+
+    with Session(migrated_engine) as db:
+        eventos = db.scalars(
+            select(AuditEvent).where(AuditEvent.action == "dashboard.export")
+        ).all()
+    assert [e.detail for e in eventos] == [
+        {"component": "por-provincia", "format": f, "rows": n}
+        for f, n in (("csv", 2), ("json", 1), ("xlsx", 2))
+    ]
+
+    # Quien solo puede ver el dataset ve el cuadro, pero no descarga sus datos.
+    lectores = add_role("Lectores", users=[add_user("lector")])
+    for tipo, objeto in (("dashboard", cuadro["id"]), ("table", ventas["id"])):
+        client.put(
+            f"/api/v1/sharing/{tipo}/{objeto}/roles/{lectores}", json={"permissions": ["view"]}
+        )
+    client.post(f"/api/v1/dashboards/{cuadro['id']}/publish")
+    lector = new_client()
+    login(lector, "lector", USER_PASSWORD)
+    assert lector.post(url, json={"format": "csv"}).status_code in {403, 404}
+    client.put(
+        f"/api/v1/sharing/table/{ventas['id']}/roles/{lectores}",
+        json={"permissions": ["view", "download"]},
+    )
+    assert lector.post(url, json={"format": "csv"}).status_code == 200

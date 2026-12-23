@@ -1,5 +1,12 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { api, unwrap } from './client'
+import { type ExportFormat, saveBlob } from './exports'
 import type { components } from './schema'
 
 export type DashboardSummary = components['schemas']['DashboardSummary']
@@ -41,14 +48,18 @@ export function useDashboard(id: number, draft = false) {
   })
 }
 
-/** Datos de un componente con los valores de los filtros globales. */
-export function useComponentData(
+/** Consulta de los datos de un componente con los valores de los filtros globales. */
+export function componentDataOptions(
   dashboardId: number,
   componentId: string,
   values: Record<string, unknown>,
-  { draft = false, enabled = true }: { draft?: boolean; enabled?: boolean } = {},
+  {
+    draft = false,
+    enabled = true,
+    refetchInterval = false,
+  }: { draft?: boolean; enabled?: boolean; refetchInterval?: number | false } = {},
 ) {
-  return useQuery({
+  return queryOptions({
     queryKey: [...key, dashboardId, 'data', componentId, { draft, values }],
     queryFn: async () =>
       unwrap(
@@ -61,7 +72,56 @@ export function useComponentData(
         }),
       ),
     enabled,
+    refetchInterval,
     placeholderData: keepPreviousData,
+  })
+}
+
+/** Datos de un componente con los valores de los filtros globales. */
+export function useComponentData(...args: Parameters<typeof componentDataOptions>) {
+  return useQuery(componentDataOptions(...args))
+}
+
+/** Vuelve a pedir los datos de todos los componentes de un cuadro. */
+export function useRefreshDashboardData(dashboardId: number) {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: [...key, dashboardId, 'data'] })
+}
+
+/** Descarga los datos de un componente (con los filtros aplicados) en un fichero. */
+export function useExportComponent() {
+  return useMutation({
+    mutationFn: async ({
+      dashboardId,
+      componentId,
+      draft,
+      values,
+      format,
+    }: {
+      dashboardId: number
+      componentId: string
+      draft: boolean
+      values: Record<string, unknown>
+      format: ExportFormat
+    }) => {
+      const { data, response } = await api.POST(
+        '/api/v1/dashboards/{dashboard_id}/components/{component_id}/export',
+        {
+          params: {
+            path: { dashboard_id: dashboardId, component_id: componentId },
+            query: { draft },
+          },
+          // En español, Excel abre bien el CSV separado por «;».
+          body: { values, format, csv_delimiter: format === 'csv' ? ';' : ',' },
+          parseAs: 'blob',
+        },
+      )
+      const name =
+        response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ??
+        `datos.${format}`
+      saveBlob(data as unknown as Blob, name)
+      return name
+    },
   })
 }
 

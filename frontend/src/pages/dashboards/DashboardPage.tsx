@@ -1,34 +1,70 @@
 import {
+  ActionIcon,
   Alert,
   Badge,
   Box,
   Button,
   Group,
   Loader,
+  Menu,
   SegmentedControl,
   Stack,
   Text,
   Title,
+  Tooltip,
 } from '@mantine/core'
-import { IconPencil, IconShare, IconTrash } from '@tabler/icons-react'
+import { useFullscreenElement } from '@mantine/hooks'
+import { notifications } from '@mantine/notifications'
+import {
+  IconDownload,
+  IconMaximize,
+  IconMinimize,
+  IconPencil,
+  IconRefresh,
+  IconShare,
+  IconTrash,
+} from '@tabler/icons-react'
+import { type UseQueryResult, useQueries } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
+  type ComponentData,
+  componentDataOptions,
   type DashboardComponent,
   type DashboardDetail,
-  useComponentData,
   useDashboard,
+  useExportComponent,
   usePublishDashboard,
+  useRefreshDashboardData,
 } from '../../api/dashboards'
+import { useDatasets } from '../../api/datasets'
+import type { ExportFormat } from '../../api/exports'
 import { errorMessage } from '../../app/errorMessage'
 import { ChartWidget } from '../../charts/ChartWidget'
 import { SeriesColorsProvider } from '../../charts/colors'
+import { formatValue } from '../../charts/format'
 import { ShareModal } from '../../components/ShareModal'
 import { NotFoundPage } from '../NotFoundPage'
 import { DeleteDashboardModal } from './DashboardsPage'
 import { FilterBar } from './filters/FilterBar'
-import { differsFromInitial, type FilterValues, initialValues, valuesFor } from './filters/values'
+import {
+  differsFromInitial,
+  type FilterValues,
+  initialValues,
+  valuesFor,
+  valuesFromParams,
+  valuesToParams,
+} from './filters/values'
+
+/** Parámetro de la URL con el intervalo de actualización automática, en minutos. */
+const REFRESH_PARAM = 'actualizar'
+const REFRESH_MINUTES = [1, 5, 15, 60] as const
+const EXPORT_FORMATS: [ExportFormat, string][] = [
+  ['csv', 'CSV'],
+  ['xlsx', 'Excel'],
+  ['json', 'JSON'],
+]
 
 export function DashboardPage() {
   const { t } = useTranslation()
@@ -40,15 +76,7 @@ export function DashboardPage() {
     if ('status' in dashboard.error && dashboard.error.status === 404) return <NotFoundPage />
     return <Alert color="red">{errorMessage(dashboard.error, t)}</Alert>
   }
-  // Al cambiar de versión, los filtros vuelven a sus valores iniciales.
-  return (
-    <DashboardView
-      key={String(draft)}
-      dashboard={dashboard.data}
-      draft={draft}
-      onDraft={setDraft}
-    />
-  )
+  return <DashboardView dashboard={dashboard.data} draft={draft} onDraft={setDraft} />
 }
 
 function DashboardView({
@@ -63,11 +91,68 @@ function DashboardView({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const publish = usePublishDashboard()
+  const refresh = useRefreshDashboardData(dashboard.id)
+  const datasets = useDatasets()
+  const exporter = useExportComponent()
   const [sharing, setSharing] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const fullscreen = useFullscreenElement<HTMLDivElement>()
   const canEdit = dashboard.permissions.includes('edit')
   const { spec } = dashboard
-  const [values, setValues] = useState<FilterValues>(() => initialValues(spec.filters))
+
+  // Los valores de los filtros y la actualización automática viven en la URL: se comparten.
+  const [params, setParams] = useSearchParams()
+  const values = valuesFromParams(spec.filters, params)
+  const setValues = (next: FilterValues) =>
+    setParams((p) => valuesToParams(spec.filters, next, p), { replace: true })
+  const refreshMinutes = REFRESH_MINUTES.find((m) => String(m) === params.get(REFRESH_PARAM))
+  const setRefresh = (minutes: number | null) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p)
+        if (minutes) next.set(REFRESH_PARAM, String(minutes))
+        else next.delete(REFRESH_PARAM)
+        return next
+      },
+      { replace: true },
+    )
+
+  const withData = spec.components.filter((c) => c.type !== 'text')
+  const queries = useQueries({
+    queries: withData.map((c) =>
+      componentDataOptions(dashboard.id, c.id, valuesFor(spec, c.id, values), {
+        draft: dashboard.draft,
+        refetchInterval: refreshMinutes ? refreshMinutes * 60_000 : false,
+      }),
+    ),
+  })
+  const byComponent = new Map(withData.map((c, i) => [c.id, queries[i]]))
+  const snapshots = queries
+    .map((q) => q.data?.snapshot_finished_at)
+    .filter((s): s is string => Boolean(s))
+    .sort()
+  const fetching = queries.some((q) => q.isFetching)
+  const downloadable = new Set(
+    (datasets.data ?? []).filter((d) => d.permissions.includes('download')).map((d) => d.id),
+  )
+
+  const download = (component: DashboardComponent, format: ExportFormat) =>
+    exporter.mutate(
+      {
+        dashboardId: dashboard.id,
+        componentId: component.id,
+        draft: dashboard.draft,
+        values: valuesFor(spec, component.id, values),
+        format,
+      },
+      {
+        onError: (error) => notifications.show({ color: 'red', message: errorMessage(error, t) }),
+      },
+    )
+
+  const fullscreenLabel = fullscreen.fullscreen
+    ? t('dashboards.viewer.exitFullscreen')
+    : t('dashboards.viewer.fullscreen')
 
   return (
     <Stack>
@@ -131,44 +216,109 @@ function DashboardView({
         )}
       </Group>
 
-      <FilterBar
-        filters={spec.filters}
-        values={values}
-        onChange={(id, value) => setValues((v) => ({ ...v, [id]: value }))}
-        origin={(f) => ({ dashboardId: dashboard.id, filterId: f.id, draft: dashboard.draft })}
-        onReset={
-          differsFromInitial(spec.filters, values)
-            ? () => setValues(initialValues(spec.filters))
-            : undefined
-        }
-      />
+      {/* Lo que se ve a pantalla completa: barra de herramientas, filtros y componentes. */}
+      <Box
+        ref={fullscreen.ref}
+        bg="var(--mantine-color-body)"
+        p={fullscreen.fullscreen ? 'md' : 0}
+        style={fullscreen.fullscreen ? { overflow: 'auto' } : undefined}
+      >
+        <Stack gap="sm">
+          <Group justify="space-between" gap="xs">
+            {fullscreen.fullscreen ? <Title order={3}>{dashboard.name}</Title> : <span />}
+            <Group gap="xs">
+              <SnapshotInfo snapshots={snapshots} />
+              <Menu position="bottom-end">
+                <Menu.Target>
+                  <Button
+                    size="xs"
+                    variant={refreshMinutes ? 'light' : 'subtle'}
+                    aria-label={t('dashboards.viewer.autoRefresh')}
+                  >
+                    {refreshMinutes
+                      ? t('dashboards.viewer.every', { count: refreshMinutes })
+                      : t('dashboards.viewer.manual')}
+                  </Button>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Label>{t('dashboards.viewer.autoRefresh')}</Menu.Label>
+                  <Menu.Item onClick={() => setRefresh(null)}>
+                    {t('dashboards.viewer.manual')}
+                  </Menu.Item>
+                  {REFRESH_MINUTES.map((m) => (
+                    <Menu.Item key={m} onClick={() => setRefresh(m)}>
+                      {t('dashboards.viewer.every', { count: m })}
+                    </Menu.Item>
+                  ))}
+                </Menu.Dropdown>
+              </Menu>
+              <Tooltip label={t('dashboards.viewer.refresh')}>
+                <ActionIcon
+                  variant="default"
+                  size="lg"
+                  aria-label={t('dashboards.viewer.refresh')}
+                  loading={fetching}
+                  onClick={() => void refresh()}
+                >
+                  <IconRefresh size={18} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label={fullscreenLabel}>
+                <ActionIcon
+                  variant="default"
+                  size="lg"
+                  aria-label={fullscreenLabel}
+                  onClick={() => void fullscreen.toggle()}
+                >
+                  {fullscreen.fullscreen ? <IconMinimize size={18} /> : <IconMaximize size={18} />}
+                </ActionIcon>
+              </Tooltip>
+            </Group>
+          </Group>
 
-      {spec.components.length === 0 ? (
-        <Text c="dimmed" ta="center">
-          {t('dashboards.noComponents')}
-        </Text>
-      ) : (
-        <SeriesColorsProvider>
-          <Box
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
-              gridAutoRows: `${spec.row_height ?? 60}px`,
-              gap: 'var(--mantine-spacing-sm)',
-            }}
-          >
-            {spec.components.map((component) => (
-              <ComponentCard
-                key={component.id}
-                dashboardId={dashboard.id}
-                component={component}
-                draft={dashboard.draft}
-                values={valuesFor(spec, component.id, values)}
-              />
-            ))}
-          </Box>
-        </SeriesColorsProvider>
-      )}
+          <FilterBar
+            filters={spec.filters}
+            values={values}
+            onChange={(id, value) => setValues({ ...values, [id]: value })}
+            origin={(f) => ({ dashboardId: dashboard.id, filterId: f.id, draft: dashboard.draft })}
+            onReset={
+              differsFromInitial(spec.filters, values)
+                ? () => setValues(initialValues(spec.filters))
+                : undefined
+            }
+          />
+
+          {spec.components.length === 0 ? (
+            <Text c="dimmed" ta="center">
+              {t('dashboards.noComponents')}
+            </Text>
+          ) : (
+            <SeriesColorsProvider>
+              <Box
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+                  gridAutoRows: `${spec.row_height ?? 60}px`,
+                  gap: 'var(--mantine-spacing-sm)',
+                }}
+              >
+                {spec.components.map((component) => (
+                  <ComponentCard
+                    key={component.id}
+                    component={component}
+                    query={byComponent.get(component.id)}
+                    downloads={
+                      component.data && downloadable.has(component.data.dataset_id)
+                        ? (format) => download(component, format)
+                        : undefined
+                    }
+                  />
+                ))}
+              </Box>
+            </SeriesColorsProvider>
+          )}
+        </Stack>
+      </Box>
 
       {sharing && (
         <ShareModal
@@ -188,23 +338,40 @@ function DashboardView({
   )
 }
 
-/** Componente en su posición de la rejilla, con sus datos. */
+/** Fecha de los datos: la del snapshot de los datasets (o el intervalo si hay varios). */
+function SnapshotInfo({ snapshots }: { snapshots: string[] }) {
+  const { t } = useTranslation()
+  const first = snapshots[0]
+  const last = snapshots.at(-1)
+  if (!first || !last) return null
+  const from = formatValue(first, 'datetime')
+  const to = formatValue(last, 'datetime')
+  const text =
+    from === to
+      ? t('dashboards.viewer.dataOf', { date: to })
+      : t('dashboards.viewer.dataBetween', { from, to })
+  return (
+    <Tooltip label={t('dashboards.viewer.snapshotHelp')} multiline w={280}>
+      <Text size="xs" c="dimmed" tabIndex={0}>
+        {text}
+      </Text>
+    </Tooltip>
+  )
+}
+
+/** Componente en su posición de la rejilla, con sus datos y su menú de descarga. */
 function ComponentCard({
-  dashboardId,
   component,
-  draft,
-  values,
+  query,
+  downloads,
 }: {
-  dashboardId: number
   component: DashboardComponent
-  draft: boolean
-  values: FilterValues
+  query: UseQueryResult<ComponentData> | undefined
+  downloads?: (format: ExportFormat) => void
 }) {
+  const { t } = useTranslation()
   const position = component.position ?? { x: 0, y: 0, w: 4, h: 4 }
-  const data = useComponentData(dashboardId, component.id, values, {
-    draft,
-    enabled: component.type !== 'text',
-  })
+  const name = component.title || component.id
   return (
     <div
       style={{
@@ -215,10 +382,33 @@ function ComponentCard({
     >
       <ChartWidget
         component={component}
-        result={data.data}
-        loading={component.type !== 'text' && data.isPending}
-        fetching={data.isFetching && !data.isPending}
-        error={data.error}
+        result={query?.data}
+        loading={query?.isPending}
+        fetching={query ? query.isFetching && !query.isPending : false}
+        error={query?.error}
+        actions={
+          downloads && (
+            <Menu position="bottom-end">
+              <Menu.Target>
+                <ActionIcon
+                  variant="subtle"
+                  size="sm"
+                  aria-label={t('dashboards.viewer.download', { name })}
+                >
+                  <IconDownload size={16} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Label>{t('dashboards.viewer.downloadAs')}</Menu.Label>
+                {EXPORT_FORMATS.map(([format, label]) => (
+                  <Menu.Item key={format} onClick={() => downloads(format)}>
+                    {label}
+                  </Menu.Item>
+                ))}
+              </Menu.Dropdown>
+            </Menu>
+          )
+        }
       />
     </div>
   )

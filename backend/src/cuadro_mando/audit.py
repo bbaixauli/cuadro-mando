@@ -67,6 +67,7 @@ class AuditAction(StrEnum):
     DASHBOARD_PUBLISH = "dashboard.publish"
     DASHBOARD_UNPUBLISH = "dashboard.unpublish"
     DASHBOARD_VIEW = "dashboard.view"
+    DASHBOARD_EXPORT = "dashboard.export"
     OBJECT_SHARE = "object.share"
 
 
