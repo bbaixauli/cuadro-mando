@@ -36,6 +36,7 @@ const security: Security = {
   ],
   attributes: ['username', 'email', 'display_name', 'provincia'],
   aggregation_rules: [],
+  tables: [{ id: 5, name: 'Mapa', columns: ['usuario', 'provincia'] }],
 }
 
 const sharing = {
@@ -106,10 +107,59 @@ describe('seguridad de fila', () => {
           source: 'fixed',
           attribute: null,
           values: ['100', '200'],
+          table_id: null,
+          table_match_column: null,
+          table_value_column: null,
         },
       ],
       aggregation_rules: [{ role_id: null, group_by: ['provincia'], min_group_size: 5 }],
     })
+  })
+
+  it('configura una regla con tabla de mapeo', async () => {
+    const requests = mockFetch({
+      ...sessionHandlers(makeUser(), ['queries.create']),
+      'GET /api/v1/queries/7': () => jsonResponse(detail),
+      'GET /api/v1/datasets/11/security': () => jsonResponse({ ...security, rules: [] }),
+      'GET /api/v1/sharing/query/7': () => jsonResponse(sharing),
+      'PUT /api/v1/datasets/11/security': async (r) =>
+        jsonResponse({ ...security, ...(await r.json()) }),
+    })
+    renderApp({ path: '/consultas/7' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Seguridad' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Añadir regla' }))
+    const reglas = screen.getByRole('table', { name: 'Reglas de fila' })
+    await userEvent.click(within(reglas).getByRole('combobox', { name: 'Columna de la regla 1' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'provincia' }))
+    await userEvent.click(within(reglas).getByText('Tabla de mapeo'))
+    await userEvent.click(within(reglas).getByRole('combobox', { name: 'Tabla de la regla 1' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Mapa' }))
+    await userEvent.click(
+      within(reglas).getByRole('combobox', {
+        name: 'Columna del usuario en la tabla de la regla 1',
+      }),
+    )
+    await userEvent.click(await screen.findByRole('option', { name: 'usuario' }))
+    await userEvent.click(
+      within(reglas).getByRole('combobox', { name: 'Columna de valores de la regla 1' }),
+    )
+    await userEvent.click(await screen.findByRole('option', { name: 'provincia' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar seguridad' }))
+
+    expect(await screen.findByText('Seguridad guardada')).toBeInTheDocument()
+    const put = requests.find((r) => r.method === 'PUT')!
+    expect((await put.json()).rules).toEqual([
+      {
+        role_id: null,
+        column: 'provincia',
+        source: 'table',
+        attribute: 'username',
+        values: null,
+        table_id: 5,
+        table_match_column: 'usuario',
+        table_value_column: 'provincia',
+      },
+    ])
   })
 
   it('sin reglas avisa de que nadie verá datos', async () => {

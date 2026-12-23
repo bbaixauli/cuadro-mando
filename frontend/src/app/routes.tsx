@@ -11,6 +11,8 @@ import { ConnectionsPage } from '../pages/admin/ConnectionsPage'
 import { RolesPage } from '../pages/admin/RolesPage'
 import { UsersPage } from '../pages/admin/UsersPage'
 import { QueriesPage } from '../pages/queries/QueriesPage'
+import { TableDetailPage } from '../pages/tables/TableDetailPage'
+import { TablesPage } from '../pages/tables/TablesPage'
 import { AppLayout } from './AppLayout'
 import { LazyQueryEditorPage } from './lazyPages'
 import { RequireAuth } from './RequireAuth'
@@ -50,6 +52,8 @@ export const routes: RouteObject[] = [
         path: 'consultas/:id',
         element: <LazyQueryEditorPage />,
       },
+      { path: 'tablas', element: <TablesPage /> },
+      { path: 'tablas/:id', element: <TableDetailPage /> },
       {
         path: 'admin/usuarios',
         element: (

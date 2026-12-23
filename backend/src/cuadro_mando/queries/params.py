@@ -91,9 +91,22 @@ def _to_json(value: Any) -> Any:
     return value
 
 
+def normalize_value(param_type: ParamType, value: Any) -> Any:
+    """Valor convertido al tipo del parámetro y de vuelta a JSON (o ``ParameterValueError``)."""
+    return _to_json(_coerce(param_type, value))
+
+
 class Choice(BaseModel):
     value: Any
     label: Annotated[str, Field(max_length=200)] | None = None
+
+
+class ChoicesFrom(BaseModel):
+    """Valores permitidos sacados de una tabla interna."""
+
+    table_id: int
+    value_column: Annotated[str, Field(min_length=1, max_length=64)]
+    label_column: Annotated[str, Field(min_length=1, max_length=64)] | None = None
 
 
 class ParameterDef(BaseModel):
@@ -105,6 +118,18 @@ class ParameterDef(BaseModel):
     choices: Annotated[list[Choice], Field(max_length=MAX_CHOICES)] | None = Field(
         default=None, description="Lista fija de valores permitidos."
     )
+    choices_from: ChoicesFrom | None = Field(
+        default=None,
+        description="Valores permitidos desde una tabla interna (al leer la consulta, `choices` "
+        "trae los valores actuales de la tabla).",
+    )
+
+    def stored(self) -> dict[str, Any]:
+        """Definición para guardar: con ``choices_from``, las opciones no se guardan (se leen de
+        la tabla cada vez)."""
+        return self.model_dump(
+            mode="json", exclude={"choices"} if self.choices_from is not None else None
+        )
 
     @field_validator("name")
     @classmethod
@@ -124,6 +149,7 @@ class ParameterDef(BaseModel):
         if (
             self.default is not None
             and self.choices is not None
+            and self.choices_from is None
             and self.default not in [c.value for c in self.choices]
         ):
             raise ValueError(f"Parámetro {self.name}: el valor por defecto no está en la lista")

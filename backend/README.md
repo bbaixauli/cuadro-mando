@@ -300,6 +300,32 @@ por la API llegarán en M3. Un dataset de consulta tiene los permisos de la cons
   y `/datasets/{id}/snapshots`.
 - Al borrar una consulta se borran su dataset, sus snapshots y sus ficheros.
 
+## Tablas internas
+
+Datos mantenidos desde la aplicación (catálogos, mapeos usuario→valores, festivos…), en
+`/api/v1/tables` y en la pantalla *Tablas* (`cuadro_mando/tables/`):
+
+- **Definición**: columnas con nombre, tipo (`string`, `integer`, `number`, `boolean`, `date`,
+  `datetime`), etiqueta y si son obligatorias, y una **clave** de 1 a 5 columnas (obligatorias y
+  sin repetidos). Al redefinir, las filas se convierten; si alguna no encaja, no se cambia nada y
+  `detail.errors` indica cuáles.
+- **Filas**: alta, modificación y borrado (`/tables/{id}/rows`), con validación por tipo y clave.
+  La conversión acepta formatos habituales en castellano (`1,5`, `1.234`, `31/12/2026`, `sí`).
+- **Importación** (`POST /tables/{id}/import`, multipart con `file` y `mode`): CSV (separador
+  detectado, UTF-8 o Windows-1252) o Excel; la cabecera son los nombres o las etiquetas. Modos
+  `upsert` (por defecto), `append` y `replace`. Todo o nada: con algún error no se importa nada y
+  se devuelve la línea y el problema de cada fila.
+- **Dataset**: cada cambio publica un snapshot Parquet de la tabla (`dataset_id`), que se consulta,
+  descarga y protege con la seguridad de datos como cualquier otro.
+- **Permisos**: crear exige `tables.manage`; después, permisos por tabla (`ObjectType.TABLE`,
+  compartir en `/sharing/table/{id}`): `view` para leer, `edit` para cambiar filas y definición,
+  `download` para descargar. El propietario los tiene todos.
+- **Listas de valores de parámetros**: un parámetro de consulta puede tomar sus valores permitidos
+  de una tabla (`choices_from`: tabla, columna de valor y de etiqueta). Al leer la consulta,
+  `choices` trae los valores actuales de la tabla.
+- Límites: `CM_TABLES__MAX_ROWS` (100.000 filas) y `CM_TABLES__IMPORT_MAX_BYTES` (20 MiB). Se
+  auditan `table.create`, `table.update`, `table.delete`, `table.rows` y `table.import`.
+
 ## Seguridad de datos
 
 ### Reglas de fila
@@ -310,11 +336,14 @@ Con la seguridad de fila activa en un dataset (`PUT /api/v1/datasets/{id}/securi
 
 - Cada regla es `columna IN (valores)`, de un rol o de todos los usuarios. Los valores salen de un
   **atributo del usuario** (`username`, `email`, `display_name`, atributos LDAP o los atributos de
-  los usuarios locales) o de una **lista fija**. El origen «tabla interna» llega con #24.
+  los usuarios locales), de una **lista fija** o de una **tabla interna de mapeo**: los valores de
+  `table_value_column` en las filas cuya `table_match_column` es (sin distinguir mayúsculas) el
+  atributo `attribute` del usuario, `username` por defecto. La tabla de mapeo no se puede borrar
+  ni perder esas columnas mientras la use una regla (409 `table_in_use`).
 - Un usuario ve las filas que cumplen **todas** las reglas de **alguno** de sus grupos (cada uno
   de sus roles y el grupo «todos»). Con varios roles, ve la unión.
 - **Deny by default**: sin ninguna regla que le aplique, no ve ninguna fila. Tampoco ve nada de un
-  grupo si una regla de atributo no tiene valores para él.
+  grupo si una regla de atributo o de tabla no tiene valores para él.
 - Exentos: los superusuarios, quien edita la consulta (ya ve la fuente en la vista previa) y los
   roles exentos del dataset.
 - Se aplica en el servidor, en todas las vías: consultas del visor y de la API, descargas y

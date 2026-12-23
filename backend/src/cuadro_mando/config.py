@@ -297,6 +297,17 @@ class DatasetsSettings(BaseModel):
     )
 
 
+class TablesSettings(BaseModel):
+    """Tablas internas."""
+
+    max_rows: int = Field(
+        default=100_000, ge=1, le=5_000_000, description="Filas como máximo por tabla interna."
+    )
+    import_max_bytes: int = Field(
+        default=20 * 1024 * 1024, ge=1024, description="Tamaño máximo de un fichero a importar."
+    )
+
+
 class WorkerSettings(BaseModel):
     """Planificador y workers que ejecutan las consultas (Dramatiq sobre Redis)."""
 
@@ -384,6 +395,7 @@ class Settings(BaseSettings):
     connections: ConnectionsSettings = ConnectionsSettings()
     storage: StorageSettings = StorageSettings()
     datasets: DatasetsSettings = DatasetsSettings()
+    tables: TablesSettings = TablesSettings()
     worker: WorkerSettings = WorkerSettings()
 
     @property

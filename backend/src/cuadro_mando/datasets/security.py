@@ -7,7 +7,8 @@ Con ``Dataset.row_security`` activa:
 - al resto se le aplican las reglas de sus roles y las de «todos» (``role_id`` nulo). Cada grupo
   exige todas sus reglas (Y) y basta con cumplir un grupo (O): con varios roles, se ve la unión;
 - sin ninguna regla que le aplique, el usuario **no ve ninguna fila** (*deny by default*). Una
-  regla de atributo sin valores para el usuario tampoco deja ver nada de su grupo.
+  regla de atributo (o de tabla de mapeo) sin valores para el usuario tampoco deja ver nada de su
+  grupo.
 
 **Reglas de agregación** (``DatasetAggRule``, por rol o para todos): quien está sujeto a alguna
 solo consulta datos agregados, agrupando y filtrando por la unión de las columnas permitidas en sus
@@ -32,6 +33,7 @@ from cuadro_mando.db.models import (
     Dataset,
     DatasetAggRule,
     DatasetRowRule,
+    InternalTableRow,
     RowRuleSource,
     User,
     dataset_row_exempt,
@@ -73,10 +75,32 @@ def rules(db: Session, dataset_id: int) -> list[DatasetRowRule]:
     )
 
 
-def _rule_values(rule: DatasetRowRule, user: User) -> list[Any]:
+def _rule_values(db: Session, rule: DatasetRowRule, user: User) -> list[Any]:
     if rule.source == RowRuleSource.ATTRIBUTE:
         return user_values(user, rule.attribute or "")
+    if rule.source == RowRuleSource.TABLE:
+        return table_values(db, rule, user)
     return list(rule.fixed_values or [])
+
+
+def table_values(db: Session, rule: DatasetRowRule, user: User) -> list[Any]:
+    """Valores de la tabla de mapeo para el usuario: los de ``table_value_column`` en las filas
+    cuya ``table_match_column`` coincide (sin distinguir mayúsculas) con su atributo."""
+    if rule.table_id is None or not rule.table_match_column or not rule.table_value_column:
+        return []
+    wanted = {str(v).casefold() for v in user_values(user, rule.attribute or "username")}
+    if not wanted:
+        return []
+    values: list[Any] = []
+    for data in db.scalars(
+        select(InternalTableRow.data).where(InternalTableRow.table_id == rule.table_id)
+    ):
+        match = data.get(rule.table_match_column)
+        value = data.get(rule.table_value_column)
+        matches = match is not None and str(match).casefold() in wanted
+        if matches and value is not None and value not in values:
+            values.append(value)
+    return values
 
 
 def agg_rules(db: Session, dataset_id: int) -> list[DatasetAggRule]:
@@ -127,7 +151,7 @@ def _row_filter(db: Session, principal: Principal, dataset: Dataset) -> list[lis
     for group in groups.values():
         filters = []
         for rule in group:
-            values = _rule_values(rule, principal.user)
+            values = _rule_values(db, rule, principal.user)
             if not values:
                 break  # el grupo no deja ver nada
             filters.append(Filter(column=rule.column_name, op=FilterOp.IN, values=values))
