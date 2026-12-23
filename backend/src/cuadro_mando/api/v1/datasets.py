@@ -18,13 +18,17 @@ from sqlalchemy.orm import Session
 from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import AppError, ErrorResponse, ForbiddenError, NotFoundError
 from cuadro_mando.auth.authz import accessible_object_ids, object_permissions
-from cuadro_mando.auth.deps import CurrentPrincipal
+from cuadro_mando.auth.deps import require_scope
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principal
+from cuadro_mando.auth.tokens import TokenScope
 from cuadro_mando.datasets.query import DataPolicyError, DatasetQuery, DatasetQueryError, run
 from cuadro_mando.datasets.security import data_policy
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import Dataset, DatasetKind, DatasetSnapshot, SnapshotStatus
 from cuadro_mando.queries.params import ColumnType
+
+DataReader = Annotated[Principal, require_scope(TokenScope.READ)]
+"""Usuario de la sesión web o de un token de API con ámbito ``read``."""
 
 router = APIRouter(
     prefix="/datasets",
@@ -202,7 +206,7 @@ def _out(db: Session, dataset: Dataset, permissions: frozenset[ObjectPermission]
 
 
 @router.get("", response_model=list[DatasetOut], summary="Listar datasets")
-def list_datasets(db: SessionDep, principal: CurrentPrincipal) -> list[DatasetOut]:
+def list_datasets(db: SessionDep, principal: DataReader) -> list[DatasetOut]:
     stmt = select(Dataset).order_by(Dataset.name)
     query_ids = accessible_object_ids(db, principal, ObjectType.QUERY, ObjectPermission.VIEW)
     table_ids = accessible_object_ids(db, principal, ObjectType.TABLE, ObjectPermission.VIEW)
@@ -221,7 +225,7 @@ def list_datasets(db: SessionDep, principal: CurrentPrincipal) -> list[DatasetOu
 
 
 @router.get("/{dataset_id}", response_model=DatasetOut, summary="Obtener un dataset")
-def get_dataset(dataset_id: int, db: SessionDep, principal: CurrentPrincipal) -> DatasetOut:
+def get_dataset(dataset_id: int, db: SessionDep, principal: DataReader) -> DatasetOut:
     dataset, granted = _get(db, principal, dataset_id, ObjectPermission.VIEW)
     policy = data_policy(db, principal, dataset, granted)
     out = _out(db, dataset, granted)
@@ -245,7 +249,7 @@ def get_dataset(dataset_id: int, db: SessionDep, principal: CurrentPrincipal) ->
 def list_snapshots(
     dataset_id: int,
     db: SessionDep,
-    principal: CurrentPrincipal,
+    principal: DataReader,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[SnapshotOut]:
     dataset, _ = _get(db, principal, dataset_id, ObjectPermission.VIEW)
@@ -272,7 +276,7 @@ def query_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     body: DatasetQuery,
     db: SessionDep,
     settings: SettingsDep,
-    principal: CurrentPrincipal,
+    principal: DataReader,
 ) -> DatasetResultOut:
     dataset, granted = _get(db, principal, dataset_id, ObjectPermission.VIEW)
     snapshot = _current(db, dataset)

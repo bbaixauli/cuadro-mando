@@ -397,8 +397,8 @@ class DatasetStream:
         self._con.close()
 
 
-def _export_spec(spec: DatasetQuery, max_rows: int) -> DatasetQuery:
-    return spec.model_copy(update={"limit": max_rows, "offset": 0, "with_total": False})
+def _export_spec(spec: DatasetQuery, max_rows: int, offset: int = 0) -> DatasetQuery:
+    return spec.model_copy(update={"limit": max_rows, "offset": offset, "with_total": False})
 
 
 def count(
@@ -429,12 +429,16 @@ def open_stream(
     max_rows: int,
     policy: DataPolicy | None = None,
     batch_rows: int = 10_000,
+    offset: int = 0,
 ) -> DatasetStream:
-    """Ejecuta ``spec`` sin paginar (hasta ``max_rows`` filas) y devuelve el lector por lotes.
+    """Ejecuta ``spec`` (hasta ``max_rows`` filas desde ``offset``) y devuelve el lector por
+    lotes.
 
     Los errores de la especificación (``DatasetQueryError``) saltan aquí, antes de leer nada.
     """
-    built = build(_export_spec(spec, max_rows), source.schema, max_rows=max_rows, policy=policy)
+    built = build(
+        _export_spec(spec, max_rows, offset), source.schema, max_rows=max_rows, policy=policy
+    )
     con = _connect(settings)
     try:
         con.register("src", source)

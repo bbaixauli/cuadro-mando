@@ -858,6 +858,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets/{dataset_id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descargar los datos de un dataset (API)
+         * @description Para integraciones: acepta tokens de API con ámbito `read` (`Authorization: Bearer cm_…`) y la sesión web. Exige permiso `download` sobre el dataset y aplica la seguridad de datos del usuario del token. Responde siempre en *streaming*, hasta `CM_DATASETS__EXPORT_MAX_ROWS` filas (y como mucho `limit`).
+         *
+         *     Ejemplos:
+         *
+         *     - `?format=json&columns=provincia,importe&filter=importe:ge:100&sort=-importe`
+         *     - `?filter=provincia:in:Valencia|Alicante&filter=fecha:between:2026-01-01|2026-01-31`
+         *     - `?group_by=provincia&aggregate=sum:importe:total&aggregate=count::filas&format=xlsx`
+         *
+         *     Operadores de `filter`: `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `in`, `not_in`, `between`, `contains`, `starts_with`, `is_null`, `not_null`. En `in`, `not_in` y `between` los valores se separan con `|`. Para consultas más complejas, `POST` con la misma ruta.
+         */
+        get: operations["get_dataset_data_api_v1_datasets__dataset_id__data_get"];
+        put?: never;
+        /**
+         * Descargar los datos de un dataset con una consulta en JSON (API)
+         * @description Como `GET`, con la consulta en el cuerpo (filtros, agrupación, agregaciones, orden y paginación con la misma estructura que `/datasets/{id}/query`).
+         */
+        post: operations["post_dataset_data_api_v1_datasets__dataset_id__data_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exports": {
         parameters: {
             query?: never;
@@ -1503,6 +1535,58 @@ export interface components {
              * @description Sin valor se mantiene la actual.
              */
             password?: string | null;
+        };
+        /** DataRequest */
+        DataRequest: {
+            /**
+             * Columns
+             * @description Columnas a devolver (sin agrupar). Por defecto, todas.
+             */
+            columns?: string[] | null;
+            /**
+             * Filters
+             * @default []
+             */
+            filters: components["schemas"]["Filter"][];
+            /**
+             * Group By
+             * @default []
+             */
+            group_by: string[];
+            /**
+             * Aggregates
+             * @default []
+             */
+            aggregates: components["schemas"]["Aggregate"][];
+            /**
+             * Order By
+             * @default []
+             */
+            order_by: components["schemas"]["Order"][];
+            /**
+             * Limit
+             * @description Por defecto, `CM_DATASETS__EXPORT_MAX_ROWS`.
+             */
+            limit?: number | null;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * With Total
+             * @description Contar también el total de filas.
+             * @default false
+             */
+            with_total: boolean;
+            /** @default csv */
+            format: components["schemas"]["ExportFormat"];
+            /**
+             * Csv Delimiter
+             * @default ,
+             * @enum {string}
+             */
+            csv_delimiter: "," | ";" | "\t";
         };
         /** DatasetColumn */
         DatasetColumn: {
@@ -7431,6 +7515,208 @@ export interface operations {
                 };
             };
             /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_dataset_data_api_v1_datasets__dataset_id__data_get: {
+        parameters: {
+            query?: {
+                format?: components["schemas"]["ExportFormat"];
+                /** @description Columnas separadas por comas. */
+                columns?: string | null;
+                /** @description `columna:operador:valor`, repetible. */
+                filter?: string[];
+                /** @description Columnas por las que agrupar, separadas por comas. */
+                group_by?: string | null;
+                /** @description `funcion[:columna[:alias]]`, repetible: `count`, `count_distinct`, `sum`, `avg`, `min`, `max`. */
+                aggregate?: string[];
+                /** @description Columnas separadas por comas; `-` delante, descendente. */
+                sort?: string | null;
+                limit?: number | null;
+                offset?: number;
+                /** @description Separador del CSV. */
+                csv_delimiter?: "comma" | "semicolon" | "tab";
+            };
+            header?: never;
+            path: {
+                dataset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El fichero, con las cabeceras `X-Row-Count` y `X-Truncated`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example provincia,total
+                     *     Alicante,1250.5
+                     *     Valencia,980
+                     */
+                    "text/csv": unknown;
+                    /**
+                     * @example [
+                     *       {
+                     *         "provincia": "Alicante",
+                     *         "total": 1250.5
+                     *       }
+                     *     ]
+                     */
+                    "application/json": unknown;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El dataset aún no tiene datos. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Consulta no válida. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    post_dataset_data_api_v1_datasets__dataset_id__data_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataRequest"];
+            };
+        };
+        responses: {
+            /** @description El fichero, con las cabeceras `X-Row-Count` y `X-Truncated`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example provincia,total
+                     *     Alicante,1250.5
+                     *     Valencia,980
+                     */
+                    "text/csv": unknown;
+                    /**
+                     * @example [
+                     *       {
+                     *         "provincia": "Alicante",
+                     *         "total": 1250.5
+                     *       }
+                     *     ]
+                     */
+                    "application/json": unknown;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El dataset aún no tiene datos. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Consulta no válida. */
             422: {
                 headers: {
                     [name: string]: unknown;
