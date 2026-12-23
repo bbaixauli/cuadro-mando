@@ -19,6 +19,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy import select, true
 
+from cuadro_mando.audit import purge
 from cuadro_mando.datasets.snapshots import queue_snapshot
 from cuadro_mando.db.models import QuerySchedule, SavedQuery
 from cuadro_mando.db.types import utcnow
@@ -119,8 +120,28 @@ class Scheduler:
             self._signatures[query_id] = signature
         return len(wanted)
 
+    def purge_audit(self) -> int:
+        """Purga los eventos de auditoría más antiguos que la retención configurada."""
+        days = self.jobs.settings.audit.retention_days
+        with self.jobs.context.session() as db:
+            deleted = purge(db, days)
+            db.commit()
+        log.info("auditoria_purgada", eventos=deleted, retencion_dias=days)
+        return deleted
+
     def start(self) -> None:
-        self._scheduler = BackgroundScheduler(timezone=self.jobs.settings.worker.timezone)
+        settings = self.jobs.settings
+        self._scheduler = BackgroundScheduler(timezone=settings.worker.timezone)
+        if settings.audit.retention_days > 0:
+            # Solo corre en la instancia activa: las demás tienen el planificador en pausa.
+            self._scheduler.add_job(
+                self.purge_audit,
+                cron_trigger(settings.audit.purge_cron, settings.worker.timezone),
+                id="purga-auditoria",
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=3600,
+            )
         self._scheduler.start(paused=True)
 
     def stop(self) -> None:

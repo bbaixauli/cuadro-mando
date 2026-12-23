@@ -446,6 +446,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit/events/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exportar eventos de auditoría
+         * @description Los eventos que cumplen los filtros (los más recientes primero) en CSV, Excel o JSON, hasta `CM_AUDIT__EXPORT_MAX_ROWS`. Cabeceras `X-Row-Count` y `X-Truncated`.
+         */
+        get: operations["export_events_api_v1_audit_events_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/db-servers": {
         parameters: {
             query?: never;
@@ -1465,7 +1485,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share";
+        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge";
         /** AuditCatalog */
         AuditCatalog: {
             /** Actions */
@@ -5536,6 +5556,8 @@ export interface operations {
     list_events_api_v1_audit_events_get: {
         parameters: {
             query?: {
+                offset?: number;
+                limit?: number;
                 /** @description Usuario (contiene, sin mayúsculas) */
                 username?: string | null;
                 action?: components["schemas"]["AuditAction"][] | null;
@@ -5546,8 +5568,6 @@ export interface operations {
                 since?: string | null;
                 /** @description Hasta (excluida) */
                 until?: string | null;
-                offset?: number;
-                limit?: number;
             };
             header?: never;
             path?: never;
@@ -5562,6 +5582,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_AuditEventOut_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_events_api_v1_audit_events_export_get: {
+        parameters: {
+            query?: {
+                format?: components["schemas"]["ExportFormat"];
+                csv_delimiter?: "," | ";" | "\t";
+                /** @description Usuario (contiene, sin mayúsculas) */
+                username?: string | null;
+                action?: components["schemas"]["AuditAction"][] | null;
+                result?: components["schemas"]["AuditResult"] | null;
+                object_type?: components["schemas"]["AuditObjectType"] | null;
+                object_id?: string | null;
+                /** @description Desde (incluida) */
+                since?: string | null;
+                /** @description Hasta (excluida) */
+                until?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El fichero. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                    "application/json": unknown;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
                 };
             };
             /** @description Bad Request */

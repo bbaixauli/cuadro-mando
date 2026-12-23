@@ -195,6 +195,19 @@ def test_ejecucion_manual_y_ejecucion_en_curso(
     assert snapshots[0].row_count == 20
     assert snapshots[0].id == respuesta.json()["id"]
 
+    # La ejecución queda en la auditoría, con quién la pidió, su duración y sus filas.
+    with Session(migrated_engine) as db:
+        ejecucion = db.scalars(select(AuditEvent).where(AuditEvent.action == "query.execute")).one()
+    assert (ejecucion.username, ejecucion.result, ejecucion.object_id) == (
+        "autor",
+        "success",
+        str(qid),
+    )
+    assert ejecucion.duration_ms == snapshots[0].duration_ms
+    assert ejecucion.detail is not None
+    assert ejecucion.detail["rows"] == 20
+    assert ejecucion.detail["trigger"] == "manual"
+
     # Sin worker que la recoja, la siguiente queda en cola y no se admite otra.
     worker.stop(timeout=10_000)
     assert autor.post(f"/api/v1/queries/{qid}/run").status_code == 202

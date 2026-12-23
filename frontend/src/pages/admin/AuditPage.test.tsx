@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AuditEvent } from '../../api/audit'
 import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../../test/render'
 
@@ -89,6 +89,35 @@ describe('auditoría', () => {
       expect(url.searchParams.get('result')).toBe('failure')
       expect(url.searchParams.get('offset')).toBe('0')
     })
+  })
+
+  it('descarga los eventos filtrados y avisa si se cortan', async () => {
+    const createObjectURL = vi.fn(() => 'blob:x')
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
+    const requests = mockFetch({
+      ...auditApi([event()]),
+      'GET /api/v1/audit/events/export': () =>
+        new Response('Fecha;Usuario\r\n', {
+          headers: {
+            'Content-Disposition': 'attachment; filename="auditoria-20261223-1000.csv"',
+            'X-Truncated': 'true',
+          },
+        }),
+    })
+    renderApp({ path: '/admin/auditoria' })
+    await screen.findByText('1 evento')
+    await userEvent.type(screen.getByLabelText('Filtrar por usuario'), 'ana')
+    // La descarga usa los mismos filtros que la búsqueda (tras la espera del campo de texto).
+    await waitFor(() => expect(requests.at(-1)!.url).toContain('username=ana'))
+    await userEvent.click(screen.getByRole('button', { name: 'Descargar' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'CSV' }))
+
+    expect(await screen.findByText(/se han incluido los más recientes/)).toBeInTheDocument()
+    expect(createObjectURL).toHaveBeenCalled()
+    const url = new URL(requests.find((r) => r.url.includes('/export'))!.url)
+    expect(url.searchParams.get('username')).toBe('ana')
+    expect(url.searchParams.get('format')).toBe('csv')
+    expect(url.searchParams.get('csv_delimiter')).toBe(';')
   })
 
   it('sin el permiso no aparece en el menú', async () => {

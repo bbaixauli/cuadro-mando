@@ -1,5 +1,6 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { api, unwrap } from './client'
+import { type ExportFormat, saveBlob } from './exports'
 import type { components } from './schema'
 
 export type AuditEvent = components['schemas']['AuditEventOut']
@@ -42,5 +43,36 @@ export function useAuditEvents(filters: AuditFilters) {
         }),
       ),
     placeholderData: keepPreviousData,
+  })
+}
+
+/** Descarga los eventos que cumplen los filtros (sin paginar). */
+export function useExportAudit() {
+  return useMutation({
+    mutationFn: async ({
+      filters,
+      format,
+    }: {
+      filters: Omit<AuditFilters, 'offset' | 'limit'>
+      format: ExportFormat
+    }) => {
+      const { data, response } = await api.GET('/api/v1/audit/events/export', {
+        params: {
+          query: {
+            ...filters,
+            username: filters.username || undefined,
+            action: filters.action?.length ? filters.action : undefined,
+            format,
+            csv_delimiter: format === 'csv' ? ';' : ',',
+          },
+        },
+        parseAs: 'blob',
+      })
+      const name =
+        response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ??
+        `auditoria.${format}`
+      saveBlob(data as unknown as Blob, name)
+      return { name, truncated: response.headers.get('X-Truncated') === 'true' }
+    },
   })
 }

@@ -308,6 +308,27 @@ class TablesSettings(BaseModel):
     )
 
 
+class AuditSettings(BaseModel):
+    """Auditoría: retención, llamadas a la API y exportación."""
+
+    retention_days: int = Field(
+        default=365,
+        ge=0,
+        le=36_500,
+        description="Días que se conservan los eventos; 0, sin purga (se guardan siempre).",
+    )
+    purge_cron: str = Field(
+        default="30 3 * * *",
+        description="Cuándo purga el planificador los eventos antiguos (cron, zona del worker).",
+    )
+    api_calls: bool = Field(
+        default=True, description="Registrar cada llamada a la API hecha con un token."
+    )
+    export_max_rows: int = Field(
+        default=100_000, ge=1, le=1_000_000, description="Eventos como máximo por exportación."
+    )
+
+
 class WorkerSettings(BaseModel):
     """Planificador y workers que ejecutan las consultas (Dramatiq sobre Redis)."""
 
@@ -397,6 +418,7 @@ class Settings(BaseSettings):
     datasets: DatasetsSettings = DatasetsSettings()
     tables: TablesSettings = TablesSettings()
     worker: WorkerSettings = WorkerSettings()
+    audit: AuditSettings = AuditSettings()
 
     @property
     def cookie_secure(self) -> bool:

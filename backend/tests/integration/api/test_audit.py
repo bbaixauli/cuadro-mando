@@ -5,10 +5,12 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from cuadro_mando.audit import AuditAction, AuditContext, purge, record
 from cuadro_mando.db.models import AuditEvent
 from cuadro_mando.db.models.audit import AuditEventImmutableError
 from tests.integration.api.conftest import USER_PASSWORD, login
@@ -257,3 +259,88 @@ def test_los_eventos_no_se_modifican_ni_borran_con_el_orm(
         db.delete(db.scalars(select(AuditEvent)).one())
         with pytest.raises(AuditEventImmutableError):
             db.flush()
+
+
+def test_llamadas_con_token_quedan_registradas(
+    auditora: TestClient, app: FastAPI, migrated_engine: Engine
+) -> None:
+    creado = auditora.post("/api/v1/tokens", json={"name": "Integración", "scopes": ["read"]})
+    assert creado.status_code == 201, creado.text
+    token = creado.json()
+    with TestClient(app) as api:
+        cabecera = {"Authorization": f"Bearer {token['token']}"}
+        assert api.get("/api/v1/datasets/999999/data", headers=cabecera).status_code == 404
+        # Sin token (sesión web), no se registra la llamada.
+        auditora.get("/api/v1/audit/catalog")
+        llamadas = [e for e in _events(migrated_engine) if e.action == "api.call"]
+    assert len(llamadas) == 1
+    llamada = llamadas[0]
+    assert (llamada.username, llamada.result, llamada.object_type, llamada.object_name) == (
+        "auditora",
+        "failure",
+        "token",
+        "Integración",
+    )
+    assert llamada.user_id is not None
+    assert llamada.detail == {
+        "method": "GET",
+        "path": "/api/v1/datasets/999999/data",
+        "status": 404,
+        "token": token["prefix"],
+    }
+    assert llamada.duration_ms is not None
+
+
+def test_exportar_la_auditoria(auditora: TestClient, migrated_engine: Engine) -> None:
+    respuesta = auditora.get(
+        "/api/v1/audit/events/export",
+        params={"action": "auth.login", "format": "csv", "csv_delimiter": ";"},
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.headers["x-row-count"] == "1"
+    assert respuesta.headers["x-truncated"] == "false"
+    assert respuesta.headers["content-disposition"].startswith('attachment; filename="auditoria-')
+    lineas = respuesta.content.decode("utf-8-sig").splitlines()
+    assert lineas[0].startswith("Fecha;Usuario;Acción;Resultado;")
+    assert len(lineas) == 2
+    assert ";auditora;auth.login;success;" in lineas[1]
+
+    excel = auditora.get("/api/v1/audit/events/export", params={"format": "xlsx"})
+    assert excel.status_code == 200
+    assert excel.content[:2] == b"PK"
+    json_ = auditora.get("/api/v1/audit/events/export", params={"format": "json"}).json()
+    assert {e["action"] for e in json_} >= {"auth.login", "audit.export"}
+
+    exportaciones = [e for e in _events(migrated_engine) if e.action == "audit.export"]
+    assert exportaciones[0].detail == {
+        "format": "csv",
+        "rows": 1,
+        "filters": {"action": ["auth.login"]},
+    }
+
+
+def test_exportar_exige_permiso(client: TestClient, add_user: AddUser) -> None:
+    add_user("curiosa")
+    login(client, "curiosa", USER_PASSWORD)
+    assert client.get("/api/v1/audit/events/export").status_code == 403
+
+
+def test_purga_por_antiguedad(migrated_engine: Engine, clean_users: None) -> None:
+    ahora = dt.datetime(2026, 12, 23, tzinfo=dt.UTC)
+    with Session(migrated_engine) as db:
+        for dias in (400, 100, 1):
+            evento = record(db, AuditAction.LOGIN, AuditContext(), username=f"hace-{dias}")
+            evento.occurred_at = ahora - dt.timedelta(days=dias)
+        db.commit()
+        assert purge(db, 0, ahora) == 0
+        assert purge(db, 365, ahora) == 1
+        db.commit()
+    eventos = _events(migrated_engine)
+    assert [e.username for e in eventos if e.action == "auth.login"] == ["hace-100", "hace-1"]
+    purga = [e for e in eventos if e.action == "audit.purge"]
+    assert len(purga) == 1
+    assert purga[0].detail == {
+        "deleted": 1,
+        "before": "2025-12-23T00:00:00+00:00",
+        "retention_days": 365,
+    }

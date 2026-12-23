@@ -6,16 +6,22 @@ el cambio que describen: si el cambio se deshace, el evento también.
 
 from __future__ import annotations
 
+import datetime as dt
 import time
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, cast
 
 from fastapi import Depends, Request
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from cuadro_mando.api.deps import SessionDep
 from cuadro_mando.db.models import AuditEvent, User
+from cuadro_mando.db.types import utcnow
+
+if TYPE_CHECKING:
+    from sqlalchemy.engine import CursorResult
 
 _USER_AGENT_MAX = 400
 
@@ -69,6 +75,12 @@ class AuditAction(StrEnum):
     DASHBOARD_VIEW = "dashboard.view"
     DASHBOARD_EXPORT = "dashboard.export"
     OBJECT_SHARE = "object.share"
+    QUERY_EXECUTE = "query.execute"
+    """Ejecución de una consulta en un worker (planificada o bajo demanda), con su resultado."""
+    API_CALL = "api.call"
+    """Llamada a la API con un token (integraciones)."""
+    AUDIT_EXPORT = "audit.export"
+    AUDIT_PURGE = "audit.purge"
 
 
 class AuditResult(StrEnum):
@@ -179,6 +191,40 @@ class Auditor:
             object_name=object_name,
             detail=detail,
         )
+
+
+def result_for_status(status: int) -> AuditResult:
+    """Resultado de una llamada según su código HTTP."""
+    if status < 400:  # noqa: PLR2004
+        return AuditResult.SUCCESS
+    if status in {401, 403}:
+        return AuditResult.DENIED
+    return AuditResult.FAILURE
+
+
+def purge(db: Session, retention_days: int, now: dt.datetime | None = None) -> int:
+    """Borra los eventos de más de ``retention_days`` días y deja constancia de la purga.
+
+    Es la única vía de borrado: SQL directo (el ORM no permite borrar eventos). No hace commit.
+    """
+    if retention_days <= 0:
+        return 0
+    cutoff = (now or utcnow()) - dt.timedelta(days=retention_days)
+    result = cast(
+        "CursorResult[Any]",
+        db.execute(
+            delete(AuditEvent).where(AuditEvent.occurred_at < cutoff),
+            execution_options={"synchronize_session": False},
+        ),
+    )
+    deleted = result.rowcount
+    record(
+        db,
+        AuditAction.AUDIT_PURGE,
+        AuditContext(),
+        detail={"deleted": deleted, "before": cutoff.isoformat(), "retention_days": retention_days},
+    )
+    return int(deleted or 0)
 
 
 def get_auditor(request: Request, db: SessionDep) -> Auditor:

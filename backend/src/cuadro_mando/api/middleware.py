@@ -1,4 +1,5 @@
-"""Middleware de contexto de petición: identificador, log de acceso y errores no controlados."""
+"""Middleware de contexto de petición: identificador, log de acceso, auditoría de las llamadas con
+token y errores no controlados."""
 
 from __future__ import annotations
 
@@ -6,13 +7,17 @@ import re
 import time
 import uuid
 from http import HTTPStatus
+from typing import Any
 
+import anyio
 import structlog
+from sqlalchemy.orm import Session, sessionmaker
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from cuadro_mando.api.errors import error_response
+from cuadro_mando.audit import AuditAction, AuditContext, AuditObjectType, record, result_for_status
 
 REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
@@ -62,6 +67,9 @@ class RequestContextMiddleware:
                 )
                 await response(scope, receive, send_wrapper)
             finally:
+                api_call = getattr(request.state, "api_call", None)
+                if api_call is not None:
+                    await _audit_api_call(request, api_call, status_code)
                 log.info(
                     "peticion",
                     method=request.method,
@@ -70,3 +78,36 @@ class RequestContextMiddleware:
                     duration_ms=round((time.perf_counter() - start) * 1000, 1),
                     client=request.client.host if request.client else None,
                 )
+
+
+def _record_api_call(request: Request, call: dict[str, Any], status_code: int) -> None:
+    settings = request.app.state.settings
+    if not settings.audit.api_calls:
+        return
+    factory: sessionmaker[Session] = request.app.state.session_factory
+    with factory() as db, db.begin():
+        event = record(
+            db,
+            AuditAction.API_CALL,
+            AuditContext.of(request),
+            username=call["username"],
+            result=result_for_status(status_code),
+            object_type=AuditObjectType.TOKEN,
+            object_id=call["token_id"],
+            object_name=call["token_name"],
+            detail={
+                "method": request.method,
+                "path": request.url.path,
+                "status": status_code,
+                "token": call["token_prefix"],
+            },
+        )
+        event.user_id = call["user_id"]
+
+
+async def _audit_api_call(request: Request, call: dict[str, Any], status_code: int) -> None:
+    """Registra la llamada con token en su propia transacción (la de la petición ya terminó)."""
+    try:
+        await anyio.to_thread.run_sync(_record_api_call, request, call, status_code)
+    except Exception:
+        log.exception("auditoria_llamada_api")
