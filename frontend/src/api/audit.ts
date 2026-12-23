@@ -19,6 +19,14 @@ export interface AuditFilters {
   limit: number
 }
 
+/** Cuadro de uso de la aplicación y fecha de sus datos. */
+export function useAuditUsage() {
+  return useQuery({
+    queryKey: ['audit', 'usage'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/audit/usage')),
+  })
+}
+
 export function useAuditCatalog() {
   return useQuery({
     queryKey: ['audit', 'catalog'],

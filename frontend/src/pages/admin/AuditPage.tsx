@@ -16,14 +16,22 @@ import {
 } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
-import { IconChevronDown, IconChevronRight, IconDownload, IconSearch } from '@tabler/icons-react'
+import {
+  IconChartBar,
+  IconChevronDown,
+  IconChevronRight,
+  IconDownload,
+  IconSearch,
+} from '@tabler/icons-react'
 import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import {
   type AuditAction,
   type AuditEvent,
   type AuditResult,
   useAuditCatalog,
+  useAuditUsage,
   useAuditEvents,
   useExportAudit,
 } from '../../api/audit'
@@ -48,6 +56,7 @@ function toIso(value: string): string | undefined {
 export function AuditPage() {
   const { t } = useTranslation()
   const catalog = useAuditCatalog()
+  const usage = useAuditUsage()
   const [username, setUsername] = useState('')
   const [debouncedUsername] = useDebouncedValue(username, 300)
   const [actions, setActions] = useState<AuditAction[]>([])
@@ -97,6 +106,16 @@ export function AuditPage() {
           <Text c="dimmed" size="sm">
             {t('audit.total', { count: total })}
           </Text>
+          {usage.data?.dashboard_id && (
+            <Button
+              variant="light"
+              leftSection={<IconChartBar size={16} />}
+              component={Link}
+              to={`/cuadros/${usage.data.dashboard_id}`}
+            >
+              {t('audit.usage')}
+            </Button>
+          )}
           <Menu position="bottom-end">
             <Menu.Target>
               <Button

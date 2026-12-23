@@ -2785,6 +2785,149 @@
         }
       }
     },
+    "/api/v1/audit/usage": {
+      "get": {
+        "tags": [
+          "auditoría"
+        ],
+        "summary": "Cuadro de uso de la aplicación",
+        "operationId": "usage_api_v1_audit_usage_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/usage/refresh": {
+      "post": {
+        "tags": [
+          "auditoría"
+        ],
+        "summary": "Regenerar el dataset de uso",
+        "description": "Vuelve a generar el dataset de auditoría con los eventos de los últimos `CM_AUDIT__DATASET_DAYS` días (lo hace también el planificador según `CM_AUDIT__DATASET_CRON`).",
+        "operationId": "refresh_usage_api_v1_audit_usage_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/db-servers": {
       "get": {
         "tags": [
@@ -11715,6 +11858,11 @@
             "type": "array",
             "title": "Permissions"
           },
+          "system": {
+            "type": "boolean",
+            "title": "System",
+            "default": false
+          },
           "spec": {
             "$ref": "#/components/schemas/DashboardSpec"
           },
@@ -11839,6 +11987,11 @@
             },
             "type": "array",
             "title": "Permissions"
+          },
+          "system": {
+            "type": "boolean",
+            "title": "System",
+            "default": false
           }
         },
         "type": "object",
@@ -12047,7 +12200,8 @@
         "enum": [
           "query",
           "table",
-          "upload"
+          "upload",
+          "system"
         ],
         "title": "DatasetKind"
       },
@@ -15931,6 +16085,63 @@
           "revoked"
         ],
         "title": "TokenStatus"
+      },
+      "UsageOut": {
+        "properties": {
+          "dashboard_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Id"
+          },
+          "dataset_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Id"
+          },
+          "refreshed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refreshed At"
+          },
+          "events": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dashboard_id",
+          "dataset_id",
+          "refreshed_at",
+          "events"
+        ],
+        "title": "UsageOut"
       },
       "UserCreate": {
         "properties": {

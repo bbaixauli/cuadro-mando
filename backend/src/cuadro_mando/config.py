@@ -327,6 +327,13 @@ class AuditSettings(BaseModel):
     export_max_rows: int = Field(
         default=100_000, ge=1, le=1_000_000, description="Eventos como máximo por exportación."
     )
+    dataset_days: int = Field(
+        default=90, ge=1, le=3660, description="Días de eventos en el dataset de uso."
+    )
+    dataset_cron: str = Field(
+        default="*/15 * * * *",
+        description="Cuándo regenera el planificador el dataset de uso (cron, zona del worker).",
+    )
 
 
 class WorkerSettings(BaseModel):

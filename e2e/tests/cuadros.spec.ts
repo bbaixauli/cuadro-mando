@@ -205,15 +205,19 @@ test('muestra cada tipo de componente con sus datos', async ({ page, baseURL }) 
 
   await page.goto(`/cuadros/${cuadro.id}`)
   await expect(page.getByRole('heading', { name: nombre })).toBeVisible()
-  for (const titulo of [
-    'Reparto por provincia',
-    'Evolución mensual',
-    'Importe por mes y provincia',
-  ]) {
+  for (const [titulo, trazos] of [
+    ['Reparto por provincia', 3], // una porción por provincia
+    ['Evolución mensual', 4],
+    ['Importe por mes y provincia', 4],
+  ] as const) {
     const grafico = page.getByRole('figure', { name: `Gráfico: ${titulo}` })
     await expect(grafico.locator('svg')).toBeVisible()
-    expect(await grafico.locator('svg path').count()).toBeGreaterThan(3)
+    expect(await grafico.locator('svg path').count()).toBeGreaterThanOrEqual(trazos)
   }
+  // La leyenda de la tarta va en HTML, con la proporción de cada provincia.
+  const reparto = page.getByRole('region', { name: 'Reparto por provincia' })
+  await expect(reparto.getByRole('listitem')).toHaveCount(3)
+  await expect(reparto.getByText(/^Valencia · \d+\s%$/)).toBeVisible()
   const kpi = page.getByRole('region', { name: 'Importe del mes' })
   await expect(kpi.getByText(/frente a/)).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Notas' })).toBeVisible()

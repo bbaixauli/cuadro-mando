@@ -116,6 +116,8 @@ class DashboardSummary(BaseModel):
     unpublished_changes: bool
     """El borrador difiere de lo publicado (o no se ha publicado)."""
     permissions: list[ObjectPermission]
+    system: bool = False
+    """Cuadro del sistema (uso de la aplicación): no se puede borrar."""
 
 
 class DashboardDetail(DashboardSummary):
@@ -220,6 +222,7 @@ def _summary_fields(
         "published_at": dashboard.published_at,
         "unpublished_changes": dashboard.published_spec != dashboard.spec,
         "permissions": sorted(permissions, key=list(ObjectPermission).index),
+        "system": dashboard.system_key is not None,
     }
 
 
@@ -621,6 +624,10 @@ def delete_dashboard(
     dashboard_id: int, db: SessionDep, actor: DashboardEditor, audit: AuditDep
 ) -> None:
     dashboard = _get(db, dashboard_id)
+    if dashboard.system_key is not None:
+        raise ConflictError(
+            "Los cuadros del sistema no se pueden borrar (sí despublicar)", code="system_object"
+        )
     _audit(audit, AuditAction.DASHBOARD_DELETE, actor, dashboard)
     delete_object_grants(db, ObjectType.DASHBOARD, dashboard.id)
     db.delete(dashboard)

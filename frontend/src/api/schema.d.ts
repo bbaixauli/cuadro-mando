@@ -466,6 +466,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cuadro de uso de la aplicación */
+        get: operations["usage_api_v1_audit_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit/usage/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerar el dataset de uso
+         * @description Vuelve a generar el dataset de auditoría con los eventos de los últimos `CM_AUDIT__DATASET_DAYS` días (lo hace también el planificador según `CM_AUDIT__DATASET_CRON`).
+         */
+        post: operations["refresh_usage_api_v1_audit_usage_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/db-servers": {
         parameters: {
             query?: never;
@@ -1976,6 +2013,11 @@ export interface components {
             unpublished_changes: boolean;
             /** Permissions */
             permissions: components["schemas"]["ObjectPermission"][];
+            /**
+             * System
+             * @default false
+             */
+            system: boolean;
             spec: components["schemas"]["DashboardSpec"];
             /** Draft */
             draft: boolean;
@@ -2026,6 +2068,11 @@ export interface components {
             unpublished_changes: boolean;
             /** Permissions */
             permissions: components["schemas"]["ObjectPermission"][];
+            /**
+             * System
+             * @default false
+             */
+            system: boolean;
         };
         /** DashboardUpdate */
         DashboardUpdate: {
@@ -2108,7 +2155,7 @@ export interface components {
          * DatasetKind
          * @enum {string}
          */
-        DatasetKind: "query" | "table" | "upload";
+        DatasetKind: "query" | "table" | "upload" | "system";
         /** DatasetOut */
         DatasetOut: {
             /** Id */
@@ -3431,6 +3478,17 @@ export interface components {
          * @enum {string}
          */
         TokenStatus: "active" | "expired" | "revoked";
+        /** UsageOut */
+        UsageOut: {
+            /** Dashboard Id */
+            dashboard_id: number | null;
+            /** Dataset Id */
+            dataset_id: number | null;
+            /** Refreshed At */
+            refreshed_at: string | null;
+            /** Events */
+            events: number | null;
+        };
         /** UserCreate */
         UserCreate: {
             /** Username */
@@ -5662,6 +5720,136 @@ export interface operations {
                     "text/csv": unknown;
                     "application/json": unknown;
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    usage_api_v1_audit_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    refresh_usage_api_v1_audit_usage_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageOut"];
                 };
             };
             /** @description Bad Request */

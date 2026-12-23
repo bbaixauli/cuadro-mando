@@ -603,6 +603,25 @@ user-agent, `request_id`, duración y detalle JSON.
   con zona horaria) y página «Auditoría», ambas con el permiso `audit.view`.
 - **Exportación**: `GET /api/v1/audit/events/export?format=csv|xlsx|json` con los mismos filtros (los más recientes primero, hasta `CM_AUDIT__EXPORT_MAX_ROWS`, 100.000; `X-Truncated` si hay más), y botón «Descargar» en la página. Se audita como `audit.export` con los filtros usados.
 
+### Cuadro de uso de la aplicación
+
+- **Dataset del sistema** `Auditoría (uso de la aplicación)` (`kind: system`, creado por la
+  migración 0018).
+  - Contiene los eventos de los últimos `CM_AUDIT__DATASET_DAYS` días (90).
+  - El detalle JSON se aplana en columnas: día local, tipo de uso (acceso, visualización, descarga, ejecución, API, administración), duración, filas, formato, origen, código HTTP y error.
+  - Lo regenera el planificador activo al arrancar y según `CM_AUDIT__DATASET_CRON` (cada 15 minutos), y también `POST /api/v1/audit/usage/refresh`.
+- **Cuadro de mando «Uso de la aplicación»**, instalado ya publicado por la misma migración.
+  - KPI de usuarios activos, vistas, descargas y errores.
+  - Actividad diaria por tipo de uso y reparto por tipo.
+  - Cuadros más vistos y usuarios con más actividad.
+  - Ejecuciones de consultas con tiempo medio y máximo.
+  - Descargas por formato y errores recientes.
+  - Filtros de periodo (últimos 30 días), usuario y tipo de uso.
+  - `GET /api/v1/audit/usage` devuelve su id y la fecha de los datos. La página de auditoría lo enlaza.
+- **Visibilidad**: los objetos del sistema (`system_key`) los ven, con permiso de descarga, quienes
+  tienen `audit.view`; se pueden compartir además con otros roles. El cuadro se puede editar y
+  despublicar, pero no borrar (409 `system_object`).
+
 ## BBDD interna
 
 PostgreSQL u Oracle ≥ 19c, configurada con `CM_DATABASE__URL`. Las reglas de portabilidad de modelos y

@@ -18,6 +18,7 @@ const cuadro: DashboardDetail = {
   published_at: null,
   unpublished_changes: true,
   permissions: ['view', 'edit'],
+  system: false,
   draft: true,
   revision: 4,
   spec: { version: 1, row_height: 60, components: [], filters: [] },

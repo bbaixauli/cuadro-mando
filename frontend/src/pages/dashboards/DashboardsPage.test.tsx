@@ -18,6 +18,7 @@ const resumen: DashboardSummary = {
   published_at: '2026-12-01T10:00:00Z',
   unpublished_changes: true,
   permissions: ['view', 'edit'],
+  system: false,
 }
 
 const detalle: DashboardDetail = {
