@@ -7,6 +7,7 @@ import { NotFoundPage } from '../pages/NotFoundPage'
 import { TokensPage } from '../pages/TokensPage'
 import { ExportsPage } from '../pages/exports/ExportsPage'
 import { AuditPage } from '../pages/admin/AuditPage'
+import { SystemStatusPage } from '../pages/admin/SystemStatusPage'
 import { ConnectionsPage } from '../pages/admin/ConnectionsPage'
 import { RolesPage } from '../pages/admin/RolesPage'
 import { UsersPage } from '../pages/admin/UsersPage'
@@ -87,6 +88,14 @@ export const routes: RouteObject[] = [
         element: (
           <RequireAuth permission="audit.view">
             <AuditPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'admin/estado',
+        element: (
+          <RequireAuth permission="connections.manage">
+            <SystemStatusPage />
           </RequireAuth>
         ),
       },

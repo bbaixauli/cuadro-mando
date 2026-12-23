@@ -1658,6 +1658,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado del sistema
+         * @description Comprueba a la vez la BBDD interna (y sus migraciones), el almacenamiento de datasets, la clave maestra, Redis, workers y planificador, LDAP y LLM (si están activados) y cada conexión activa. Cada apartado es independiente y trae sus pasos con pistas. Puede tardar hasta el tiempo máximo de conexión de las integraciones.
+         */
+        get: operations["system_status_api_v1_system_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2757,6 +2777,11 @@ export interface components {
              */
             h: number;
         };
+        /**
+         * Group
+         * @enum {string}
+         */
+        Group: "app" | "integrations" | "sources";
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -3534,6 +3559,25 @@ export interface components {
              */
             cached_at: string;
         };
+        /** SectionOut */
+        SectionOut: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            group: components["schemas"]["Group"];
+            /** @description El peor de sus pasos; skipped si no aplica. */
+            status: components["schemas"]["StepStatus"];
+            /**
+             * Disabled
+             * @description Motivo si no aplica (p. ej. desactivado).
+             */
+            disabled: string | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Steps */
+            steps: components["schemas"]["StepOut"][];
+        };
         /** SecurityIn */
         SecurityIn: {
             /** Row Security */
@@ -3883,6 +3927,20 @@ export interface components {
          * @enum {string}
          */
         StepStatus: "ok" | "warning" | "failed" | "skipped";
+        /** SystemStatusOut */
+        SystemStatusOut: {
+            /** Ok */
+            ok: boolean;
+            /** Duration Ms */
+            duration_ms: number;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Sections */
+            sections: components["schemas"]["SectionOut"][];
+        };
         /** TableColumn */
         TableColumn: {
             /** Name */
@@ -13044,6 +13102,53 @@ export interface operations {
             };
             /** @description Gateway Timeout */
             504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    system_status_api_v1_system_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStatusOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

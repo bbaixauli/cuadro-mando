@@ -30,6 +30,7 @@ uv run uvicorn --factory cuadro_mando.main:create_app --reload
 |---|---|
 | `/health/live` | El proceso responde |
 | `/health/ready` | BBDD interna y Redis disponibles (503 si alguna falla) |
+| `/api/v1/system/status` | Estado del sistema completo, por pasos (`connections.manage`); ver abajo |
 | `/api/v1/…` | API pública versionada |
 | `/api/v1/openapi.json` | Esquema OpenAPI |
 | `/api/v1/docs` | Documentación interactiva (desactivada en producción) |
@@ -593,7 +594,25 @@ Las consultas se ejecutan **en segundo plano**, fuera de la API, con dos proceso
   lanzó o quien edita la consulta) cancela una en cola al momento y una en curso al escribir el
   siguiente lote; también descarta sus reintentos pendientes. Se audita como `query.cancel`.
 - Ambos escriben un latido en `/tmp/cuadro-mando-<proceso>.heartbeat` que comprueba el
-  healthcheck (`python -m cuadro_mando.healthcheck --heartbeat <fichero>`).
+  healthcheck (`python -m cuadro_mando.healthcheck --heartbeat <fichero>`), y otro en Redis
+  (`cuadro-mando:heartbeat:<proceso>:<host>:<pid>`, caduca a los 60 s) para verlos desde la API.
+
+### Estado del sistema
+
+*Administración → Estado del sistema* (`GET /api/v1/system/status`, `connections.manage`) comprueba
+a la vez, en paralelo y por apartados independientes:
+
+| Apartado | Qué comprueba |
+|---|---|
+| BBDD interna | Conexión y que las migraciones estén al día |
+| Almacenamiento | Escritura y lectura de un fichero de prueba; espacio libre (aviso con menos de 1 GB o del 5 %) |
+| Cifrado de credenciales | Clave maestra configurada, credenciales que no se pueden descifrar o pendientes de rotar |
+| Redis | Conexión, versión, memoria y `maxmemory-policy` (aviso si puede descartar trabajos) |
+| Workers y planificador | Latidos en Redis y trabajos en cola; error si no hay workers, o si no hay planificador y hay consultas planificadas |
+| LDAP y LLM | Los mismos pasos que «Probar LDAP» (sin usuario) y «Probar LLM», si están activados |
+| Fuentes de datos | Cada conexión activa, con su credencial (los pasos de «Probar conexión») |
+
+Cada apartado trae sus pasos con pistas; los que fallan se muestran abiertos.
 
 ### Clave maestra y cifrado
 

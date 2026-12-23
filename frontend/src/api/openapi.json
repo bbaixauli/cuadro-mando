@@ -11120,6 +11120,58 @@
           }
         }
       }
+    },
+    "/api/v1/system/status": {
+      "get": {
+        "tags": [
+          "sistema"
+        ],
+        "summary": "Estado del sistema",
+        "description": "Comprueba a la vez la BBDD interna (y sus migraciones), el almacenamiento de datasets, la clave maestra, Redis, workers y planificador, LDAP y LLM (si están activados) y cada conexión activa. Cada apartado es independiente y trae sus pasos con pistas. Puede tardar hasta el tiempo máximo de conexión de las integraciones.",
+        "operationId": "system_status_api_v1_system_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatusOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14163,6 +14215,15 @@
         "type": "object",
         "title": "GridPosition"
       },
+      "Group": {
+        "type": "string",
+        "enum": [
+          "app",
+          "integrations",
+          "sources"
+        ],
+        "title": "Group"
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -16387,6 +16448,59 @@
         ],
         "title": "SchemaList"
       },
+      "SectionOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "group": {
+            "$ref": "#/components/schemas/Group"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StepStatus",
+            "description": "El peor de sus pasos; skipped si no aplica."
+          },
+          "disabled": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled",
+            "description": "Motivo si no aplica (p. ej. desactivado)."
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepOut"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "group",
+          "status",
+          "disabled",
+          "duration_ms",
+          "steps"
+        ],
+        "title": "SectionOut"
+      },
       "SecurityIn": {
         "properties": {
           "row_security": {
@@ -17398,6 +17512,38 @@
           "skipped"
         ],
         "title": "StepStatus"
+      },
+      "SystemStatusOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SectionOut"
+            },
+            "type": "array",
+            "title": "Sections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "duration_ms",
+          "checked_at",
+          "sections"
+        ],
+        "title": "SystemStatusOut"
       },
       "TableColumn": {
         "properties": {

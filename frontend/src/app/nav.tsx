@@ -3,6 +3,7 @@ import {
   IconDatabase,
   IconFileDatabase,
   IconHistory,
+  IconHeartbeat,
   IconHome,
   IconShieldLock,
   IconTable,
@@ -22,6 +23,7 @@ export interface NavItem {
     | 'nav.roles'
     | 'nav.connections'
     | 'nav.audit'
+    | 'nav.system'
   to: string
   icon: ReactNode
   /** Permiso global necesario para ver la entrada. */
@@ -57,5 +59,11 @@ export const navItems: NavItem[] = [
     to: '/admin/auditoria',
     icon: <IconHistory size={18} />,
     permission: 'audit.view',
+  },
+  {
+    label: 'nav.system',
+    to: '/admin/estado',
+    icon: <IconHeartbeat size={18} />,
+    permission: 'connections.manage',
   },
 ]

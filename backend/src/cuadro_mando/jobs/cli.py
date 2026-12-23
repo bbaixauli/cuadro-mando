@@ -16,6 +16,7 @@ import structlog
 from dramatiq import Worker
 
 from cuadro_mando.config import get_settings
+from cuadro_mando.jobs import heartbeat
 from cuadro_mando.jobs.scheduler import Scheduler
 from cuadro_mando.jobs.tasks import Jobs
 from cuadro_mando.logging_config import configure_logging
@@ -50,9 +51,16 @@ def worker() -> None:
     w.start()
     log.info("worker", cola=settings.worker.queue, hilos=settings.worker.threads)
     beat = heartbeat_file("worker")
+    instance = heartbeat.instance_name()
+
+    def pulse() -> None:
+        _beat(beat)
+        heartbeat.beat(jobs.redis, "worker", instance)
+
     try:
+        pulse()
         while not stop.wait(10):
-            _beat(beat)
+            pulse()
         _beat(beat)
     finally:
         w.stop(timeout=30_000)
@@ -67,7 +75,12 @@ def scheduler() -> None:
     stop = threading.Event()
     _on_signals(stop)
     beat = heartbeat_file("scheduler")
-    thread = threading.Thread(target=service.loop, kwargs={"heartbeat": lambda: _beat(beat)})
+
+    def pulse() -> None:
+        _beat(beat)
+        heartbeat.beat(jobs.redis, "scheduler", service.instance)
+
+    thread = threading.Thread(target=service.loop, kwargs={"heartbeat": pulse})
     thread.start()
     log.info("planificador", instancia=service.instance)
     try:
