@@ -657,6 +657,20 @@ Las funciones con LLM usan un proxy **LiteLLM** con su API compatible con OpenAI
 - **Revisión**: la propuesta **nunca se ejecuta ni se guarda**. En el editor de consultas, el botón «Asistente» la muestra con su explicación, y «Usar esta consulta» la lleva al editor para validarla, probarla y guardarla.
 - **Auditoría**: queda un evento `llm.request` con la conexión como objeto y el número de tablas de contexto.
 
+### Asistente de cuadros de mando
+
+`POST /api/v1/assistant/dashboard` propone un cuadro a partir de una descripción. Requiere
+`dashboards.create`, permiso de ver cada dataset y un modelo para `dashboard`.
+
+- **Contexto**: hasta 10 datasets con sus **columnas** (nombre, tipo y etiqueta). **Nunca se envían datos.** Un dataset sin datos todavía no tiene columnas y se rechaza (422 `dataset_without_data`).
+- **Formato**: el modelo recibe un resumen de la especificación (tipos de componente y sus reglas, rejilla, filtros globales y atajos de fecha). Devuelve JSON con `name`, `description`, `explanation` y `spec`.
+- **Validación**: se hacen arreglos mecánicos (versión, ids válidos y únicos, componentes dentro de la rejilla).
+  - Después se valida con `DashboardSpec`, que es lo que publica `GET /dashboards/schema`.
+  - También se valida contra las columnas reales: que existan, y que `sum` y `avg` vayan sobre columnas numéricas.
+- **Corrección**: si la propuesta no es válida, se le devuelven los errores **una vez** para que la corrija. Si sigue sin haber una especificación válida: 502 con los problemas. Si solo quedan problemas de columnas, se devuelven en `issues` para revisarlos en el editor.
+- **Revisión**: no se crea nada. En *Cuadros de mando*, «Con el asistente» muestra la propuesta (componentes, filtros y explicación) y permite cambiar el nombre. Después crea el cuadro **como borrador** y lo abre en el editor.
+- **Auditoría**: un evento `llm.request` por petición al modelo (`attempt` 1 o 2), con el número de datasets.
+
 ## BBDD interna
 
 PostgreSQL u Oracle ≥ 19c, configurada con `CM_DATABASE__URL`. Las reglas de portabilidad de modelos y

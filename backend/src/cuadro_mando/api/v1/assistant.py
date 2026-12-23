@@ -11,10 +11,22 @@ from pydantic import BaseModel, Field
 from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import AppError, ErrorResponse
 from cuadro_mando.api.v1.connections import ConnectionsReader
+from cuadro_mando.api.v1.dashboards import DashboardCreator
+from cuadro_mando.api.v1.datasets import _columns, _current
+from cuadro_mando.api.v1.datasets import _get as get_dataset
 from cuadro_mando.api.v1.explorer import load_tables
 from cuadro_mando.audit import AuditDep, AuditObjectType
+from cuadro_mando.auth.permissions import ObjectPermission
+from cuadro_mando.dashboards.spec import DashboardSpec
 from cuadro_mando.db.models import ServerEngine
-from cuadro_mando.llm.client import LlmDisabledError, LlmUseCase
+from cuadro_mando.llm.client import LlmDisabledError, LlmError, LlmUseCase
+from cuadro_mando.llm.dashboard_assistant import (
+    DatasetColumnInfo,
+    DatasetInfo,
+    check_reply,
+    dashboard_messages,
+    repair_messages,
+)
 from cuadro_mando.llm.service import LlmClientDep, ask
 from cuadro_mando.llm.sql_assistant import (
     SchemaColumn,
@@ -39,6 +51,7 @@ router = APIRouter(
 )
 
 MAX_TABLES = 30
+MAX_DATASETS = 10
 
 
 class TableRef(BaseModel):
@@ -76,6 +89,28 @@ class SqlAssistResult(BaseModel):
     context_truncated: bool
     model: str
     truncated: bool = Field(description="La respuesta del LLM se cortó por el límite de tokens.")
+
+
+class DashboardAssistRequest(BaseModel):
+    prompt: str = Field(min_length=3, max_length=4000, description="Qué debe mostrar el cuadro.")
+    dataset_ids: list[int] = Field(
+        min_length=1, max_length=MAX_DATASETS, description="Datasets que puede usar."
+    )
+
+
+class DashboardAssistResult(BaseModel):
+    name: str
+    description: str
+    explanation: str
+    spec: DashboardSpec
+    issues: list[str] = Field(description="Problemas que quedan por revisar en el editor.")
+    model: str
+    attempts: int = Field(description="Peticiones al LLM (2 si hubo que corregir la primera).")
+
+
+class DatasetWithoutDataError(AppError):
+    status_code = 422
+    code = "dataset_without_data"
 
 
 class UnknownTableError(AppError):
@@ -166,4 +201,88 @@ def assist_sql(  # noqa: PLR0917 (cuerpo y dependencias)
         context_truncated=context.truncated,
         model=reply.model,
         truncated=reply.truncated,
+    )
+
+
+def _datasets(db: SessionDep, principal: DashboardCreator, ids: list[int]) -> list[DatasetInfo]:
+    datasets = []
+    for dataset_id in dict.fromkeys(ids):
+        dataset, _granted = get_dataset(db, principal, dataset_id, ObjectPermission.VIEW)
+        columns = _columns(dataset, _current(db, dataset))
+        if not columns:
+            raise DatasetWithoutDataError(
+                f"El dataset «{dataset.name}» todavía no tiene datos: ejecuta su consulta antes",
+                detail={"dataset_id": dataset.id},
+            )
+        datasets.append(
+            DatasetInfo(
+                id=dataset.id,
+                name=dataset.name,
+                columns=[DatasetColumnInfo(c.name, str(c.type), c.label) for c in columns],
+            )
+        )
+    return datasets
+
+
+@router.post(
+    "/dashboard",
+    response_model=DashboardAssistResult,
+    summary="Proponer un cuadro de mando a partir de una descripción",
+    description=(
+        "Envía al LLM las columnas de los datasets elegidos (nunca datos) y la descripción, y "
+        "devuelve una especificación validada para abrirla en el editor. Si la primera "
+        "propuesta no es válida, se pide una corrección. No crea el cuadro."
+    ),
+)
+def assist_dashboard(
+    body: DashboardAssistRequest,
+    db: SessionDep,
+    client: LlmClientDep,
+    audit: AuditDep,
+    principal: DashboardCreator,
+) -> DashboardAssistResult:
+    if not client.available(LlmUseCase.DASHBOARD):
+        raise LlmDisabledError("El asistente de cuadros de mando no está activado.")
+    datasets = _datasets(db, principal, body.dataset_ids)
+    messages = dashboard_messages(datasets, body.prompt)
+    detail = {"datasets": len(datasets)}
+    reply = ask(
+        client,
+        audit,
+        principal.user,
+        messages,
+        use_case=LlmUseCase.DASHBOARD,
+        json_mode=True,
+        detail={**detail, "attempt": 1},
+    )
+    proposal = check_reply(reply.content, datasets)
+    attempts = 1
+    if not proposal.valid:
+        reply = ask(
+            client,
+            audit,
+            principal.user,
+            repair_messages(messages, reply.content, proposal.issues),
+            use_case=LlmUseCase.DASHBOARD,
+            json_mode=True,
+            detail={**detail, "attempt": 2},
+        )
+        retried = check_reply(reply.content, datasets)
+        attempts = 2
+        # Se queda con la corrección si es válida o al menos tiene una especificación.
+        if retried.spec is not None or proposal.spec is None:
+            proposal = retried
+    if proposal.spec is None:
+        raise LlmError(
+            "El LLM no ha propuesto un cuadro de mando válido.",
+            detail={"issues": proposal.issues},
+        )
+    return DashboardAssistResult(
+        name=proposal.name or "Cuadro propuesto",
+        description=proposal.description,
+        explanation=proposal.explanation,
+        spec=proposal.spec,
+        issues=proposal.issues,
+        model=reply.model,
+        attempts=attempts,
     )

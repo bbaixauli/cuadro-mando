@@ -398,6 +398,27 @@ export const es = {
     versus: 'frente a {{period}}',
   },
   dashboards: {
+    assistant: {
+      button: 'Con el asistente',
+      title: 'Asistente de cuadros de mando',
+      intro:
+        'Describe qué quieres ver y elige los datasets. Al LLM solo se envían sus columnas (nombre, tipo y etiqueta), nunca datos. La propuesta se crea como borrador y se abre en el editor para revisarla.',
+      datasets: 'Datasets',
+      datasetsHelp: 'Hasta {{max}}. Solo los que ya tienen datos.',
+      noDatasets: 'No hay datasets con datos',
+      prompt: '¿Qué debe mostrar el cuadro?',
+      promptPlaceholder:
+        'Seguimiento de ventas: total del periodo, evolución mensual, ranking por provincia y detalle de pedidos, con filtro de fechas',
+      generate: 'Generar',
+      review: 'Revisa estos puntos en el editor',
+      components_one: '{{count}} componente',
+      components_other: '{{count}} componentes',
+      componentsList: 'Componentes propuestos',
+      filters: 'Filtros: {{names}}',
+      notCreated: 'Propuesta de {{model}}. Todavía no se ha creado nada.',
+      open: 'Crear borrador y abrir en el editor',
+      created: 'Borrador creado: revísalo y publícalo cuando esté listo.',
+    },
     title: 'Cuadros de mando',
     intro:
       'Gráficos, indicadores y tablas sobre los datasets, con filtros comunes. Quien los ve necesita también permiso para ver sus datasets, y cada uno ve los datos con su seguridad aplicada.',

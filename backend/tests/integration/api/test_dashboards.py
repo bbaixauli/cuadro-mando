@@ -41,6 +41,10 @@ FILAS = [
 def ventas(client: TestClient, add_user: AddUser, add_role: AddRole) -> dict[str, Any]:
     """Tabla interna con su dataset; ``client`` queda con la sesión del autor (crea tablas y
     cuadros de mando)."""
+    return create_ventas(client, add_user, add_role)
+
+
+def create_ventas(client: TestClient, add_user: AddUser, add_role: AddRole) -> dict[str, Any]:
     add_role("Autores", ["tables.manage", "dashboards.create"], users=[add_user("autora")])
     login(client, "autora", USER_PASSWORD)
     respuesta = client.post("/api/v1/tables", json=VENTAS)

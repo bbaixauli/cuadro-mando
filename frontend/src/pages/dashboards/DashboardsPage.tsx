@@ -22,6 +22,7 @@ import {
   IconEyeOff,
   IconPlus,
   IconShare,
+  IconSparkles,
   IconTrash,
 } from '@tabler/icons-react'
 import { useState } from 'react'
@@ -38,6 +39,8 @@ import {
 } from '../../api/dashboards'
 import { errorMessage } from '../../app/errorMessage'
 import { ShareModal } from '../../components/ShareModal'
+import { useLlmStatus } from '../../api/llm'
+import { DashboardAssistant } from './DashboardAssistant'
 
 export function DashboardsPage() {
   const { t, i18n } = useTranslation()
@@ -45,6 +48,8 @@ export function DashboardsPage() {
   const dashboards = useDashboards()
   const publish = usePublishDashboard()
   const [creating, setCreating] = useState(false)
+  const [assisting, setAssisting] = useState(false)
+  const llm = useLlmStatus()
   const [duplicating, setDuplicating] = useState<DashboardSummary | null>(null)
   const [sharing, setSharing] = useState<DashboardSummary | null>(null)
   const [deleting, setDeleting] = useState<DashboardSummary | null>(null)
@@ -59,9 +64,20 @@ export function DashboardsPage() {
       <Group justify="space-between">
         <Title order={2}>{t('dashboards.title')}</Title>
         {canCreate && (
-          <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
-            {t('dashboards.new')}
-          </Button>
+          <Group gap="xs">
+            {llm.data?.use_cases.dashboard && (
+              <Button
+                variant="default"
+                leftSection={<IconSparkles size={16} />}
+                onClick={() => setAssisting(true)}
+              >
+                {t('dashboards.assistant.button')}
+              </Button>
+            )}
+            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
+              {t('dashboards.new')}
+            </Button>
+          </Group>
         )}
       </Group>
       <Text c="dimmed" size="sm">
@@ -216,6 +232,7 @@ export function DashboardsPage() {
         />
       )}
       <DeleteDashboardModal dashboard={deleting} onClose={() => setDeleting(null)} />
+      {assisting && <DashboardAssistant opened onClose={() => setAssisting(false)} />}
     </Stack>
   )
 }

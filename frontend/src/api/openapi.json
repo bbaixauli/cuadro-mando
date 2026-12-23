@@ -10422,6 +10422,128 @@
           }
         }
       }
+    },
+    "/api/v1/assistant/dashboard": {
+      "post": {
+        "tags": [
+          "asistente"
+        ],
+        "summary": "Proponer un cuadro de mando a partir de una descripción",
+        "description": "Envía al LLM las columnas de los datasets elegidos (nunca datos) y la descripción, y devuelve una especificación validada para abrirla en el editor. Si la primera propuesta no es válida, se pide una corrección. No crea el cuadro.",
+        "operationId": "assist_dashboard_api_v1_assistant_dashboard_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardAssistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardAssistResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12019,6 +12141,80 @@
         },
         "type": "object",
         "title": "CredentialUpdate"
+      },
+      "DashboardAssistRequest": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 3,
+            "title": "Prompt",
+            "description": "Qué debe mostrar el cuadro."
+          },
+          "dataset_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Dataset Ids",
+            "description": "Datasets que puede usar."
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt",
+          "dataset_ids"
+        ],
+        "title": "DashboardAssistRequest"
+      },
+      "DashboardAssistResult": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/DashboardSpec"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Issues",
+            "description": "Problemas que quedan por revisar en el editor."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Peticiones al LLM (2 si hubo que corregir la primera)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "explanation",
+          "spec",
+          "issues",
+          "model",
+          "attempts"
+        ],
+        "title": "DashboardAssistResult"
       },
       "DashboardCreate": {
         "properties": {
