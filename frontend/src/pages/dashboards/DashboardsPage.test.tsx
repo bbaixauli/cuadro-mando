@@ -68,6 +68,7 @@ describe('cuadros de mando', () => {
         jsonResponse({ ...detalle, unpublished_changes: false }),
       'POST /api/v1/dashboards': async (r) =>
         jsonResponse({ ...detalle, id: 9, ...((await r.json()) as object) }, 201),
+      'GET /api/v1/datasets': () => jsonResponse([]),
       'GET /api/v1/dashboards/9': () =>
         jsonResponse({
           ...detalle,
@@ -91,14 +92,14 @@ describe('cuadros de mando', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Nuevo cuadro de mando' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Nombre' }), 'Nuevo')
     await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/cuadros/9'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cuadros/9/editar'))
     const post = requests.find((r) => r.method === 'POST' && r.url.endsWith('/dashboards'))!
     expect(await post.json()).toEqual({
       name: 'Nuevo',
       description: null,
       spec: { version: 1, row_height: 60, components: [], filters: [] },
     })
-    expect(await screen.findByText('El cuadro de mando aún no tiene componentes.')).toBeVisible()
+    expect(await screen.findByText(/Añade componentes con el botón/)).toBeVisible()
   })
 
   it('sin permiso de creación solo ve los cuadros', async () => {

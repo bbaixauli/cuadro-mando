@@ -37,6 +37,8 @@ export interface ChartWidgetProps {
   /** Recarga con datos anteriores: se mantienen atenuados, sin saltos. */
   fetching?: boolean
   error?: unknown
+  /** Aviso en lugar de los datos (p. ej., componente sin terminar de configurar). */
+  notice?: string
   /** Acciones extra en la cabecera (editor). */
   actions?: ReactNode
 }
@@ -51,6 +53,7 @@ export function ChartWidget({
   loading,
   fetching,
   error,
+  notice,
   actions,
 }: ChartWidgetProps) {
   const { t } = useTranslation()
@@ -64,6 +67,14 @@ export function ChartWidget({
       <ScrollArea h="100%">
         <MarkdownText text={component.text ?? ''} />
       </ScrollArea>
+    )
+  } else if (notice) {
+    body = (
+      <Center h="100%">
+        <Text size="sm" c="dimmed" ta="center">
+          {notice}
+        </Text>
+      </Center>
     )
   } else if (loading) {
     body = (

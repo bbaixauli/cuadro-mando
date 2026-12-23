@@ -7,6 +7,8 @@ export type DashboardDetail = components['schemas']['DashboardDetail']
 export type DashboardSpec = components['schemas']['DashboardSpec']
 export type DashboardComponent = components['schemas']['Component']
 export type ComponentData = components['schemas']['ComponentDataOut']
+export type DashboardUpdate = components['schemas']['DashboardUpdate']
+export type GlobalFilter = components['schemas']['GlobalFilter']
 
 export const EMPTY_SPEC: DashboardSpec = { version: 1, row_height: 60, components: [], filters: [] }
 
@@ -104,6 +106,43 @@ export function useDeleteDashboard() {
     mutationFn: async (id: number) =>
       unwrap(await api.DELETE('/api/v1/dashboards/{dashboard_id}', path(id))),
     onSuccess: invalidate,
+    meta: { silent: true },
+  })
+}
+
+/**
+ * Datos de un componente aún sin guardar (editor). La clave solo incluye lo que cambia los datos,
+ * así que mover o titular el componente no repite la consulta.
+ */
+export function usePreviewComponent(
+  component: DashboardComponent,
+  filters: GlobalFilter[],
+  enabled: boolean,
+) {
+  const dataKey = { type: component.type, data: component.data, filters }
+  return useQuery({
+    queryKey: [...key, 'preview', dataKey],
+    queryFn: async () =>
+      unwrap(
+        await api.POST('/api/v1/dashboards/preview', {
+          body: { component, filters, values: {} },
+        }),
+      ),
+    enabled,
+    placeholderData: keepPreviousData,
+    meta: { silent: true },
+  })
+}
+
+export function useSaveDashboard() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, body }: { id: number; body: DashboardUpdate }) =>
+      unwrap(await api.PUT('/api/v1/dashboards/{dashboard_id}', { ...path(id), body })),
+    onSuccess: (saved) => {
+      queryClient.setQueryData([...key, saved.id, { draft: true }], saved)
+      return queryClient.invalidateQueries({ queryKey: [...key, 'list'] })
+    },
     meta: { silent: true },
   })
 }

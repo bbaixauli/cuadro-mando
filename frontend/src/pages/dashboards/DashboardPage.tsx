@@ -10,10 +10,10 @@ import {
   Text,
   Title,
 } from '@mantine/core'
-import { IconShare, IconTrash } from '@tabler/icons-react'
+import { IconPencil, IconShare, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import {
   type DashboardComponent,
   type DashboardDetail,
@@ -93,6 +93,14 @@ function DashboardView({
                 {t('dashboards.publish')}
               </Button>
             )}
+            <Button
+              variant="default"
+              leftSection={<IconPencil size={16} />}
+              component={Link}
+              to={`/cuadros/${dashboard.id}/editar`}
+            >
+              {t('dashboards.edit')}
+            </Button>
             <Button
               variant="default"
               leftSection={<IconShare size={16} />}

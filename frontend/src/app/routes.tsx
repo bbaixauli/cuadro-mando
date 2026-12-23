@@ -15,7 +15,7 @@ import { DashboardsPage } from '../pages/dashboards/DashboardsPage'
 import { TableDetailPage } from '../pages/tables/TableDetailPage'
 import { TablesPage } from '../pages/tables/TablesPage'
 import { AppLayout } from './AppLayout'
-import { LazyDashboardPage, LazyQueryEditorPage } from './lazyPages'
+import { LazyDashboardEditorPage, LazyDashboardPage, LazyQueryEditorPage } from './lazyPages'
 import { RequireAuth } from './RequireAuth'
 
 export const routes: RouteObject[] = [
@@ -55,6 +55,7 @@ export const routes: RouteObject[] = [
       },
       { path: 'cuadros', element: <DashboardsPage /> },
       { path: 'cuadros/:id', element: <LazyDashboardPage /> },
+      { path: 'cuadros/:id/editar', element: <LazyDashboardEditorPage /> },
       { path: 'tablas', element: <TablesPage /> },
       { path: 'tablas/:id', element: <TableDetailPage /> },
       {

@@ -35,11 +35,12 @@ test('crea un cuadro de mando, le da una especificación y lo publica y duplica'
   const dialogo = page.getByRole('dialog', { name: 'Nuevo cuadro de mando' })
   await dialogo.getByRole('textbox', { name: 'Nombre' }).fill(nombre)
   await dialogo.getByRole('button', { name: 'Crear' }).click()
+  // Al crearlo se abre el editor, vacío.
   await expect(page.getByRole('heading', { name: nombre })).toBeVisible()
-  await expect(page.getByText('El cuadro de mando aún no tiene componentes.')).toBeVisible()
+  await expect(page.getByText(/Añade componentes con el botón/)).toBeVisible()
 
-  // La especificación se guarda por la API (el editor visual llega después).
-  const id = Number(page.url().split('/').pop())
+  // Aquí la especificación se guarda por la API (el editor tiene su propia prueba).
+  const id = Number(page.url().split('/').at(-2))
   const guardado = await admin.put(`/api/v1/dashboards/${id}`, {
     data: {
       name: nombre,
@@ -65,7 +66,7 @@ test('crea un cuadro de mando, le da una especificación y lo publica y duplica'
   expect(guardado.status()).toBe(200)
   await admin.dispose()
 
-  await page.reload()
+  await page.goto(`/cuadros/${id}`)
   const tarjeta = page.getByRole('region', { name: 'Importe por provincia' })
   await expect(
     tarjeta.getByRole('figure', { name: 'Gráfico: Importe por provincia' }),
