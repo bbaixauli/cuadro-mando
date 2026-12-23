@@ -250,7 +250,7 @@ function NameModal({
       message: mode === 'create' ? t('dashboards.created') : t('dashboards.duplicated'),
     })
     close()
-    void navigate(`/cuadros/${created.id}`)
+    void navigate(`/cuadros/${created.id}/editar`)
   }
 
   return (

@@ -374,6 +374,13 @@ y en la pantalla *Cuadros de mando* (`cuadro_mando/dashboards/`).
   conserva su color en todo el cuadro, sobre una paleta de ocho posiciones validada para
   daltonismo en modo claro y oscuro; pasadas ocho series, el resto se agrupa en «Otros». Los
   gráficos se pueden ver como tabla.
+- **Editor** (`/cuadros/{id}/editar`, para quien puede editar):
+  - Rejilla de 12 columnas (react-grid-layout): los componentes se arrastran por su asa y se redimensionan por la esquina.
+  - Panel lateral del componente seleccionado: tipo, título, dataset, dimensiones, medidas (cálculo, columna, etiqueta, formato), orden, límite y opciones.
+  - Vista previa en vivo con `POST /dashboards/preview`, sin guardar.
+  - Deshacer y rehacer (Ctrl+Z, Ctrl+Mayús+Z); escribir en un campo cuenta como un solo paso.
+  - Guardar (Ctrl+S) con la revisión leída: ante un conflicto, se recarga la versión guardada o se sobrescribe con la propia.
+  - Los componentes sin terminar se marcan y no dejan guardar; se avisa al salir con cambios sin guardar.
 - **Borrador y publicación**: `PUT /dashboards/{id}` guarda el borrador y exige la `revision`
   leída: si alguien ha guardado después, responde 409 `revision_conflict`. `POST
   /{id}/publish` y `/unpublish`. Quien solo puede ver el cuadro ve la última versión publicada; sin

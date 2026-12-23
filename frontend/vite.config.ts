@@ -29,9 +29,9 @@ export default defineConfig({
               test: /node_modules[\\/](@codemirror|@lezer|@uiw|crelt|style-mod|w3c-keyname)[\\/]/,
             },
             {
-              // Gráficos y Markdown: solo se cargan al abrir un cuadro de mando.
+              // Gráficos, Markdown y la rejilla del editor: solo al abrir un cuadro de mando.
               name: 'charts',
-              test: /node_modules[\\/](echarts|zrender|@tanstack[\\/](react-table|table-core|react-store|store)|react-markdown|remark-.*|rehype-.*|micromark.*|mdast-.*|hast-.*|unified|unist-.*|vfile.*)[\\/]/,
+              test: /node_modules[\\/](echarts|zrender|@tanstack[\\/](react-table|table-core|react-store|store)|react-markdown|react-grid-layout|react-draggable|react-resizable|clsx|fast-equals|remark-.*|rehype-.*|micromark.*|mdast-.*|hast-.*|unified|unist-.*|vfile.*)[\\/]/,
             },
             { name: 'vendor', test: /node_modules[\\/]/ },
           ],

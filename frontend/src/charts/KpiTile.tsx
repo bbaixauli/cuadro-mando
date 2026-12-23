@@ -39,11 +39,12 @@ export function KpiTile({
     change === null || change === 0 ? chrome.textSecondary : good ? chrome.good : chrome.bad
 
   return (
-    <Stack gap={4} justify="center" h="100%">
+    // Tamaño del valor según el ancho de la tarjeta (consultas de contenedor), sin recortes.
+    <Stack gap={4} justify="center" h="100%" style={{ containerType: 'inline-size' }}>
       <Text
-        fz={{ base: 28, sm: 36 }}
         fw={600}
         lh={1.1}
+        style={{ fontSize: 'clamp(1.25rem, 15cqi, 2.5rem)', whiteSpace: 'nowrap' }}
         title={formatValue(data.value, valueColumn.format, valueColumn.type)}
       >
         {formatValue(data.value, valueColumn.format, valueColumn.type, {

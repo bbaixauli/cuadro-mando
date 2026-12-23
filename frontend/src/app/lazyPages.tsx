@@ -19,6 +19,20 @@ const Dashboard = lazy(() =>
   import('../pages/dashboards/DashboardPage').then((m) => ({ default: m.DashboardPage })),
 )
 
+const DashboardEditor = lazy(() =>
+  import('../pages/dashboards/editor/DashboardEditorPage').then((m) => ({
+    default: m.DashboardEditorPage,
+  })),
+)
+
+export function LazyDashboardEditorPage() {
+  return (
+    <Suspense fallback={<Loader m="md" />}>
+      <DashboardEditor />
+    </Suspense>
+  )
+}
+
 export function LazyDashboardPage() {
   return (
     <Suspense fallback={<Loader m="md" />}>
