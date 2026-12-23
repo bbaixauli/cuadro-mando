@@ -11,13 +11,15 @@ import structlog
 from fastapi import APIRouter
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, insert, select
+from sqlalchemy.orm import Session
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import AppError, ErrorResponse
 from cuadro_mando.api.v1.datasets import DatasetColumn, _columns, _current, _get
 from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
+from cuadro_mando.auth.authz import accessible_object_ids, object_permissions
 from cuadro_mando.auth.deps import CurrentPrincipal
-from cuadro_mando.auth.permissions import ObjectPermission
+from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principal
 from cuadro_mando.datasets.query import MAX_VALUES
 from cuadro_mando.datasets.security import (
     BUILTIN_ATTRIBUTES,
@@ -29,6 +31,7 @@ from cuadro_mando.db.models import (
     Dataset,
     DatasetAggRule,
     DatasetRowRule,
+    InternalTable,
     Role,
     RowRuleSource,
     User,
@@ -54,12 +57,24 @@ class InvalidSecurityError(AppError):
     code = "invalid_security"
 
 
+ColumnRef = Annotated[str, Field(min_length=1, max_length=200)]
+
+
 class RowRuleIn(BaseModel):
     role_id: int | None = Field(default=None, description="Rol; `null`: todos los usuarios.")
     column: Annotated[str, Field(min_length=1, max_length=200)]
     source: RowRuleSource
     attribute: Annotated[str, Field(min_length=1, max_length=100)] | None = None
     values: Annotated[list[Any], Field(max_length=MAX_VALUES)] | None = None
+    table_id: int | None = Field(default=None, description="Tabla interna de mapeo.")
+    table_match_column: ColumnRef | None = Field(
+        default=None,
+        description="Columna de la tabla que se compara con el atributo del usuario "
+        "(`attribute`, `username` por defecto).",
+    )
+    table_value_column: ColumnRef | None = Field(
+        default=None, description="Columna de la tabla con los valores permitidos."
+    )
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -67,14 +82,18 @@ class RowRuleIn(BaseModel):
             raise ValueError("Una regla de atributo necesita «attribute»")
         if self.source == RowRuleSource.FIXED and not self.values:
             raise ValueError("Una regla de valores fijos necesita «values»")
+        if self.source == RowRuleSource.TABLE and not (
+            self.table_id and self.table_match_column and self.table_value_column
+        ):
+            raise ValueError(
+                "Una regla de tabla necesita «table_id», «table_match_column» y "
+                "«table_value_column»"
+            )
         return self
 
 
 class RowRuleOut(RowRuleIn):
     id: int
-
-
-ColumnRef = Annotated[str, Field(min_length=1, max_length=200)]
 
 
 class AggRuleIn(BaseModel):
@@ -108,6 +127,27 @@ class SecurityOut(BaseModel):
     attributes: list[str]
     """Atributos de usuario conocidos: los de serie, los LDAP configurados y los que ya tienen
     los usuarios."""
+    tables: list[TableRef]
+    """Tablas internas que el usuario puede ver (para las reglas de tabla de mapeo)."""
+
+
+class TableRef(BaseModel):
+    id: int
+    name: str
+    columns: list[str]
+
+
+def _tables(db: Session, principal: Principal) -> list[TableRef]:
+    ids = accessible_object_ids(db, principal, ObjectType.TABLE, ObjectPermission.VIEW)
+    stmt = select(InternalTable).order_by(InternalTable.name)
+    if ids is not None:
+        if not ids:
+            return []
+        stmt = stmt.where(InternalTable.id.in_(sorted(ids)))
+    return [
+        TableRef(id=t.id, name=t.name, columns=[c["name"] for c in t.columns])
+        for t in db.scalars(stmt)
+    ]
 
 
 def _attributes(db: SessionDep, settings: SettingsDep) -> list[str]:
@@ -117,7 +157,9 @@ def _attributes(db: SessionDep, settings: SettingsDep) -> list[str]:
     return [*BUILTIN_ATTRIBUTES, *sorted(seen - set(BUILTIN_ATTRIBUTES))]
 
 
-def _out(db: SessionDep, settings: SettingsDep, dataset_id: int) -> SecurityOut:
+def _out(
+    db: SessionDep, settings: SettingsDep, principal: Principal, dataset_id: int
+) -> SecurityOut:
     dataset = db.get_one(Dataset, dataset_id)
     return SecurityOut(
         row_security=dataset.row_security,
@@ -130,6 +172,9 @@ def _out(db: SessionDep, settings: SettingsDep, dataset_id: int) -> SecurityOut:
                 source=RowRuleSource(r.source),
                 attribute=r.attribute,
                 values=r.fixed_values,
+                table_id=r.table_id,
+                table_match_column=r.table_match_column,
+                table_value_column=r.table_value_column,
             )
             for r in rules(db, dataset.id)
         ],
@@ -141,7 +186,24 @@ def _out(db: SessionDep, settings: SettingsDep, dataset_id: int) -> SecurityOut:
         ],
         columns=_columns(dataset, _current(db, dataset)),
         attributes=_attributes(db, settings),
+        tables=_tables(db, principal),
     )
+
+
+def _check_tables(db: Session, principal: Principal, row_rules: list[RowRuleIn]) -> None:
+    """Las tablas de mapeo existen, el usuario puede verlas y tienen las columnas indicadas."""
+    for rule in row_rules:
+        if rule.source != RowRuleSource.TABLE or rule.table_id is None:
+            continue
+        table = db.get(InternalTable, rule.table_id)
+        if table is None or ObjectPermission.VIEW not in object_permissions(
+            db, principal, ObjectType.TABLE, table.id
+        ):
+            raise InvalidSecurityError(f"La tabla interna {rule.table_id} no existe")
+        names = {c["name"] for c in table.columns}
+        for column in (rule.table_match_column, rule.table_value_column):
+            if column not in names:
+                raise InvalidSecurityError(f"La tabla {table.name} no tiene la columna {column}")
 
 
 @router.get("", response_model=SecurityOut, summary="Seguridad de datos de un dataset")
@@ -149,7 +211,7 @@ def get_security(
     dataset_id: int, db: SessionDep, settings: SettingsDep, principal: CurrentPrincipal
 ) -> SecurityOut:
     _get(db, principal, dataset_id, ObjectPermission.EDIT)
-    return _out(db, settings, dataset_id)
+    return _out(db, settings, principal, dataset_id)
 
 
 @router.put(
@@ -180,6 +242,7 @@ def put_security(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
     used = {r.column for r in body.rules} | {c for a in body.aggregation_rules for c in a.group_by}
     if columns and (unknown := used - columns):
         raise InvalidSecurityError(f"Columnas desconocidas: {', '.join(sorted(unknown))}")
+    _check_tables(db, principal, body.rules)
 
     dataset.row_security = body.row_security
     db.execute(delete(DatasetRowRule).where(DatasetRowRule.dataset_id == dataset.id))
@@ -201,8 +264,17 @@ def put_security(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
                 role_id=rule.role_id,
                 column_name=rule.column,
                 source=rule.source.value,
-                attribute=rule.attribute if rule.source == RowRuleSource.ATTRIBUTE else None,
+                attribute=rule.attribute
+                if rule.source in {RowRuleSource.ATTRIBUTE, RowRuleSource.TABLE}
+                else None,
                 fixed_values=rule.values if rule.source == RowRuleSource.FIXED else None,
+                table_id=rule.table_id if rule.source == RowRuleSource.TABLE else None,
+                table_match_column=rule.table_match_column
+                if rule.source == RowRuleSource.TABLE
+                else None,
+                table_value_column=rule.table_value_column
+                if rule.source == RowRuleSource.TABLE
+                else None,
                 position=position,
             )
         )
@@ -223,4 +295,4 @@ def put_security(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
         },
     )
     log.info("seguridad_de_datos", dataset=dataset.name, reglas=len(body.rules))
-    return _out(db, settings, dataset_id)
+    return _out(db, settings, principal, dataset_id)

@@ -7,6 +7,7 @@ import {
   Group,
   NumberInput,
   ScrollArea,
+  SegmentedControl,
   Select,
   SimpleGrid,
   Stack,
@@ -25,6 +26,7 @@ import {
   type ParamType,
   type PreviewResult,
 } from '../../api/savedQueries'
+import { useTable, useTables } from '../../api/tables'
 import { fromJson, toJson, type Values } from './queryValues'
 
 // --- Parámetros ---------------------------------------------------------------------------------
@@ -87,18 +89,48 @@ export function ParametersEditor({ parameters, onChange, readOnly }: ParametersP
                 onChange={(v) => update(index, { default: toJson(type, v) })}
                 readOnly={readOnly}
               />
-              <TagsInput
-                label={t('queries.parameters.choices')}
-                description={t('queries.parameters.choicesHelp')}
-                value={choices}
-                onChange={(values) =>
-                  update(index, {
-                    choices: values.length ? values.map((v) => ({ value: toJson(type, v) })) : null,
-                  })
-                }
-                readOnly={readOnly}
-                disabled={type === 'boolean'}
-              />
+              <Stack gap={4}>
+                <SegmentedControl
+                  size="xs"
+                  aria-label={t('queries.parameters.choicesSource')}
+                  data={[
+                    { value: 'list', label: t('queries.parameters.choicesList') },
+                    { value: 'table', label: t('queries.parameters.choicesTable') },
+                  ]}
+                  value={param.choices_from ? 'table' : 'list'}
+                  onChange={(v) =>
+                    update(
+                      index,
+                      v === 'table'
+                        ? { choices: null, choices_from: { table_id: 0, value_column: '' } }
+                        : { choices_from: null, choices: null },
+                    )
+                  }
+                  disabled={readOnly || type === 'boolean'}
+                />
+                {param.choices_from ? (
+                  <TableChoices
+                    source={param.choices_from}
+                    onChange={(choices_from) => update(index, { choices_from, default: null })}
+                    readOnly={readOnly}
+                  />
+                ) : (
+                  <TagsInput
+                    label={t('queries.parameters.choices')}
+                    description={t('queries.parameters.choicesHelp')}
+                    value={choices}
+                    onChange={(values) =>
+                      update(index, {
+                        choices: values.length
+                          ? values.map((v) => ({ value: toJson(type, v) }))
+                          : null,
+                      })
+                    }
+                    readOnly={readOnly}
+                    disabled={type === 'boolean'}
+                  />
+                )}
+              </Stack>
               <Group justify="space-between" align="end">
                 <Switch
                   label={t('queries.parameters.required')}
@@ -133,6 +165,56 @@ export function ParametersEditor({ parameters, onChange, readOnly }: ParametersP
         </Group>
       )}
     </Stack>
+  )
+}
+
+type ChoicesFrom = NonNullable<ParameterDef['choices_from']>
+
+/** Lista de valores desde una tabla interna: tabla, columna de valor y columna de etiqueta. */
+function TableChoices({
+  source,
+  onChange,
+  readOnly,
+}: {
+  source: ChoicesFrom
+  onChange: (source: ChoicesFrom) => void
+  readOnly: boolean
+}) {
+  const { t } = useTranslation()
+  const tables = useTables()
+  const table = useTable(source.table_id, source.table_id > 0)
+  const columns =
+    table.data?.columns.map((c) => ({ value: c.name, label: c.label || c.name })) ?? []
+  return (
+    <>
+      <Select
+        label={t('queries.parameters.choicesTableName')}
+        data={(tables.data ?? []).map((x) => ({ value: String(x.id), label: x.name }))}
+        value={source.table_id > 0 ? String(source.table_id) : null}
+        onChange={(v) =>
+          onChange({ table_id: v ? Number(v) : 0, value_column: '', label_column: null })
+        }
+        readOnly={readOnly}
+        searchable
+      />
+      <Group grow gap="xs">
+        <Select
+          label={t('queries.parameters.choicesValue')}
+          data={columns}
+          value={source.value_column || null}
+          onChange={(v) => onChange({ ...source, value_column: v ?? '' })}
+          readOnly={readOnly}
+        />
+        <Select
+          label={t('queries.parameters.choicesLabel')}
+          data={columns}
+          value={source.label_column ?? null}
+          onChange={(v) => onChange({ ...source, label_column: v })}
+          readOnly={readOnly}
+          clearable
+        />
+      </Group>
+    </>
   )
 }
 

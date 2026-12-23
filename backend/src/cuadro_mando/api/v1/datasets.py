@@ -121,6 +121,7 @@ class DatasetOut(BaseModel):
     kind: DatasetKind
     name: str
     query_id: int | None
+    table_id: int | None = None
     current_snapshot: SnapshotOut | None
     columns: list[DatasetColumn]
     """Columnas del snapshot actual, con la etiqueta y el formato definidos en la consulta."""
@@ -144,6 +145,8 @@ def dataset_permissions(
 ) -> frozenset[ObjectPermission]:
     if dataset.query_id is not None:
         return object_permissions(db, principal, ObjectType.QUERY, dataset.query_id)
+    if dataset.table_id is not None:
+        return object_permissions(db, principal, ObjectType.TABLE, dataset.table_id)
     return object_permissions(db, principal, ObjectType.DATASET, dataset.id)
 
 
@@ -166,7 +169,12 @@ def _current(db: Session, dataset: Dataset) -> DatasetSnapshot | None:
 
 
 def _columns(dataset: Dataset, snapshot: DatasetSnapshot | None) -> list[DatasetColumn]:
-    meta = {c["name"]: c for c in (dataset.query.columns if dataset.query else [])}
+    if dataset.query:
+        meta = {c["name"]: c for c in dataset.query.columns}
+    elif dataset.table:
+        meta = {c["name"]: c for c in dataset.table.columns}
+    else:
+        meta = {}
     return [
         DatasetColumn(
             name=c["name"],
@@ -186,6 +194,7 @@ def _out(db: Session, dataset: Dataset, permissions: frozenset[ObjectPermission]
         kind=DatasetKind(dataset.kind),
         name=dataset.name,
         query_id=dataset.query_id,
+        table_id=dataset.table_id,
         current_snapshot=SnapshotOut.of(snapshot) if snapshot else None,
         columns=_columns(dataset, snapshot),
         permissions=sorted(permissions, key=list(ObjectPermission).index),
@@ -196,14 +205,16 @@ def _out(db: Session, dataset: Dataset, permissions: frozenset[ObjectPermission]
 def list_datasets(db: SessionDep, principal: CurrentPrincipal) -> list[DatasetOut]:
     stmt = select(Dataset).order_by(Dataset.name)
     query_ids = accessible_object_ids(db, principal, ObjectType.QUERY, ObjectPermission.VIEW)
+    table_ids = accessible_object_ids(db, principal, ObjectType.TABLE, ObjectPermission.VIEW)
     dataset_ids = accessible_object_ids(db, principal, ObjectType.DATASET, ObjectPermission.VIEW)
     result = []
     for dataset in db.scalars(stmt):
-        visible = (
-            (query_ids is None or dataset.query_id in query_ids)
-            if dataset.query_id is not None
-            else (dataset_ids is None or dataset.id in dataset_ids)
-        )
+        if dataset.query_id is not None:
+            visible = query_ids is None or dataset.query_id in query_ids
+        elif dataset.table_id is not None:
+            visible = table_ids is None or dataset.table_id in table_ids
+        else:
+            visible = dataset_ids is None or dataset.id in dataset_ids
         if visible:
             result.append(_out(db, dataset, dataset_permissions(db, principal, dataset)))
     return result

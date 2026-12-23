@@ -46,6 +46,7 @@ from cuadro_mando.queries.params import (
 )
 from cuadro_mando.queries.service import preview as run_preview
 from cuadro_mando.queries.sql import SqlAnalysis, SqlIssue, analyze
+from cuadro_mando.tables.choices import check_sources, load_parameters
 
 log = structlog.get_logger(__name__)
 router = APIRouter(
@@ -245,6 +246,11 @@ def _ensure_name_free(db: Session, name: str, exclude: int | None = None) -> Non
         raise ConflictError("Ya existe una consulta con ese nombre", code="name_taken")
 
 
+def _check_sources(db: Session, principal: Principal, parameters: list[ParameterDef]) -> None:
+    if message := check_sources(db, principal, parameters):
+        raise InvalidParameterError(message)
+
+
 def _summary_fields(query: SavedQuery, permissions: frozenset[ObjectPermission]) -> dict[str, Any]:
     owner = query.owner
     return {
@@ -269,7 +275,7 @@ def _detail(db: Session, principal: Principal, query: SavedQuery) -> QueryDetail
     return QueryDetail(
         **_summary_fields(query, permissions),
         sql=query.sql_text,
-        parameters=[ParameterDef.model_validate(p) for p in query.parameters],
+        parameters=load_parameters(db, query.parameters),
         columns=[ColumnMeta.model_validate(c) for c in query.columns],
         on_demand=query.on_demand,
         on_demand_interval=query.on_demand_interval,
@@ -333,13 +339,14 @@ def create_query(
 ) -> QueryDetail:
     connection = _connection(db, body.connection_id)
     _check(analyze(body.sql, ServerEngine(connection.server.engine)), body.parameters)
+    _check_sources(db, actor, body.parameters)
     _ensure_name_free(db, body.name)
     query = SavedQuery(
         name=body.name,
         description=body.description,
         connection=connection,
         sql_text=body.sql,
-        parameters=[p.model_dump(mode="json") for p in body.parameters],
+        parameters=[p.stored() for p in body.parameters],
         columns=[c.model_dump(mode="json", exclude_none=True) for c in body.columns],
         owner=actor.user,
         on_demand=body.on_demand,
@@ -408,6 +415,7 @@ def preview_query(  # noqa: PLR0917 (petición, cuerpo y dependencias)
         raise ConnectionInactiveError
     engine = ServerEngine(connection.server.engine)
     _check(analyze(body.sql, engine), body.parameters)
+    _check_sources(db, principal, body.parameters)
     cfg = settings.connections
     limit = min(body.limit or cfg.preview_rows, cfg.preview_max_rows)
     pool = pool_for(request.app.state.pools, request.app.state.secret_box, connection, cfg)
@@ -420,7 +428,12 @@ def preview_query(  # noqa: PLR0917 (petición, cuerpo y dependencias)
     }
     try:
         result = run_preview(
-            pool, body.sql, body.parameters, body.values, limit, cfg.preview_timeout_seconds
+            pool,
+            body.sql,
+            load_parameters(db, body.parameters),
+            body.values,
+            limit,
+            cfg.preview_timeout_seconds,
         )
     except ParameterBindingError as exc:
         raise InvalidParameterError(str(exc), detail={"parameter": exc.name}) from exc
@@ -500,6 +513,8 @@ def update_query(
         else [ParameterDef.model_validate(p) for p in query.parameters]
     )
     _check(analyze(sql, ServerEngine(connection.server.engine)), parameters)
+    if body.parameters is not None:
+        _check_sources(db, actor, parameters)
     if body.name is not None:
         _ensure_name_free(db, body.name, exclude=query.id)
         query.name = body.name
@@ -507,7 +522,7 @@ def update_query(
         query.description = body.description
     query.connection = connection
     query.sql_text = sql
-    query.parameters = [p.model_dump(mode="json") for p in parameters]
+    query.parameters = [p.stored() for p in parameters]
     if body.columns is not None:
         query.columns = [c.model_dump(mode="json", exclude_none=True) for c in body.columns]
     if body.on_demand is not None:

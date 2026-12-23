@@ -30,6 +30,7 @@ from cuadro_mando.db.models.security import (
     RowRuleSource,
     dataset_row_exempt,
 )
+from cuadro_mando.db.models.table import InternalTable, InternalTableRow
 from cuadro_mando.db.models.token import ApiToken
 from cuadro_mando.db.models.user import AuthSource, User, UserSession
 
@@ -48,6 +49,8 @@ __all__ = [
     "DbConnection",
     "DbCredential",
     "DbServer",
+    "InternalTable",
+    "InternalTableRow",
     "ObjectGrant",
     "QuerySchedule",
     "Role",

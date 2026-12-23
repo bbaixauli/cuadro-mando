@@ -11,6 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from cuadro_mando.db.base import Base, IdMixin, TimestampMixin
 from cuadro_mando.db.models.query import SavedQuery
+from cuadro_mando.db.models.table import InternalTable
 from cuadro_mando.db.types import PortableJSON, UTCDateTime
 
 
@@ -18,7 +19,7 @@ class DatasetKind(StrEnum):
     QUERY = "query"
     """Snapshots de una consulta."""
     TABLE = "table"
-    """Tabla interna (M3)."""
+    """Tabla interna: hereda los permisos de la tabla."""
     UPLOAD = "upload"
     """Tabla cargada por la API (M3)."""
 
@@ -33,7 +34,8 @@ class SnapshotStatus(StrEnum):
 
 
 class Dataset(IdMixin, TimestampMixin, Base):
-    """Conjunto de datos. Los de tipo ``query`` heredan los permisos de su consulta."""
+    """Conjunto de datos. Los de tipo ``query`` heredan los permisos de su consulta y los de tipo
+    ``table``, los de su tabla interna."""
 
     __tablename__ = "dataset"
 
@@ -42,12 +44,16 @@ class Dataset(IdMixin, TimestampMixin, Base):
     query_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("saved_query.id", ondelete="CASCADE"), unique=True
     )
+    table_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("internal_table.id", ondelete="CASCADE"), unique=True
+    )
     current_snapshot_id: Mapped[int | None] = mapped_column(BigInteger)
     """Último snapshot correcto: el que se consulta (sin FK para evitar el ciclo)."""
     row_security: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     """Si se aplican las reglas de fila (``DatasetRowRule``). Sin regla que aplique: nada."""
 
     query: Mapped[SavedQuery | None] = relationship()
+    table: Mapped[InternalTable | None] = relationship()
 
 
 class DatasetSnapshot(IdMixin, Base):

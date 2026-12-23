@@ -56,6 +56,11 @@ class AuditAction(StrEnum):
     DATASET_SECURITY = "dataset.security"
     QUERY_CANCEL = "query.cancel"
     QUERY_SCHEDULE = "query.schedule"
+    TABLE_CREATE = "table.create"
+    TABLE_UPDATE = "table.update"
+    TABLE_DELETE = "table.delete"
+    TABLE_ROWS = "table.rows"
+    TABLE_IMPORT = "table.import"
     OBJECT_SHARE = "object.share"
 
 

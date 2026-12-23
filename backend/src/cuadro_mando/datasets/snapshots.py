@@ -34,9 +34,10 @@ from cuadro_mando.db.models import (
     SnapshotStatus,
 )
 from cuadro_mando.db.types import utcnow
-from cuadro_mando.queries.params import ParameterBindingError, ParameterDef, resolve_values
+from cuadro_mando.queries.params import ParameterBindingError, resolve_values
 from cuadro_mando.queries.service import column_type, json_value
 from cuadro_mando.queries.sql import bind
+from cuadro_mando.tables.choices import load_parameters
 
 log = structlog.get_logger(__name__)
 
@@ -240,7 +241,7 @@ def materialize(
     ``RunCancelledError``, queda como cancelado.
     """
     engine = pool.params.engine
-    parameters = [ParameterDef.model_validate(p) for p in query.parameters]
+    parameters = load_parameters(db, query.parameters)
     dataset = dataset_for_query(db, query)
     if snapshot is None:
         snapshot = new_snapshot(dataset, trigger, triggered_by)

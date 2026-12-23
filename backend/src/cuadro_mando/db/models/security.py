@@ -17,6 +17,9 @@ class RowRuleSource(StrEnum):
     """Valores de un atributo del usuario (``username``, ``email``, atributos LDAP o locales)."""
     FIXED = "fixed"
     """Lista fija de valores."""
+    TABLE = "table"
+    """Valores de una tabla interna de mapeo: los de ``table_value_column`` en las filas cuya
+    ``table_match_column`` es el atributo ``attribute`` del usuario (``username`` por defecto)."""
 
 
 class DatasetRowRule(IdMixin, Base):
@@ -40,6 +43,13 @@ class DatasetRowRule(IdMixin, Base):
     source: Mapped[str] = mapped_column(String(20))
     attribute: Mapped[str | None] = mapped_column(String(100))
     fixed_values: Mapped[list[Any] | None] = mapped_column(PortableJSON())
+    table_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("internal_table.id"), index=True
+    )
+    """Tabla de mapeo (no se puede borrar mientras la use una regla: quitar la regla abriría
+    el acceso)."""
+    table_match_column: Mapped[str | None] = mapped_column(String(200))
+    table_value_column: Mapped[str | None] = mapped_column(String(200))
     position: Mapped[int] = mapped_column(Integer, default=0)
 
 

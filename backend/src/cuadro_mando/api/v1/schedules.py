@@ -49,7 +49,8 @@ from cuadro_mando.db.models import (
 from cuadro_mando.db.types import utcnow
 from cuadro_mando.jobs.scheduler import cron_trigger, next_run
 from cuadro_mando.jobs.tasks import Jobs
-from cuadro_mando.queries.params import ParameterBindingError, ParameterDef, resolve_values
+from cuadro_mando.queries.params import ParameterBindingError, resolve_values
+from cuadro_mando.tables.choices import load_parameters
 
 log = structlog.get_logger(__name__)
 router = APIRouter(
@@ -122,8 +123,8 @@ def _schedule(db: Session, query_id: int) -> QuerySchedule | None:
     return db.scalar(select(QuerySchedule).where(QuerySchedule.query_id == query_id))
 
 
-def _check_values(query: SavedQuery, values: dict[str, Any]) -> None:
-    parameters = [ParameterDef.model_validate(p) for p in query.parameters]
+def _check_values(db: Session, query: SavedQuery, values: dict[str, Any]) -> None:
+    parameters = load_parameters(db, query.parameters)
     try:
         resolve_values(parameters, values, ServerEngine(query.connection.server.engine))
     except ParameterBindingError as exc:
@@ -165,7 +166,7 @@ def put_schedule(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
         cron_trigger(body.cron, timezone)
     except ValueError as exc:
         raise InvalidScheduleError(f"Expresión cron no válida: {exc}") from exc
-    _check_values(query, body.values)
+    _check_values(db, query, body.values)
     schedule = _schedule(db, query_id) or QuerySchedule(query_id=query_id)
     schedule.cron = body.cron
     schedule.timezone = timezone
@@ -285,7 +286,7 @@ def run_now(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     schedule = _schedule(db, query_id)
     values = body.values if body and body.values is not None else None
     _check_values(
-        query, values if values is not None else (schedule.param_values if schedule else {})
+        db, query, values if values is not None else (schedule.param_values if schedule else {})
     )
     jobs: Jobs = request.app.state.jobs
     trigger = "manual" if editor else "on_demand"

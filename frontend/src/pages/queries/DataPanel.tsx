@@ -16,11 +16,26 @@ function cell(value: unknown) {
 
 /** Datos del último snapshot de la consulta (sin volver a la fuente) y su descarga. */
 export function DataPanel({ query }: { query: QueryDetail }) {
-  const { t, i18n } = useTranslation()
-  const rows = useDatasetRows(query.dataset_id, { limit: PREVIEW_ROWS, with_total: true })
-  const canDownload = query.permissions.includes('download')
+  return (
+    <DatasetPanel
+      datasetId={query.dataset_id}
+      canDownload={query.permissions.includes('download')}
+    />
+  )
+}
 
-  if (query.dataset_id === null || (rows.error instanceof ApiError && rows.error.status === 409)) {
+/** Primeras filas de un dataset, con la seguridad de datos del usuario, y su descarga. */
+export function DatasetPanel({
+  datasetId,
+  canDownload,
+}: {
+  datasetId: number | null
+  canDownload: boolean
+}) {
+  const { t, i18n } = useTranslation()
+  const rows = useDatasetRows(datasetId, { limit: PREVIEW_ROWS, with_total: true })
+
+  if (datasetId === null || (rows.error instanceof ApiError && rows.error.status === 409)) {
     return <Text c="dimmed">{t('downloads.noData')}</Text>
   }
   if (rows.isPending) return <Loader size="sm" aria-label={t('schedule.loading')} />
@@ -46,7 +61,7 @@ export function DataPanel({ query }: { query: QueryDetail }) {
           {(data.total ?? 0) > data.rows.length &&
             ` ${t('downloads.showing', { count: data.rows.length })}`}
         </Text>
-        {canDownload && <DownloadMenu datasetId={query.dataset_id} />}
+        {canDownload && <DownloadMenu datasetId={datasetId} />}
       </Group>
       <Table.ScrollContainer minWidth={500}>
         <Table striped withTableBorder aria-label={t('downloads.dataTable')}>

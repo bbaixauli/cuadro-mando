@@ -29,7 +29,7 @@ import {
   useSaveSecurity,
   useSecurity,
 } from '../../api/security'
-import { useSharing } from '../../api/sharing'
+import { type ObjectType, useSharing } from '../../api/sharing'
 import { errorMessage } from '../../app/errorMessage'
 
 const ALL = 'all'
@@ -39,13 +39,25 @@ export function SecurityPanel({ query }: { query: QueryDetail }) {
   const { t } = useTranslation()
   const datasetId = query.dataset_id
   if (datasetId === null) return <Text c="dimmed">{t('security.noDataset')}</Text>
-  return <SecurityLoader datasetId={datasetId} queryId={query.id} />
+  return <DatasetSecurityPanel datasetId={datasetId} objectType="query" objectId={query.id} />
 }
 
-function SecurityLoader({ datasetId, queryId }: { datasetId: number; queryId: number }) {
+/**
+ * Seguridad de datos de un dataset. Los roles que se ofrecen son los que tienen acceso al objeto
+ * del que sale (consulta o tabla interna).
+ */
+export function DatasetSecurityPanel({
+  datasetId,
+  objectType,
+  objectId,
+}: {
+  datasetId: number
+  objectType: ObjectType
+  objectId: number
+}) {
   const { t } = useTranslation()
   const security = useSecurity(datasetId)
-  const sharing = useSharing('query', queryId)
+  const sharing = useSharing(objectType, objectId)
   if (security.isPending || sharing.isPending) {
     return <Loader size="sm" aria-label={t('schedule.loading')} />
   }
@@ -152,20 +164,22 @@ function SecurityForm({ datasetId, initial, roles }: FormProps) {
                     data={[
                       { value: 'attribute', label: t('security.sources.attribute') },
                       { value: 'fixed', label: t('security.sources.fixed') },
+                      { value: 'table', label: t('security.sources.table') },
                     ]}
                     value={rule.source}
-                    onChange={(v) =>
-                      update(
-                        i,
-                        v === 'fixed'
-                          ? { source: 'fixed', attribute: null, values: rule.values ?? [] }
-                          : { source: 'attribute', values: null, attribute: rule.attribute ?? '' },
-                      )
-                    }
+                    onChange={(v) => update(i, sourcePatch(v as RowRuleIn['source'], rule))}
                   />
                 </Table.Td>
                 <Table.Td>
-                  {rule.source === 'attribute' ? (
+                  {rule.source === 'table' ? (
+                    <TableRuleFields
+                      n={i + 1}
+                      rule={rule}
+                      tables={initial.tables}
+                      attributes={initial.attributes}
+                      onChange={(patch) => update(i, patch)}
+                    />
+                  ) : rule.source === 'attribute' ? (
                     <Autocomplete
                       aria-label={t('security.ruleAttribute', { n: i + 1 })}
                       data={initial.attributes}
@@ -304,5 +318,74 @@ function SecurityForm({ datasetId, initial, roles }: FormProps) {
         {save.error && <Alert color="red">{errorMessage(save.error, t)}</Alert>}
       </Stack>
     </Card>
+  )
+}
+
+function sourcePatch(source: RowRuleIn['source'], rule: RowRuleIn): Partial<RowRuleIn> {
+  const clear = { table_id: null, table_match_column: null, table_value_column: null }
+  if (source === 'fixed') return { ...clear, source, attribute: null, values: rule.values ?? [] }
+  if (source === 'table') return { source, values: null, attribute: 'username' }
+  return { ...clear, source, values: null, attribute: rule.attribute || 'username' }
+}
+
+/** Regla con tabla de mapeo: filas de la tabla cuya columna coincide con el atributo del usuario. */
+function TableRuleFields({
+  n,
+  rule,
+  tables,
+  attributes,
+  onChange,
+}: {
+  n: number
+  rule: RowRuleIn
+  tables: Security['tables']
+  attributes: string[]
+  onChange: (patch: Partial<RowRuleIn>) => void
+}) {
+  const { t } = useTranslation()
+  const table = tables.find((x) => x.id === rule.table_id)
+  const columns = table?.columns ?? []
+  return (
+    <Stack gap={4}>
+      <Select
+        aria-label={t('security.ruleTable', { n })}
+        placeholder={t('security.table.table')}
+        data={tables.map((x) => ({ value: String(x.id), label: x.name }))}
+        value={rule.table_id == null ? null : String(rule.table_id)}
+        onChange={(v) =>
+          onChange({
+            table_id: v ? Number(v) : null,
+            table_match_column: null,
+            table_value_column: null,
+          })
+        }
+        searchable
+        nothingFoundMessage={t('security.table.none')}
+      />
+      <Group gap={4} wrap="nowrap">
+        <Select
+          aria-label={t('security.ruleMatch', { n })}
+          placeholder={t('security.table.match')}
+          data={columns}
+          value={rule.table_match_column ?? null}
+          onChange={(v) => onChange({ table_match_column: v })}
+        />
+        <Text size="xs">=</Text>
+        <Autocomplete
+          aria-label={t('security.ruleAttribute', { n })}
+          data={attributes}
+          value={rule.attribute ?? ''}
+          onChange={(v) => onChange({ attribute: v })}
+          placeholder="username"
+        />
+      </Group>
+      <Select
+        aria-label={t('security.ruleValueColumn', { n })}
+        placeholder={t('security.table.value')}
+        data={columns}
+        value={rule.table_value_column ?? null}
+        onChange={(v) => onChange({ table_value_column: v })}
+      />
+    </Stack>
   )
 }
