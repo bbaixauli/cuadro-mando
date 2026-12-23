@@ -3459,9 +3459,15 @@ export interface components {
             port?: number | null;
             /**
              * Database
-             * @description BBDD (PostgreSQL, MySQL) o nombre de servicio (Oracle).
+             * @description BBDD (PostgreSQL, MySQL) o nombre de servicio o SID (Oracle).
              */
             database: string;
+            /**
+             * Use Sid
+             * @description Oracle: «database» es un SID en lugar de un nombre de servicio.
+             * @default false
+             */
+            use_sid: boolean;
             /** @default disable */
             tls_mode: components["schemas"]["TlsMode"];
             /**
@@ -3490,6 +3496,8 @@ export interface components {
             port: number;
             /** Database */
             database: string;
+            /** Use Sid */
+            use_sid: boolean;
             tls_mode: components["schemas"]["TlsMode"];
             /** Ca Cert */
             ca_cert: string | null;
@@ -3534,6 +3542,8 @@ export interface components {
             port?: number | null;
             /** Database */
             database?: string | null;
+            /** Use Sid */
+            use_sid?: boolean | null;
             tls_mode?: components["schemas"]["TlsMode"] | null;
             /** Ca Cert */
             ca_cert?: string | null;

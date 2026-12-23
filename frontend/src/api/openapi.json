@@ -16157,7 +16157,13 @@
             "maxLength": 128,
             "minLength": 1,
             "title": "Database",
-            "description": "BBDD (PostgreSQL, MySQL) o nombre de servicio (Oracle)."
+            "description": "BBDD (PostgreSQL, MySQL) o nombre de servicio o SID (Oracle)."
+          },
+          "use_sid": {
+            "type": "boolean",
+            "title": "Use Sid",
+            "description": "Oracle: «database» es un SID en lugar de un nombre de servicio.",
+            "default": false
           },
           "tls_mode": {
             "$ref": "#/components/schemas/TlsMode",
@@ -16231,6 +16237,10 @@
             "type": "string",
             "title": "Database"
           },
+          "use_sid": {
+            "type": "boolean",
+            "title": "Use Sid"
+          },
           "tls_mode": {
             "$ref": "#/components/schemas/TlsMode"
           },
@@ -16269,6 +16279,7 @@
           "host",
           "port",
           "database",
+          "use_sid",
           "tls_mode",
           "ca_cert",
           "insecure",
@@ -16394,6 +16405,17 @@
               }
             ],
             "title": "Database"
+          },
+          "use_sid": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use Sid"
           },
           "tls_mode": {
             "anyOf": [

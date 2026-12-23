@@ -13,6 +13,7 @@ const server: Server = {
   host: 'pg.example.org',
   port: 5432,
   database: 'ventas',
+  use_sid: false,
   tls_mode: 'require',
   ca_cert: null,
   insecure: true,
@@ -131,7 +132,10 @@ describe('conexiones', () => {
     await userEvent.click(within(dialog).getByRole('combobox', { name: 'Motor' }))
     await userEvent.click(await screen.findByRole('option', { name: 'Oracle' }))
     await userEvent.type(within(dialog).getByLabelText('Host'), 'ora.example.org')
-    await userEvent.type(within(dialog).getByLabelText('Nombre de servicio'), 'FINPDB')
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: /Nombre de servicio/ }),
+      'FINPDB',
+    )
     await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
 
     expect(await screen.findByText('Guardado')).toBeInTheDocument()
@@ -143,9 +147,33 @@ describe('conexiones', () => {
       host: 'ora.example.org',
       port: 1521,
       database: 'FINPDB',
+      use_sid: false,
       tls_mode: 'disable',
       ca_cert: null,
     })
+  })
+
+  it('crea un servidor Oracle por SID', async () => {
+    const requests = mockFetch(
+      connectionsApi({ 'POST /api/v1/db-servers': () => jsonResponse(server, 201) }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'Servidores' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Nuevo servidor' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Nuevo servidor' })
+    expect(within(dialog).queryByRole('radio', { name: 'SID' })).not.toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Contabilidad')
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Motor' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Oracle' }))
+    await userEvent.type(within(dialog).getByLabelText('Host'), 'ora.example.org')
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'SID' }))
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^SID/ }), 'ORCL')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    const post = requests.find((r) => r.method === 'POST')
+    expect(await post?.json()).toMatchObject({ engine: 'oracle', database: 'ORCL', use_sid: true })
   })
 
   it('al editar una credencial sin escribir contraseña no la envía', async () => {

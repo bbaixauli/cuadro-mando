@@ -82,7 +82,10 @@ class ServerCreate(BaseModel):
         default=None, description="Por defecto, el del motor."
     )
     database: Annotated[str, Field(min_length=1, max_length=128)] = Field(
-        description="BBDD (PostgreSQL, MySQL) o nombre de servicio (Oracle)."
+        description="BBDD (PostgreSQL, MySQL) o nombre de servicio o SID (Oracle)."
+    )
+    use_sid: bool = Field(
+        default=False, description="Oracle: «database» es un SID en lugar de un nombre de servicio."
     )
     tls_mode: TlsMode = TlsMode.DISABLE
     ca_cert: Annotated[str, CaCert] | None = Field(
@@ -99,6 +102,7 @@ class ServerUpdate(BaseModel):
     host: Annotated[str, Host] | None = None
     port: Annotated[int, Port] | None = None
     database: Annotated[str, Field(min_length=1, max_length=128)] | None = None
+    use_sid: bool | None = None
     tls_mode: TlsMode | None = None
     ca_cert: Annotated[str, CaCert] | None = None
 
@@ -113,6 +117,7 @@ class ServerOut(BaseModel):
     host: str
     port: int
     database: str
+    use_sid: bool
     tls_mode: TlsMode
     ca_cert: str | None
     insecure: bool = Field(description="TLS sin verificar el certificado.")
@@ -129,6 +134,7 @@ class ServerOut(BaseModel):
             host=server.host,
             port=server.port,
             database=server.database,
+            use_sid=server.use_sid,
             tls_mode=TlsMode(server.tls_mode),
             ca_cert=server.ca_cert,
             insecure=server.tls_mode == TlsMode.REQUIRE,
@@ -405,6 +411,7 @@ def create_server(
         host=body.host,
         port=body.port or DEFAULT_PORTS[body.engine],
         database=body.database,
+        use_sid=body.use_sid and body.engine == ServerEngine.ORACLE,
         tls_mode=body.tls_mode,
         ca_cert=body.ca_cert,
     )
@@ -443,9 +450,10 @@ def update_server(
         server.name = changes["name"].strip()
     if "description" in changes:
         server.description = changes["description"] or None
-    for field in ("engine", "host", "port", "database", "tls_mode"):
+    for field in ("engine", "host", "port", "database", "use_sid", "tls_mode"):
         if changes.get(field) is not None:
             setattr(server, field, changes[field])
+    server.use_sid = server.use_sid and server.engine == ServerEngine.ORACLE
     if "ca_cert" in changes:
         server.ca_cert = changes["ca_cert"]
     db.flush()

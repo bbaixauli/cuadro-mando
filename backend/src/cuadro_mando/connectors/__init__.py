@@ -45,11 +45,13 @@ class ConnectionParams:
     """Tiempo máximo de cada consulta (se puede bajar en cada ejecución)."""
     read_only: bool = True
     """Sesión de solo lectura en PostgreSQL y MySQL (en Oracle lo garantiza el usuario de BBDD)."""
+    use_sid: bool = False
+    """Oracle: ``database`` es un SID en lugar de un nombre de servicio."""
 
     def __repr__(self) -> str:  # sin la contraseña
         return (
             f"ConnectionParams({self.engine}://{self.username}@{self.host}:{self.port}/"
-            f"{self.database}, tls={self.tls_mode}, schema={self.schema})"
+            f"{self.database}, sid={self.use_sid}, tls={self.tls_mode}, schema={self.schema})"
         )
 
 
@@ -129,7 +131,7 @@ def _connect_oracle(p: ConnectionParams) -> DbApiConnection:
         password=p.password,
         host=p.host,
         port=p.port,
-        service_name=p.database,
+        **({"sid": p.database} if p.use_sid else {"service_name": p.database}),
         protocol="tcps" if tls else "tcp",
         tcp_connect_timeout=p.timeout_seconds,
         ssl_context=ssl_context(p.tls_mode, p.ca_cert),

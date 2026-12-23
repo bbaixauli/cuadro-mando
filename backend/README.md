@@ -182,6 +182,10 @@ MySQL/MariaDB, host, puerto, BBDD o servicio, TLS), **credenciales** (usuario y 
 reutilizables en varios servidores) y **conexiones** (servidor + credencial + esquema por defecto).
 Quien tiene `queries.create` ve las conexiones activas en `GET /api/v1/connections/available`.
 
+- **Oracle**: se conecta por **nombre de servicio** (por defecto) o por **SID** (`use_sid`; en la
+  interfaz, «Conectar por»). Si el listener responde `DPY-6001: Service … is not registered`, el
+  valor es un SID: cambia a SID. Driver `python-oracledb` en modo *thin*: Oracle ≥ 12.1, sin
+  cifrado nativo de Oracle (usa TCPS) ni verificadores de contraseña 10G.
 - **TLS**: `disable`, `verify` (CA y nombre del servidor; CA propia en PEM o las del sistema) o
   `require` (cifrado sin verificar: solo para pruebas, se marca como inseguro y queda auditado).
 - **Probar conexión**: `POST /api/v1/connections/{id}/test`, o `POST /api/v1/connections/test` con

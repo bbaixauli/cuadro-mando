@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from cuadro_mando.db.base import Base, IdMixin, TimestampMixin
@@ -36,7 +36,9 @@ class DbServer(IdMixin, TimestampMixin, Base):
     host: Mapped[str] = mapped_column(String(255))
     port: Mapped[int] = mapped_column(Integer)
     database: Mapped[str] = mapped_column(String(128))
-    """BBDD (PostgreSQL, MySQL) o nombre de servicio (Oracle)."""
+    """BBDD (PostgreSQL, MySQL) o nombre de servicio o SID (Oracle)."""
+    use_sid: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    """Oracle: ``database`` es un SID en lugar de un nombre de servicio."""
     tls_mode: Mapped[str] = mapped_column(String(16))
     ca_cert: Mapped[str | None] = mapped_column(Text)
     """CA en PEM para verificar el servidor; sin ella se usan las del sistema."""
