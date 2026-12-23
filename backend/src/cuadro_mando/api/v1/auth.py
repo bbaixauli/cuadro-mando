@@ -11,14 +11,23 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, sessionmaker
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
-from cuadro_mando.api.errors import ErrorResponse
+from cuadro_mando.api.errors import ErrorResponse, NotFoundError
 from cuadro_mando.api.v1.schemas import Password, UserOut
-from cuadro_mando.audit import AuditAction, AuditContext, AuditDep, AuditResult, record
+from cuadro_mando.audit import (
+    AuditAction,
+    AuditContext,
+    AuditDep,
+    AuditObjectType,
+    AuditResult,
+    record,
+)
 from cuadro_mando.auth.deps import (
     CSRF_COOKIE,
     SESSION_COOKIE,
     PendingPasswordUser,
     UserSessionDep,
+    check_view_as_target,
+    require,
 )
 from cuadro_mando.auth.errors import AuthError
 from cuadro_mando.auth.ldap import LdapUnavailableError
@@ -169,3 +178,47 @@ def change_own_password(  # noqa: PLR0917 (cuerpo y dependencias)
     )
     audit(AuditAction.PASSWORD_CHANGE, user)
     log.info("password_cambiada", username=user.username)
+
+
+class ViewAsRequest(BaseModel):
+    user_id: int
+
+
+class ViewAsResponse(BaseModel):
+    user: UserOut
+    permissions: list[Permission]
+    """Permisos globales efectivos del usuario que se va a ver."""
+
+
+@router.post(
+    "/view-as",
+    response_model=ViewAsResponse,
+    summary="Empezar a ver la aplicación como otro usuario",
+    description="Para administradores (permiso `users.manage`). Se audita. Después, las "
+    "peticiones con la cabecera `X-View-As: <id>` se evalúan con los permisos y la seguridad de "
+    "datos de ese usuario, en solo lectura.",
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}},
+)
+def start_view_as(
+    body: ViewAsRequest,
+    db: SessionDep,
+    admin: Annotated[Principal, require(Permission.USERS_MANAGE)],
+    audit: AuditDep,
+) -> ViewAsResponse:
+    target = db.get(User, body.user_id)
+    if target is None or not target.is_active:
+        raise NotFoundError("El usuario no existe o está desactivado")
+    check_view_as_target(admin.user, target)
+    audit(
+        AuditAction.VIEW_AS,
+        admin.user,
+        object_type=AuditObjectType.USER,
+        object_id=target.id,
+        object_name=target.username,
+    )
+    log.info("ver_como", admin=admin.username, usuario=target.username)
+    principal = Principal.of(target)
+    return ViewAsResponse(
+        user=UserOut.of(target),
+        permissions=sorted(principal.permissions),
+    )

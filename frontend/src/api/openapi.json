@@ -410,6 +410,88 @@
         }
       }
     },
+    "/api/v1/auth/view-as": {
+      "post": {
+        "tags": [
+          "autenticación"
+        ],
+        "summary": "Empezar a ver la aplicación como otro usuario",
+        "description": "Para administradores (permiso `users.manage`). Se audita. Después, las peticiones con la cabecera `X-View-As: <id>` se evalúan con los permisos y la seguridad de datos de ese usuario, en solo lectura.",
+        "operationId": "start_view_as_api_v1_auth_view_as_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewAsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewAsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -6909,6 +6991,7 @@
           "user.update",
           "user.password_reset",
           "user.unlock",
+          "security.view_as",
           "user.service_account_create",
           "role.create",
           "role.update",
@@ -11535,6 +11618,39 @@
           "unused"
         ],
         "title": "ValidateResult"
+      },
+      "ViewAsRequest": {
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "title": "ViewAsRequest"
+      },
+      "ViewAsResponse": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserOut"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array",
+            "title": "Permissions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "permissions"
+        ],
+        "title": "ViewAsResponse"
       },
       "WhoAmI": {
         "properties": {

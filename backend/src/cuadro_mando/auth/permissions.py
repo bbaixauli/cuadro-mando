@@ -89,14 +89,22 @@ class Principal:
     role_ids: frozenset[int] = field(default_factory=frozenset)
     token_scopes: frozenset[str] | None = None
     """Ámbitos del token de API con el que se autentica; ``None`` con sesión web."""
+    impersonator: User | None = None
+    """Administrador que está viendo la aplicación como ``user`` («ver como usuario»)."""
 
     @classmethod
-    def of(cls, user: User, *, token_scopes: frozenset[str] | None = None) -> Principal:
+    def of(
+        cls,
+        user: User,
+        *,
+        token_scopes: frozenset[str] | None = None,
+        impersonator: User | None = None,
+    ) -> Principal:
         role_ids = frozenset(r.id for r in user.roles)
         if user.is_superuser:
-            return cls(user, ALL_PERMISSIONS, role_ids, token_scopes)
+            return cls(user, ALL_PERMISSIONS, role_ids, token_scopes, impersonator)
         perms = global_permissions(p for role in user.roles for p in role.permissions)
-        return cls(user, perms, role_ids, token_scopes)
+        return cls(user, perms, role_ids, token_scopes, impersonator)
 
     @property
     def via_token(self) -> bool:

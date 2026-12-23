@@ -16,6 +16,7 @@ import { notifications } from '@mantine/notifications'
 import {
   IconApi,
   IconDots,
+  IconEye,
   IconKey,
   IconLockOpen,
   IconPencil,
@@ -23,10 +24,14 @@ import {
   IconRobot,
   IconSearch,
 } from '@tabler/icons-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
 import { type User, useMe } from '../../api/auth'
 import { useUnlockUser, useUsers } from '../../api/users'
+import { startViewAs } from '../../api/viewAs'
+import { errorMessage } from '../../app/errorMessage'
 import {
   CreateServiceAccountModal,
   CreateUserModal,
@@ -44,7 +49,21 @@ export function UsersPage() {
   const [page, setPage] = useState(1)
   const users = useUsers({ q, offset: (page - 1) * PAGE_SIZE, limit: PAGE_SIZE })
   const unlock = useUnlockUser()
-  const isSuperuser = useMe().data?.user.is_superuser ?? false
+  const me = useMe().data?.user
+  const isSuperuser = me?.is_superuser ?? false
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const viewAs = async (user: User) => {
+    try {
+      await startViewAs(user.id)
+    } catch (error) {
+      notifications.show({ color: 'red', message: errorMessage(error, t) })
+      return
+    }
+    await queryClient.resetQueries()
+    notifications.show({ message: t('viewAs.started', { name: user.display_name }) })
+    await navigate('/')
+  }
   const [createOpened, createModal] = useDisclosure()
   const [serviceOpened, serviceModal] = useDisclosure()
   const [tokensFor, setTokensFor] = useState<User | null>(null)
@@ -196,6 +215,14 @@ export function UsersPage() {
                             }
                           >
                             {t('users.unlock')}
+                          </Menu.Item>
+                        )}
+                        {user.is_active && user.id !== me?.id && (
+                          <Menu.Item
+                            leftSection={<IconEye size={16} />}
+                            onClick={() => void viewAs(user)}
+                          >
+                            {t('viewAs.action')}
                           </Menu.Item>
                         )}
                       </Menu.Dropdown>
