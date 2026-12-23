@@ -36,6 +36,7 @@ cuadro-mando-db = "cuadro_mando.db.migrate:main"
 cuadro-mando-openapi = "cuadro_mando.openapi:main"
 cuadro-mando-worker = "cuadro_mando.jobs.cli:worker"
 cuadro-mando-scheduler = "cuadro_mando.jobs.cli:scheduler"
+cuadro-mando-diag = "cuadro_mando.diagnostics.cli:run"
 
 [dependency-groups]
 dev = [

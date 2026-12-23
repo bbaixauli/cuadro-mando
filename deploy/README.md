@@ -22,6 +22,7 @@ docker build -f deploy/docker/frontend.Dockerfile -t cuadro-mando-frontend .
 | `api` (por defecto) | Arranca la API. Con `CM_MIGRATE_ON_START=true` aplica antes las migraciones |
 | `migrate` | Aplica las migraciones pendientes y termina |
 | `db <args>` | CLI `cuadro-mando-db` (`current`, `downgrade -1`, `check`…) |
+| `diag <args>` | CLI `cuadro-mando-diag`: diagnóstico de la configuración y las integraciones (ver abajo) |
 | cualquier otra | Se ejecuta tal cual (p. ej. `python -c …`) |
 
 La configuración se hace con variables `CM_*`; ver [backend/README.md](../backend/README.md) y
@@ -117,6 +118,30 @@ las pruebas de login con LDAP; también sirve para probar LDAP en local:
 docker compose -f compose.yaml -f deploy/tests/compose.ldap.yaml up -d --build --wait
 # usuarios: ana / ana-pass, luis / luis-pass, marta / marta-pass
 ```
+
+## Diagnóstico de problemas
+
+1. **Logs del arranque**: la API revisa la configuración al arrancar y deja un aviso
+   `configuracion_revisable` por cada problema (CA que no está montada, URL del LLM con `/v1`,
+   contraseñas LDAP sin cifrar, sin clave maestra…): `docker compose logs api | grep configuracion`
+   (en Windows, `| findstr configuracion`).
+2. **Administración → Estado del sistema**: comprueba todo a la vez (BBDD interna, almacenamiento,
+   cifrado, Redis, workers, planificador, LDAP, LLM y cada conexión) con pistas de qué revisar.
+3. **`diag`** (`cuadro-mando-diag`): lo mismo desde la línea de comandos, para cuando la aplicación no arranca
+   o no se puede iniciar sesión:
+
+   ```bash
+   docker compose run --rm api diag             # todo; -v para ver todos los pasos
+   docker compose run --rm api diag --only ldap --ldap-user ana --ask-password
+   docker compose run --rm api diag --only database redis processes
+   docker compose run --rm api diag --json      # para monitorización
+   ```
+
+   Sale con 0 si todo funciona (aunque haya avisos), 1 si algún apartado falla y 2 si la
+   configuración no es válida (con la variable `CM_*` que falla).
+
+Los códigos de error (`TLS-CA`, `LDAP-49`, `AD-775`, `LLM-401`…) y qué revisar en cada caso están en
+[docs/errores-conocidos.md](../docs/errores-conocidos.md).
 
 ## Notas
 

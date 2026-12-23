@@ -79,7 +79,7 @@ def _route(s: LlmSettings) -> _Route:
 # --- Pasos ---------------------------------------------------------------------------------
 
 
-def _config(s: LlmSettings) -> Done:
+def check_config(s: LlmSettings) -> Done:
     if not s.base_url:
         raise StepFailed(
             "No hay URL del LLM.",
@@ -305,7 +305,7 @@ def diagnose_llm(
 ) -> LlmDiagnosis:
     d = Diagnosis(Kind.LLM)
     out = LlmDiagnosis(d)
-    d.run("config", "Configuración", lambda: _config(s))
+    d.run("config", "Configuración", lambda: check_config(s))
     if d.stopped:
         return out
     r = _route(s)

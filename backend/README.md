@@ -614,6 +614,15 @@ a la vez, en paralelo y por apartados independientes:
 
 Cada apartado trae sus pasos con pistas; los que fallan se muestran abiertos.
 
+- **`cuadro-mando-diag`**: los mismos apartados desde la línea de comandos (`--only`, `--json`,
+  `-v`; `--ldap-user U --ask-password` prueba además un usuario de LDAP). Ver
+  [deploy/README.md](../deploy/README.md#diagnóstico-de-problemas).
+- **Al arrancar**, la API registra `configuracion_revisable` por cada problema de configuración que
+  se puede detectar sin conectar (`diagnostics/config.py`).
+- **Catálogo de errores**: [docs/errores-conocidos.md](../docs/errores-conocidos.md), generado con
+  `uv run cuadro-mando-diag --catalog`; una prueba comprueba que está al día y que todos los códigos
+  que usan los pasos están documentados.
+
 ### Clave maestra y cifrado
 
 Las contraseñas se cifran con AES-256-GCM (`cuadro_mando.crypto`) y **nunca** salen por la API ni

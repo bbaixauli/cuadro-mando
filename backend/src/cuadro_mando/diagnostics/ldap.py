@@ -86,7 +86,7 @@ def _ssl_context(s: LdapSettings) -> ssl.SSLContext:
 # --- Configuración -------------------------------------------------------------------------
 
 
-def _config(s: LdapSettings) -> Done:
+def check_config(s: LdapSettings) -> Done:
     if not s.urls:
         raise StepFailed(
             "No hay servidores LDAP configurados.",
@@ -423,7 +423,7 @@ def _diagnose(
     username: str | None,
     password: str | None,
 ) -> None:
-    d.run("config", "Configuración", lambda: _config(s))
+    d.run("config", "Configuración", lambda: check_config(s))
     if d.stopped:
         return
     working = _servers(d, s)

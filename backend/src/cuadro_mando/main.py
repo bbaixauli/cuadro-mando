@@ -26,6 +26,7 @@ from cuadro_mando.connectors.pool import PoolRegistry
 from cuadro_mando.crypto import SecretBox
 from cuadro_mando.datasets.storage import storage_from_settings
 from cuadro_mando.db.engine import engine_from_settings, session_factory
+from cuadro_mando.diagnostics.config import log_config_issues
 from cuadro_mando.jobs.tasks import Jobs
 from cuadro_mando.logging_config import configure_logging
 from cuadro_mando.schema_cache import SchemaCache
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         checks: dict[str, HealthCheck] = {"database": check_database, "redis": check_redis}
         app.state.health_checks = checks
         log.info("arranque", version=cuadro_mando.__version__, environment=settings.environment)
+        log_config_issues(settings)
         try:
             yield
         finally:
