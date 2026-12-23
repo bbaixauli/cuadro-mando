@@ -4,6 +4,7 @@ import {
   Button,
   Code,
   Group,
+  Menu,
   MultiSelect,
   Pagination,
   Select,
@@ -14,7 +15,8 @@ import {
   Title,
 } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { IconChevronDown, IconChevronRight, IconSearch } from '@tabler/icons-react'
+import { notifications } from '@mantine/notifications'
+import { IconChevronDown, IconChevronRight, IconDownload, IconSearch } from '@tabler/icons-react'
 import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -23,7 +25,10 @@ import {
   type AuditResult,
   useAuditCatalog,
   useAuditEvents,
+  useExportAudit,
 } from '../../api/audit'
+import type { ExportFormat } from '../../api/exports'
+import { errorMessage } from '../../app/errorMessage'
 
 const PAGE_SIZE = 50
 
@@ -51,15 +56,24 @@ export function AuditPage() {
   const [until, setUntil] = useState('')
   const [page, setPage] = useState(1)
   const [expanded, setExpanded] = useState<number | null>(null)
-  const events = useAuditEvents({
+  const filters = {
     username: debouncedUsername.trim(),
     action: actions,
     result: result ?? undefined,
     since: toIso(since),
     until: toIso(until),
-    offset: (page - 1) * PAGE_SIZE,
-    limit: PAGE_SIZE,
-  })
+  }
+  const events = useAuditEvents({ ...filters, offset: (page - 1) * PAGE_SIZE, limit: PAGE_SIZE })
+  const exporter = useExportAudit()
+  const download = (format: ExportFormat) =>
+    exporter.mutate(
+      { filters, format },
+      {
+        onSuccess: ({ truncated }) =>
+          truncated && notifications.show({ color: 'yellow', message: t('audit.truncated') }),
+        onError: (error) => notifications.show({ color: 'red', message: errorMessage(error, t) }),
+      },
+    )
   const total = events.data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const hasFilters = Boolean(username || actions.length || result || since || until)
@@ -79,9 +93,29 @@ export function AuditPage() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>{t('audit.title')}</Title>
-        <Text c="dimmed" size="sm">
-          {t('audit.total', { count: total })}
-        </Text>
+        <Group gap="sm">
+          <Text c="dimmed" size="sm">
+            {t('audit.total', { count: total })}
+          </Text>
+          <Menu position="bottom-end">
+            <Menu.Target>
+              <Button
+                variant="default"
+                leftSection={<IconDownload size={16} />}
+                loading={exporter.isPending}
+                disabled={total === 0}
+              >
+                {t('audit.download')}
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Label>{t('audit.downloadHelp')}</Menu.Label>
+              <Menu.Item onClick={() => download('csv')}>CSV</Menu.Item>
+              <Menu.Item onClick={() => download('xlsx')}>Excel</Menu.Item>
+              <Menu.Item onClick={() => download('json')}>JSON</Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </Group>
       </Group>
 
       <Group align="end" gap="sm">

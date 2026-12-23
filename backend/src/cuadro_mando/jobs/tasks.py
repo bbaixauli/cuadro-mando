@@ -35,6 +35,7 @@ from dramatiq.rate_limits.backends import RedisBackend
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from cuadro_mando.audit import AuditAction, AuditContext, AuditObjectType, AuditResult, record
 from cuadro_mando.config import Settings
 from cuadro_mando.connections import pool_for, query_limits
 from cuadro_mando.connectors.pool import PoolRegistry
@@ -302,6 +303,7 @@ class Jobs:
                     on_batch=self._on_batch(query_id, enqueued_ms, snapshot),
                 )
                 self.redis.delete(progress_key(snapshot.id))
+            self._audit_execution(db, query, result)
             if result.status == SnapshotStatus.FAILED:
                 raise SourceFailedError(result.error or "Error en la fuente")
 
@@ -327,6 +329,32 @@ class Jobs:
             delay=self.settings.worker.busy_retry_seconds * 1000,
             max_retries=options.get("max_retries", self.settings.worker.max_retries),
         )
+
+    @staticmethod
+    def _audit_execution(db: Session, query: SavedQuery, snapshot: DatasetSnapshot) -> None:
+        """Deja la ejecución en la auditoría (para el uso de la aplicación: tiempos y errores)."""
+        ok = snapshot.status == SnapshotStatus.SUCCESS
+        event = record(
+            db,
+            AuditAction.QUERY_EXECUTE,
+            AuditContext(),
+            username=snapshot.triggered_by,
+            result=AuditResult.SUCCESS if ok else AuditResult.FAILURE,
+            object_type=AuditObjectType.QUERY,
+            object_id=query.id,
+            object_name=query.name,
+            detail={
+                "dataset_id": snapshot.dataset_id,
+                "snapshot_id": snapshot.id,
+                "trigger": snapshot.trigger_type,
+                "attempt": snapshot.attempt,
+                "rows": snapshot.row_count,
+                "truncated": snapshot.truncated,
+                "error": snapshot.error,
+            },
+        )
+        event.duration_ms = snapshot.duration_ms
+        db.commit()
 
     @staticmethod
     def _fail(

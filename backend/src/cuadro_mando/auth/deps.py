@@ -164,6 +164,14 @@ def get_api_principal(request: Request, db: SessionDep, settings: SettingsDep) -
             raise InvalidTokenError
         structlog.contextvars.bind_contextvars(user=token.user.username, token=token.prefix)
         request.state.api_token = token
+        # Para auditar la llamada al terminar (ver ``api.middleware``).
+        request.state.api_call = {
+            "token_id": token.id,
+            "token_name": token.name,
+            "token_prefix": token.prefix,
+            "user_id": token.user.id,
+            "username": token.user.username,
+        }
         return Principal.of(token.user, token_scopes=frozenset(token.scopes.split()))
     user = get_user_session(request, db, settings).user
     return get_principal(request, get_current_user(user), db)

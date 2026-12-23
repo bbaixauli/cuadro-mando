@@ -593,10 +593,15 @@ user-agent, `request_id`, duración y detalle JSON.
 - Los endpoints reciben `audit: AuditDep` y llaman a `audit(AuditAction.X, actor, object_type=…,
   detail=…)`: el evento va en la misma transacción que el cambio, así que si la operación falla no
   queda registrada. Las acciones nuevas se añaden a `cuadro_mando.audit.AuditAction`.
-- El ORM impide modificar o borrar eventos (`AuditEventImmutableError`); la purga por antigüedad
-  (#32) usará SQL directo.
+- Uso de la aplicación:
+  - `dashboard.view` (ver un cuadro publicado) y `dashboard.export`;
+  - `query.run` (petición de ejecución) y `query.execute` (la ejecución en el worker, con su resultado, duración, filas, intento, origen y error);
+  - `dataset.download` y `dataset.export`;
+  - `api.call`: cada llamada con un token de API, con método, ruta, código de respuesta y prefijo del token. Se registra en su propia transacción al terminar la petición (también si falla); se desactiva con `CM_AUDIT__API_CALLS=false`.
+- **Retención**: `CM_AUDIT__RETENTION_DAYS` (365 por defecto; 0 conserva todo). El planificador activo purga los eventos más antiguos según `CM_AUDIT__PURGE_CRON` (`30 3 * * *`, en la zona del worker) y deja un evento `audit.purge` con cuántos ha borrado. El ORM impide modificar o borrar eventos (`AuditEventImmutableError`): la purga es la única vía, con SQL directo.
 - Consulta: `GET /api/v1/audit/events` (filtros por usuario, acciones, resultado, objeto y fechas
   con zona horaria) y página «Auditoría», ambas con el permiso `audit.view`.
+- **Exportación**: `GET /api/v1/audit/events/export?format=csv|xlsx|json` con los mismos filtros (los más recientes primero, hasta `CM_AUDIT__EXPORT_MAX_ROWS`, 100.000; `X-Truncated` si hay más), y botón «Descargar» en la página. Se audita como `audit.export` con los filtros usados.
 
 ## BBDD interna
 
