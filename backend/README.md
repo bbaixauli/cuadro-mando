@@ -608,7 +608,7 @@ user-agent, `request_id`, duración y detalle JSON.
 - **Dataset del sistema** `Auditoría (uso de la aplicación)` (`kind: system`, creado por la
   migración 0018).
   - Contiene los eventos de los últimos `CM_AUDIT__DATASET_DAYS` días (90).
-  - El detalle JSON se aplana en columnas: día local, tipo de uso (acceso, visualización, descarga, ejecución, API, administración), duración, filas, formato, origen, código HTTP y error.
+  - El detalle JSON se aplana en columnas: día local, tipo de uso (acceso, visualización, descarga, ejecución, API, LLM, administración), duración, filas, formato, origen, modelo y tokens del LLM, código HTTP y error.
   - Lo regenera el planificador activo al arrancar y según `CM_AUDIT__DATASET_CRON` (cada 15 minutos), y también `POST /api/v1/audit/usage/refresh`.
 - **Cuadro de mando «Uso de la aplicación»**, instalado ya publicado por la misma migración.
   - KPI de usuarios activos, vistas, descargas y errores.
@@ -621,6 +621,27 @@ user-agent, `request_id`, duración y detalle JSON.
 - **Visibilidad**: los objetos del sistema (`system_key`) los ven, con permiso de descarga, quienes
   tienen `audit.view`; se pueden compartir además con otros roles. El cuadro se puede editar y
   despublicar, pero no borrar (409 `system_object`).
+
+## LLM (LiteLLM)
+
+Las funciones con LLM usan un proxy **LiteLLM** con su API compatible con OpenAI
+(`POST /v1/chat/completions`). Así la aplicación no depende del proveedor ni del modelo. Están
+**desactivadas por defecto**: `CM_LLM__ENABLED=true` y `CM_LLM__BASE_URL` las activan.
+
+- **Modelos por caso de uso**:
+  - `CM_LLM__MODEL` es el modelo por defecto.
+  - `CM_LLM__MODEL_SQL`, `CM_LLM__MODEL_DASHBOARD` y `CM_LLM__MODEL_ANALYSIS` lo sustituyen en el asistente de consultas, el de cuadros y el análisis de datos.
+  - Un caso de uso sin modelo queda desactivado.
+- **Red**:
+  - Sin `CM_LLM__PROXY` se usan `HTTPS_PROXY` y `NO_PROXY`; con él, solo ese proxy.
+  - `CM_LLM__CA_FILE` añade una CA propia a las del sistema, que ya incluyen las montadas en `/certs`.
+- **Clave**: `CM_LLM__API_KEY` es una clave virtual de LiteLLM. Cada petición envía `user` con el nombre del usuario, para el control de gasto de LiteLLM.
+- **Auditoría**: cada petición deja un evento `llm.request`.
+  - Guarda el caso de uso, el modelo, los tokens y la duración, o el error si falla. Nunca guarda el contenido.
+  - En el cuadro de uso aparece como tipo de uso «LLM», con las columnas «Modelo LLM» y «Tokens LLM».
+- **API**:
+  - `GET /api/v1/llm/status` dice si está activado y qué casos de uso tienen modelo; la interfaz lo usa para mostrar u ocultar las funciones.
+  - `POST /api/v1/llm/test` (`connections.manage`) hace una petición mínima. En la interfaz es el botón «Probar LLM» de *Conexiones*.
 
 ## BBDD interna
 

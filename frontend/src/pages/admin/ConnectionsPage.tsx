@@ -28,6 +28,7 @@ import {
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SchemaExplorer } from '../../components/SchemaExplorer'
+import { LlmTestButton } from './LlmTest'
 import {
   type Connection,
   type Credential,
@@ -111,9 +112,12 @@ export function ConnectionsPage() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>{t('connections.title')}</Title>
-        <Button leftSection={<IconPlus size={16} />} onClick={create}>
-          {createLabel}
-        </Button>
+        <Group gap="xs">
+          <LlmTestButton />
+          <Button leftSection={<IconPlus size={16} />} onClick={create}>
+            {createLabel}
+          </Button>
+        </Group>
       </Group>
       <Text c="dimmed" size="sm">
         {t('connections.intro')}

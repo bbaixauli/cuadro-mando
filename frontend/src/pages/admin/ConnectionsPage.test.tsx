@@ -57,11 +57,50 @@ function connectionsApi(extra: Record<string, (r: Request) => Response | Promise
     'GET /api/v1/db-servers': () => jsonResponse([server]),
     'GET /api/v1/db-credentials': () => jsonResponse([credential]),
     'GET /api/v1/connections': () => jsonResponse([connection]),
+    'GET /api/v1/llm/status': () =>
+      jsonResponse({
+        enabled: false,
+        use_cases: { sql: false, dashboard: false, analysis: false },
+      }),
     ...extra,
   }
 }
 
 describe('conexiones', () => {
+  it('prueba el LLM solo si está activado', async () => {
+    mockFetch(
+      connectionsApi({
+        'GET /api/v1/llm/status': () =>
+          jsonResponse({
+            enabled: true,
+            use_cases: { sql: true, dashboard: true, analysis: true },
+          }),
+        'POST /api/v1/llm/test': () =>
+          jsonResponse({
+            model: 'general-2026',
+            reply: 'OK',
+            duration_ms: 420,
+            prompt_tokens: 20,
+            completion_tokens: 1,
+            total_tokens: 21,
+          }),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Probar LLM' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Probar LLM' })
+    expect(await within(dialog).findByText('El LLM responde')).toBeInTheDocument()
+    expect(within(dialog).getByText('Modelo general-2026 · 420 ms · 21 tokens')).toBeInTheDocument()
+  })
+
+  it('sin LLM activado no hay botón de prueba', async () => {
+    mockFetch(connectionsApi())
+    renderApp({ path: '/admin/conexiones' })
+    await screen.findByText('Datos comerciales')
+    expect(screen.queryByRole('button', { name: 'Probar LLM' })).not.toBeInTheDocument()
+  })
+
   it('lista conexiones, servidores y credenciales', async () => {
     mockFetch(connectionsApi())
     renderApp({ path: '/admin/conexiones' })

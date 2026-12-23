@@ -57,6 +57,8 @@ AUDIT_COLUMNS = [
     SystemColumn("rows", pa.int64(), "Filas", "number:0"),
     SystemColumn("format", pa.string(), "Formato"),
     SystemColumn("trigger", pa.string(), "Origen"),
+    SystemColumn("model", pa.string(), "Modelo LLM"),
+    SystemColumn("tokens", pa.int64(), "Tokens LLM", "number:0"),
     SystemColumn("http_status", pa.int64(), "Código HTTP"),
     SystemColumn("error", pa.string(), "Error"),
 ]
@@ -75,6 +77,7 @@ _CATEGORIES = {
     "query.execute": "Ejecución",
     "query.preview": "Ejecución",
     "api.call": "API",
+    "llm.request": "LLM",
 }
 
 
@@ -107,6 +110,8 @@ def audit_row(event: AuditEvent, zone: ZoneInfo) -> dict[str, Any]:
         "rows": _int(detail.get("rows")),
         "format": _text(detail.get("format"), 16),
         "trigger": _text(detail.get("trigger"), 16),
+        "model": _text(detail.get("model"), 100),
+        "tokens": _int(detail.get("total_tokens")),
         "http_status": _int(detail.get("status")),
         "error": _text(detail.get("error") or detail.get("reason")),
     }

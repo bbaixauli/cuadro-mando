@@ -10166,6 +10166,140 @@
           }
         }
       }
+    },
+    "/api/v1/llm/status": {
+      "get": {
+        "tags": [
+          "llm"
+        ],
+        "summary": "Funciones con LLM disponibles",
+        "description": "Si están activadas y qué casos de uso tienen un modelo configurado.",
+        "operationId": "status_api_v1_llm_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/llm/test": {
+      "post": {
+        "tags": [
+          "llm"
+        ],
+        "summary": "Probar la conexión con el LLM",
+        "description": "Envía una petición mínima al modelo por defecto. Queda auditada.",
+        "operationId": "test_api_v1_llm_test_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10370,7 +10504,8 @@
           "query.execute",
           "api.call",
           "audit.export",
-          "audit.purge"
+          "audit.purge",
+          "llm.request"
         ],
         "title": "AuditAction"
       },
@@ -13053,6 +13188,105 @@
           "ldap_enabled"
         ],
         "title": "InfoResponse"
+      },
+      "LlmStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "use_cases": {
+            "$ref": "#/components/schemas/LlmUseCases"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "use_cases"
+        ],
+        "title": "LlmStatus"
+      },
+      "LlmTestResult": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "reply": {
+            "type": "string",
+            "title": "Reply"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          },
+          "prompt_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Tokens"
+          },
+          "total_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "reply",
+          "duration_ms",
+          "prompt_tokens",
+          "completion_tokens",
+          "total_tokens"
+        ],
+        "title": "LlmTestResult"
+      },
+      "LlmUseCases": {
+        "properties": {
+          "sql": {
+            "type": "boolean",
+            "title": "Sql"
+          },
+          "dashboard": {
+            "type": "boolean",
+            "title": "Dashboard"
+          },
+          "analysis": {
+            "type": "boolean",
+            "title": "Analysis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sql",
+          "dashboard",
+          "analysis"
+        ],
+        "title": "LlmUseCases"
       },
       "LoadIn": {
         "properties": {

@@ -227,6 +227,7 @@ export const es = {
       'api.call': 'Llamada a la API con token',
       'audit.export': 'Exportación de la auditoría',
       'audit.purge': 'Purga de la auditoría',
+      'llm.request': 'Petición al LLM',
       'dataset.download': 'Descarga de datos',
       'dataset.export': 'Exportación en segundo plano',
       'dataset.security': 'Seguridad de datos',
@@ -825,6 +826,13 @@ export const es = {
       execute: 'Ejecutar',
       download: 'Descargar',
     },
+  },
+  llm: {
+    test: 'Probar LLM',
+    testing: 'Enviando una petición de prueba al LLM…',
+    testOk: 'El LLM responde',
+    testDetail: 'Modelo {{model}} · {{ms}} ms · {{tokens}} tokens',
+    testFailed: 'El LLM no responde',
   },
   connections: {
     title: 'Conexiones',
