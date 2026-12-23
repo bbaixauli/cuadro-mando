@@ -22,10 +22,10 @@ import { DataTable } from './DataTable'
 import { EChart } from './EChart'
 import { KpiTile } from './KpiTile'
 import { MarkdownText } from './MarkdownText'
-import { buildOption } from './options'
+import { buildOption, type LegendItem, pieLegend } from './options'
 import type { Scheme } from './palette'
 import { PivotTable } from './PivotTable'
-import { kpi, pivot } from './shape'
+import { kpi, pivot, slices } from './shape'
 
 const CHARTS = new Set(['line', 'bar', 'area', 'pie'])
 
@@ -183,6 +183,25 @@ function Visualization({
     [component, result, scheme, colors],
   )
 
+  const pieDimension = dimensions[0]
+  const legend = useMemo(
+    () =>
+      component.type === 'pie'
+        ? pieLegend(slices(result, pieDimension).slices, scheme, colors)
+        : [],
+    [component.type, result, pieDimension, scheme, colors],
+  )
+
+  if (option && legend.length) {
+    return (
+      <Stack gap={6} h="100%">
+        <PieLegend items={legend} />
+        <Box style={{ flex: 1, minHeight: 0 }}>
+          <EChart option={option} label={t('charts.chartOf', { title: label })} />
+        </Box>
+      </Stack>
+    )
+  }
   if (option) return <EChart option={option} label={t('charts.chartOf', { title: label })} />
   if (component.type === 'kpi') {
     return (
@@ -207,5 +226,26 @@ function Visualization({
     <ScrollArea h="100%">
       <DataTable result={result} label={t('charts.tableOf', { title: label })} />
     </ScrollArea>
+  )
+}
+
+/** Leyenda de las tartas en HTML: se reparte en varias líneas en vez de paginarse. */
+function PieLegend({ items }: { items: LegendItem[] }) {
+  return (
+    <Group component="ul" gap="4px 16px" m={0} p={0} style={{ listStyle: 'none' }}>
+      {items.map((item) => (
+        <Group component="li" key={item.name} gap={6} wrap="nowrap">
+          <Box
+            aria-hidden
+            w={12}
+            h={12}
+            style={{ borderRadius: 3, background: item.color, flexShrink: 0 }}
+          />
+          <Text size="xs" c="dimmed">
+            {item.name} · {item.share}
+          </Text>
+        </Group>
+      ))}
+    </Group>
   )
 }

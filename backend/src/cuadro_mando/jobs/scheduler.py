@@ -21,6 +21,7 @@ from sqlalchemy import select, true
 
 from cuadro_mando.audit import purge
 from cuadro_mando.datasets.snapshots import queue_snapshot
+from cuadro_mando.datasets.system import refresh_audit_dataset
 from cuadro_mando.db.models import QuerySchedule, SavedQuery
 from cuadro_mando.db.types import utcnow
 from cuadro_mando.jobs.tasks import Jobs
@@ -129,6 +130,15 @@ class Scheduler:
         log.info("auditoria_purgada", eventos=deleted, retencion_dias=days)
         return deleted
 
+    def refresh_usage(self) -> None:
+        """Regenera el dataset de auditoría (cuadro de uso de la aplicación)."""
+        settings = self.jobs.settings
+        with self.jobs.context.session() as db:
+            refresh_audit_dataset(
+                db, self.jobs.context.storage, settings.audit.dataset_days, settings.worker.timezone
+            )
+            db.commit()
+
     def start(self) -> None:
         settings = self.jobs.settings
         self._scheduler = BackgroundScheduler(timezone=settings.worker.timezone)
@@ -142,6 +152,15 @@ class Scheduler:
                 max_instances=1,
                 misfire_grace_time=3600,
             )
+        self._scheduler.add_job(
+            self.refresh_usage,
+            cron_trigger(settings.audit.dataset_cron, settings.worker.timezone),
+            id="dataset-uso",
+            coalesce=True,
+            max_instances=1,
+            misfire_grace_time=600,
+            next_run_time=dt.datetime.now(dt.UTC),  # también al arrancar
+        )
         self._scheduler.start(paused=True)
 
     def stop(self) -> None:

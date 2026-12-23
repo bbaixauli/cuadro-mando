@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatChange, formatValue, relativeChange } from './format'
-import { buildOption, cartesianOption } from './options'
+import { buildOption, cartesianOption, pieLegend, pieOption } from './options'
 import { CATEGORICAL, CHROME, OTHER_COLOR, SeriesColors } from './palette'
 import { categorySeries, type ChartResult, kpi, OTHER, pivot, slices } from './shape'
 
@@ -234,5 +234,34 @@ describe('etiquetas de categoría', () => {
     expect(kpi(result, ['mes']).previousLabel).toBe('ene 2026')
     const diarias = { ...result, rows: [...result.rows, ['2026-02-15', 3]] }
     expect(categorySeries(diarias, ['mes'], 1).categories).toEqual(['1/1/26', '1/2/26', '15/2/26'])
+  })
+})
+
+describe('tartas', () => {
+  const data = [
+    { name: 'Administración', value: 75 },
+    { name: 'Acceso', value: 25 },
+  ]
+
+  it('la leyenda (HTML) lleva la proporción y el mismo color que la porción', () => {
+    const colors = new SeriesColors()
+    const legend = pieLegend(data, 'light', colors)
+    expect(legend.map((l) => [l.name, l.share])).toEqual([
+      ['Administración', '75\u00a0%'],
+      ['Acceso', '25\u00a0%'],
+    ])
+    const option = pieOption(data, { type: 'integer' }, true, 'light', colors)
+    const [serie] = option.series as {
+      label: { show: boolean }
+      data: { itemStyle: { color: string } }[]
+    }[]
+    expect(legend.map((l) => l.color)).toEqual(serie?.data.map((d) => d.itemStyle.color))
+    // Ni leyenda en el lienzo (se paginaba) ni etiquetas exteriores (se cortaban).
+    expect((option.legend as { show: boolean }).show).toBe(false)
+    expect(serie?.label.show).toBe(false)
+  })
+
+  it('sin leyenda con una sola porción', () => {
+    expect(pieLegend([{ name: 'Todo', value: 3 }], 'light', new SeriesColors())).toEqual([])
   })
 })

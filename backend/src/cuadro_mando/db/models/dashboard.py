@@ -29,6 +29,8 @@ class Dashboard(IdMixin, TimestampMixin, Base):
     published_spec: Mapped[dict[str, Any] | None] = mapped_column(PortableJSON())
     published_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime())
     revision: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
+    system_key: Mapped[str | None] = mapped_column(String(32), unique=True)
+    """Cuadro del sistema (``usage``), instalado por migración: no se borra."""
     owner_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("app_user.id", ondelete="SET NULL"), index=True
     )

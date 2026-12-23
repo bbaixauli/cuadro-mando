@@ -204,14 +204,16 @@ function DashboardView({
             >
               {t('dashboards.share')}
             </Button>
-            <Button
-              variant="default"
-              color="red"
-              leftSection={<IconTrash size={16} />}
-              onClick={() => setDeleting(true)}
-            >
-              {t('dashboards.delete')}
-            </Button>
+            {!dashboard.system && (
+              <Button
+                variant="default"
+                color="red"
+                leftSection={<IconTrash size={16} />}
+                onClick={() => setDeleting(true)}
+              >
+                {t('dashboards.delete')}
+              </Button>
+            )}
           </Group>
         )}
       </Group>

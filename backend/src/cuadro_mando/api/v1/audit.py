@@ -22,7 +22,8 @@ from cuadro_mando.auth.deps import require
 from cuadro_mando.auth.permissions import Permission, Principal
 from cuadro_mando.datasets.export import ExportColumn, ExportFormat, ExportStats
 from cuadro_mando.datasets.exporting import file_name, iter_bytes
-from cuadro_mando.db.models import AuditEvent
+from cuadro_mando.datasets.system import USAGE_KEY, audit_dataset, refresh_audit_dataset
+from cuadro_mando.db.models import AuditEvent, Dashboard, DatasetSnapshot
 from cuadro_mando.queries.params import ColumnType
 
 router = APIRouter(
@@ -241,3 +242,53 @@ def export_events(  # noqa: PLR0917 (petición, filtros y dependencias)
             "X-Truncated": "true" if total > limit else "false",
         },
     )
+
+
+class UsageOut(BaseModel):
+    dashboard_id: int | None
+    """Cuadro de uso de la aplicación (``None`` si se ha retirado)."""
+    dataset_id: int | None
+    refreshed_at: dt.datetime | None
+    """Última generación del dataset de auditoría."""
+    events: int | None
+
+
+def _usage(db: Session) -> UsageOut:
+    dataset = audit_dataset(db)
+    snapshot = (
+        db.get(DatasetSnapshot, dataset.current_snapshot_id)
+        if dataset is not None and dataset.current_snapshot_id
+        else None
+    )
+    return UsageOut(
+        dashboard_id=db.scalar(select(Dashboard.id).where(Dashboard.system_key == USAGE_KEY)),
+        dataset_id=dataset.id if dataset else None,
+        refreshed_at=snapshot.finished_at if snapshot else None,
+        events=snapshot.row_count if snapshot else None,
+    )
+
+
+@router.get("/usage", response_model=UsageOut, summary="Cuadro de uso de la aplicación")
+def usage(db: SessionDep, _: AuditReader) -> UsageOut:
+    return _usage(db)
+
+
+@router.post(
+    "/usage/refresh",
+    response_model=UsageOut,
+    summary="Regenerar el dataset de uso",
+    description="Vuelve a generar el dataset de auditoría con los eventos de los últimos "
+    "`CM_AUDIT__DATASET_DAYS` días (lo hace también el planificador según "
+    "`CM_AUDIT__DATASET_CRON`).",
+)
+def refresh_usage(
+    request: Request, db: SessionDep, settings: SettingsDep, principal: AuditReader
+) -> UsageOut:
+    refresh_audit_dataset(
+        db,
+        request.app.state.storage,
+        settings.audit.dataset_days,
+        settings.worker.timezone,
+        actor=principal.username,
+    )
+    return _usage(db)

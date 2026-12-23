@@ -118,7 +118,9 @@ export function DashboardsPage() {
                     </Group>
                   </Table.Td>
                   <Table.Td>
-                    {dashboard.owner?.display_name ?? dashboard.owner?.username ?? '—'}
+                    {dashboard.system
+                      ? t('dashboards.systemOwner')
+                      : (dashboard.owner?.display_name ?? dashboard.owner?.username ?? '—')}
                   </Table.Td>
                   <Table.Td>{dateFormat.format(new Date(dashboard.updated_at))}</Table.Td>
                   <Table.Td>
@@ -169,13 +171,15 @@ export function DashboardsPage() {
                               >
                                 {t('dashboards.share')}
                               </Menu.Item>
-                              <Menu.Item
-                                leftSection={<IconTrash size={16} />}
-                                color="red"
-                                onClick={() => setDeleting(dashboard)}
-                              >
-                                {t('dashboards.delete')}
-                              </Menu.Item>
+                              {!dashboard.system && (
+                                <Menu.Item
+                                  leftSection={<IconTrash size={16} />}
+                                  color="red"
+                                  onClick={() => setDeleting(dashboard)}
+                                >
+                                  {t('dashboards.delete')}
+                                </Menu.Item>
+                              )}
                             </>
                           )}
                         </Menu.Dropdown>

@@ -24,6 +24,7 @@ from cuadro_mando.auth.tokens import TokenScope
 from cuadro_mando.datasets.query import DataPolicyError, DatasetQuery, DatasetQueryError, run
 from cuadro_mando.datasets.security import data_policy
 from cuadro_mando.datasets.storage import Storage
+from cuadro_mando.datasets.system import AUDIT_KEY, AUDIT_META
 from cuadro_mando.db.models import Dataset, DatasetKind, DatasetSnapshot, SnapshotStatus
 from cuadro_mando.queries.params import ColumnType
 
@@ -177,6 +178,8 @@ def _columns(dataset: Dataset, snapshot: DatasetSnapshot | None) -> list[Dataset
         meta = {c["name"]: c for c in dataset.query.columns}
     elif dataset.table:
         meta = {c["name"]: c for c in dataset.table.columns}
+    elif dataset.system_key == AUDIT_KEY:
+        meta = AUDIT_META
     else:
         meta = {}
     return [

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, delete
+from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
 from cuadro_mando.auth.service import create_local_user
@@ -14,7 +14,9 @@ from cuadro_mando.config import Settings
 from cuadro_mando.db.models import (
     AuditEvent,
     Dashboard,
+    Dataset,
     DatasetRowRule,
+    DatasetSnapshot,
     DbConnection,
     DbCredential,
     DbServer,
@@ -49,7 +51,16 @@ def clean_users(migrated_engine: Engine) -> None:
     with Session(migrated_engine) as db, db.begin():
         db.execute(delete(Role))  # en cascada: permisos, asignaciones y permisos por objeto
         db.execute(delete(UserSession))
-        db.execute(delete(Dashboard))
+        # Los objetos del sistema (cuadro de uso y dataset de auditoría) se conservan, sin datos.
+        db.execute(delete(Dashboard).where(Dashboard.system_key.is_(None)))
+        db.execute(update(Dataset).values(current_snapshot_id=None))
+        db.execute(
+            delete(DatasetSnapshot).where(
+                DatasetSnapshot.dataset_id.in_(
+                    select(Dataset.id).where(Dataset.system_key.is_not(None))
+                )
+            )
+        )
         db.execute(delete(DatasetRowRule))  # pueden apuntar a tablas internas
         db.execute(delete(SavedQuery))  # en cascada: datasets y snapshots
         db.execute(delete(InternalTable))  # en cascada: filas, datasets y snapshots

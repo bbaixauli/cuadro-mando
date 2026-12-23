@@ -22,6 +22,8 @@ class DatasetKind(StrEnum):
     """Tabla interna: hereda los permisos de la tabla."""
     UPLOAD = "upload"
     """Tabla cargada por la API (M3)."""
+    SYSTEM = "system"
+    """Dataset de la propia aplicación (p. ej., la auditoría): lo genera el planificador."""
 
 
 class SnapshotStatus(StrEnum):
@@ -49,6 +51,8 @@ class Dataset(IdMixin, TimestampMixin, Base):
     )
     current_snapshot_id: Mapped[int | None] = mapped_column(BigInteger)
     """Último snapshot correcto: el que se consulta (sin FK para evitar el ciclo)."""
+    system_key: Mapped[str | None] = mapped_column(String(32), unique=True)
+    """Clave de un objeto del sistema (``audit``): lo ven quienes tienen ``audit.view``."""
     row_security: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     """Si se aplican las reglas de fila (``DatasetRowRule``). Sin regla que aplique: nada."""
 

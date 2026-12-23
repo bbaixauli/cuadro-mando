@@ -162,6 +162,7 @@ export const es = {
     until: 'Hasta',
     clear: 'Limpiar filtros',
     download: 'Descargar',
+    usage: 'Cuadro de uso',
     downloadHelp: 'Los eventos filtrados, como',
     truncated:
       'Hay más eventos de los que caben en una descarga: se han incluido los más recientes.',
@@ -401,6 +402,7 @@ export const es = {
     noComponents: 'El cuadro de mando aún no tiene componentes.',
     edit: 'Editar',
     publishedOk: 'Cuadro de mando publicado',
+    systemOwner: 'Sistema',
     viewer: {
       refresh: 'Actualizar los datos',
       autoRefresh: 'Actualización automática',

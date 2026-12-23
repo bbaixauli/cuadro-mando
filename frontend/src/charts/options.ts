@@ -134,6 +134,23 @@ export function cartesianOption(
   }
 }
 
+export interface LegendItem {
+  name: string
+  share: string
+  color: string
+}
+
+/** Entradas de la leyenda de una tarta: nombre, proporción y color (vacía con una porción). */
+export function pieLegend(slices: Slice[], scheme: Scheme, colors: SeriesColors): LegendItem[] {
+  if (slices.length < 2) return []
+  const total = slices.reduce((acc, s) => acc + Math.abs(s.value), 0)
+  return slices.map((s) => ({
+    name: s.name,
+    share: total ? formatShare(Math.abs(s.value) / total) : '',
+    color: colors.color(s.name, scheme, s.other),
+  }))
+}
+
 export function pieOption(
   slices: Slice[],
   valueColumn: { format?: string | null; type: string },
@@ -143,12 +160,10 @@ export function pieOption(
 ): EChartsOption {
   const chrome = CHROME[scheme]
   const value = (v: unknown) => formatValue(v, valueColumn.format, valueColumn.type)
+  // La leyenda va en HTML (pieLegend), no en el lienzo: así ocupa varias líneas en tarjetas
+  // estrechas en lugar de paginarse, y lleva la proporción de cada porción.
   return {
-    ...base(
-      scheme,
-      slices.length >= 2,
-      slices.map((s) => s.name),
-    ),
+    ...base(scheme, false, []),
     tooltip: {
       trigger: 'item',
       valueFormatter: value,
@@ -159,15 +174,10 @@ export function pieOption(
     series: [
       {
         type: 'pie',
-        top: slices.length >= 2 ? 32 : 0,
-        radius: donut ? ['50%', '75%'] : [0, '75%'],
-        avoidLabelOverlap: true,
+        radius: donut ? ['50%', '78%'] : [0, '78%'],
         itemStyle: { borderColor: chrome.surface, borderWidth: 2, borderRadius: 4 },
-        label: {
-          color: chrome.textSecondary,
-          formatter: (p: { percent?: number }) => formatShare((p.percent ?? 0) / 100),
-        },
-        labelLine: { lineStyle: { color: chrome.axis } },
+        label: { show: false },
+        labelLine: { show: false },
         data: slices.map((s) => ({
           name: s.name,
           value: s.value,

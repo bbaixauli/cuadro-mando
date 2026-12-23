@@ -14,10 +14,18 @@ from cuadro_mando.auth.permissions import (
     OBJECT_IMPLIES,
     ObjectPermission,
     ObjectType,
+    Permission,
     Principal,
     expand,
 )
-from cuadro_mando.db.models import Dashboard, InternalTable, ObjectGrant, Role, SavedQuery
+from cuadro_mando.db.models import (
+    Dashboard,
+    Dataset,
+    InternalTable,
+    ObjectGrant,
+    Role,
+    SavedQuery,
+)
 
 OWNED_MODELS: dict[ObjectType, Any] = {
     ObjectType.QUERY: SavedQuery,
@@ -25,6 +33,21 @@ OWNED_MODELS: dict[ObjectType, Any] = {
     ObjectType.DASHBOARD: Dashboard,
 }
 """Modelo de cada tipo de objeto con propietario (columna ``owner_id``)."""
+
+SYSTEM_MODELS: dict[ObjectType, Any] = {
+    ObjectType.DATASET: Dataset,
+    ObjectType.DASHBOARD: Dashboard,
+}
+"""Tipos con objetos del sistema (columna ``system_key``): el dataset de auditoría y el cuadro de
+uso. Los ven quienes tienen ``audit.view``, además de aquellos con quienes se compartan."""
+SYSTEM_PERMISSIONS = expand([ObjectPermission.DOWNLOAD])
+
+
+def _system_ids(db: Session, principal: Principal, object_type: ObjectType) -> set[int]:
+    model = SYSTEM_MODELS.get(object_type)
+    if model is None or not principal.has(Permission.AUDIT_VIEW):
+        return set()
+    return set(db.scalars(select(model.id).where(model.system_key.is_not(None))))
 
 
 def _implying(wanted: ObjectPermission) -> set[str]:
@@ -48,8 +71,13 @@ def object_permissions(
             return frozenset()  # no existe
         if row.owner_id == principal.user.id:
             return ALL_OBJECT_PERMISSIONS
+    system = (
+        SYSTEM_PERMISSIONS
+        if object_id in _system_ids(db, principal, object_type)
+        else frozenset[ObjectPermission]()
+    )
     if not principal.role_ids:
-        return frozenset()
+        return system
     granted = db.scalars(
         select(ObjectGrant.permission).where(
             ObjectGrant.role_id.in_(principal.role_ids),
@@ -57,7 +85,7 @@ def object_permissions(
             ObjectGrant.object_id == object_id,
         )
     )
-    return expand(granted)
+    return expand(granted) | system
 
 
 def accessible_object_ids(
@@ -69,7 +97,7 @@ def accessible_object_ids(
     """
     if principal.is_superuser:
         return None
-    ids: set[int] = set()
+    ids = _system_ids(db, principal, object_type) if wanted in SYSTEM_PERMISSIONS else set()
     model = OWNED_MODELS.get(object_type)
     if model is not None:
         ids.update(db.scalars(select(model.id).where(model.owner_id == principal.user.id)))
