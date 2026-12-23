@@ -83,6 +83,7 @@ class AuditAction(StrEnum):
     AUDIT_EXPORT = "audit.export"
     AUDIT_PURGE = "audit.purge"
     LLM_REQUEST = "llm.request"
+    LDAP_TEST = "ldap.test"
 
 
 class AuditResult(StrEnum):

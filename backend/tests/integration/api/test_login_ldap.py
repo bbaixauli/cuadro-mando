@@ -182,3 +182,58 @@ def test_grupos_ldap_en_roles(client: TestClient, add_user: AddUser) -> None:
 
     assert creado["ldap_groups"] == ["cn=x,dc=y", "ventas"]
     assert modificado["ldap_groups"] == []
+
+
+# --- Diagnóstico (POST /ldap/test) ------------------------------------------------------------
+
+
+def test_probar_ldap_con_usuario_muestra_grupos_y_roles(
+    client: TestClient, add_user: AddUser, add_role: AddRole
+) -> None:
+    add_role("Dirección", ["audit.view"], ldap_groups=["direccion"])
+    add_role("Compras", [], ldap_groups=["compras"])
+    add_user("jefa", is_superuser=True)
+    login(client, "jefa", USER_PASSWORD)
+
+    respuesta = client.post("/api/v1/ldap/test", json={"username": "Ana", "password": "ana-pass"})
+
+    assert respuesta.status_code == 200, respuesta.text
+    resultado = respuesta.json()
+    assert resultado["ok"] is True
+    pasos = {p["key"]: p["status"] for p in resultado["steps"]}
+    assert pasos["password"] == "ok"
+    assert pasos["roles"] == "ok"
+    usuario = resultado["user"]
+    assert usuario["dn"] == "uid=ana,ou=usuarios,dc=example,dc=org"
+    assert "direccion" in usuario["groups"]
+    assert usuario["roles"] == ["Dirección"]
+    assert usuario["exists"] is False
+    assert usuario["attributes"] == {"departmentNumber": ["VENTAS"]}
+
+    auditoria = client.get("/api/v1/audit/events", params={"action": "ldap.test"}).json()["items"][
+        0
+    ]
+    assert auditoria["detail"] == {"username": "ana"}
+    assert "ana-pass" not in str(auditoria)
+
+
+def test_probar_ldap_con_contrasena_incorrecta(client: TestClient, add_user: AddUser) -> None:
+    add_user("jefa", is_superuser=True)
+    login(client, "jefa", USER_PASSWORD)
+
+    resultado = client.post(
+        "/api/v1/ldap/test", json={"username": "ana", "password": "mala"}
+    ).json()
+
+    assert resultado["ok"] is False
+    fallo = next(p for p in resultado["steps"] if p["status"] == "failed")
+    assert fallo["key"] == "password"
+    assert fallo["code"] == "LDAP-49"
+    assert resultado["user"] is None
+
+
+def test_probar_ldap_requiere_permiso(client: TestClient, add_user: AddUser) -> None:
+    add_user("lector")
+    login(client, "lector", USER_PASSWORD)
+
+    assert client.post("/api/v1/ldap/test", json={}).status_code == 403

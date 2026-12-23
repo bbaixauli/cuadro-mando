@@ -3,6 +3,7 @@ import { useDisclosure } from '@mantine/hooks'
 import { IconDots, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LdapTestButton } from './LdapTest'
 import { type Role, useRoles } from '../../api/roles'
 import { CreateRoleModal, DeleteRoleModal, EditRoleModal } from './RoleModals'
 
@@ -17,9 +18,12 @@ export function RolesPage() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>{t('roles.title')}</Title>
-        <Button leftSection={<IconPlus size={16} />} onClick={createModal.open}>
-          {t('roles.create')}
-        </Button>
+        <Group gap="xs">
+          <LdapTestButton />
+          <Button leftSection={<IconPlus size={16} />} onClick={createModal.open}>
+            {t('roles.create')}
+          </Button>
+        </Group>
       </Group>
 
       <Table.ScrollContainer minWidth={720}>

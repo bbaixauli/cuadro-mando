@@ -45,3 +45,30 @@ test('un usuario LDAP entra, se da de alta y recibe el rol de su grupo anidado',
   expect((await api.delete(`/api/v1/roles/${roleId}`)).status()).toBe(204)
   await api.dispose()
 })
+
+test('probar LDAP muestra los pasos, los grupos y los roles de un usuario', async ({
+  page,
+  request,
+}) => {
+  const info = (await (await request.get('/api/v1/info')).json()) as { ldap_enabled: boolean }
+  test.skip(!info.ldap_enabled, 'LDAP no está activado en este entorno')
+
+  await page.goto('/admin/usuarios')
+  await page.getByRole('button', { name: 'Probar LDAP' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Probar LDAP' })
+
+  // Contraseña incorrecta: falla ese paso, no la conexión con el directorio.
+  await dialogo.getByLabel('Usuario', { exact: true }).fill('ana')
+  await dialogo.getByLabel('Contraseña', { exact: true }).fill('mala')
+  await dialogo.getByRole('button', { name: 'Probar', exact: true }).click()
+  await expect(dialogo.getByRole('alert')).toContainText('LDAP no funciona como se espera')
+  await expect(dialogo.locator('li[data-step="ldap"]')).toHaveAttribute('data-status', 'ok')
+  await expect(dialogo.locator('li[data-step="password"]')).toHaveAttribute('data-status', 'failed')
+
+  await dialogo.getByLabel('Contraseña', { exact: true }).fill('ana-pass')
+  await dialogo.getByRole('button', { name: 'Probar', exact: true }).click()
+  await expect(dialogo.getByText(/LDAP funciona/)).toBeVisible()
+  const usuario = dialogo.getByRole('table', { name: 'Usuario en el directorio' })
+  await expect(usuario).toContainText('uid=ana')
+  await expect(usuario).toContainText('direccion')
+})

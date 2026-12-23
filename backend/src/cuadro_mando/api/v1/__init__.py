@@ -12,6 +12,7 @@ from cuadro_mando.api.v1 import (
     explorer,
     exports,
     info,
+    ldap,
     llm,
     queries,
     roles,
@@ -28,6 +29,7 @@ router.include_router(info.router)
 router.include_router(auth.router)
 router.include_router(users.router)
 router.include_router(roles.router)
+router.include_router(ldap.router)
 router.include_router(tokens.router)
 router.include_router(audit.router)
 router.include_router(connections.router)
