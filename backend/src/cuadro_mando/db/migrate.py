@@ -49,6 +49,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     sub.add_parser("current", help="Muestra la revisión aplicada.")
     sub.add_parser("check", help="Comprueba que los modelos coinciden con las migraciones.")
     sub.add_parser("history", help="Muestra el historial de migraciones.")
+    sub.add_parser(
+        "rotate-secrets",
+        help="Vuelve a cifrar los secretos con la clave maestra actual (tras rotarla).",
+    )
+    sub.add_parser("generate-key", help="Genera una clave maestra nueva (CM_SECRETS__MASTER_KEY).")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)-5s [%(name)s] %(message)s")
     logging.getLogger("alembic").setLevel(logging.INFO)
@@ -65,6 +70,33 @@ def main(argv: Sequence[str] | None = None) -> None:
             command.check(cfg)
         case "history":
             command.history(cfg)
+        case "rotate-secrets":
+            _rotate_secrets()
+        case "generate-key":
+            from cuadro_mando.crypto import generate_key  # noqa: PLC0415
+
+            print(generate_key())  # noqa: T201
+
+
+def _rotate_secrets() -> None:
+    from sqlalchemy.orm import Session  # noqa: PLC0415
+
+    from cuadro_mando.config import get_settings  # noqa: PLC0415
+    from cuadro_mando.connections import rotate_secrets  # noqa: PLC0415
+    from cuadro_mando.crypto import SecretBox  # noqa: PLC0415
+    from cuadro_mando.db.engine import engine_from_settings  # noqa: PLC0415
+
+    settings = get_settings()
+    box = SecretBox.from_settings(settings.secrets)
+    if not box.configured:
+        raise SystemExit("Falta la clave maestra (CM_SECRETS__MASTER_KEY o _FILE)")
+    engine = engine_from_settings(settings.database)
+    try:
+        with Session(engine) as db, db.begin():
+            rotated = rotate_secrets(db, box)
+    finally:
+        engine.dispose()
+    print(f"Secretos cifrados de nuevo con la clave {box.current_key_id}: {rotated}")  # noqa: T201
 
 
 if __name__ == "__main__":

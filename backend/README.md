@@ -167,6 +167,45 @@ _: Annotated[Principal, require_object(ObjectType.QUERY, ObjectPermission.DOWNLO
 Para filtrar listados se usa `accessible_object_ids()`; al borrar un objeto, hay que borrar también
 sus permisos con `delete_object_grants()` (no hay clave foránea, porque apuntan a tablas distintas).
 
+## Conexiones a fuentes de datos
+
+Con el permiso `connections.manage` se gestionan **servidores** (motor PostgreSQL, Oracle o
+MySQL/MariaDB, host, puerto, BBDD o servicio, TLS), **credenciales** (usuario y contraseña,
+reutilizables en varios servidores) y **conexiones** (servidor + credencial + esquema por defecto).
+Quien tiene `queries.create` ve las conexiones activas en `GET /api/v1/connections/available`.
+
+- **TLS**: `disable`, `verify` (CA y nombre del servidor; CA propia en PEM o las del sistema) o
+  `require` (cifrado sin verificar: solo para pruebas, se marca como inseguro y queda auditado).
+- **Probar conexión**: `POST /api/v1/connections/{id}/test`, o `POST /api/v1/connections/test` con
+  servidor y credencial sin guardar. Responde 200 con `ok` y la versión del servidor o el error del
+  driver. Tiempo máximo: `CM_CONNECTIONS__TEST_TIMEOUT_SECONDS` (10 s).
+- No se borra un servidor ni una credencial que use alguna conexión (409 `in_use`).
+
+### Clave maestra y cifrado
+
+Las contraseñas se cifran con AES-256-GCM (`cuadro_mando.crypto`) y **nunca** salen por la API ni
+por la auditoría. La clave son 32 bytes en base64:
+
+| Variable | Descripción |
+|---|---|
+| `CM_SECRETS__MASTER_KEY` | Clave actual (`openssl rand -base64 32` o `cuadro-mando-db generate-key`) |
+| `CM_SECRETS__MASTER_KEY_FILE` | Alternativa: fichero con la clave (secreto de Docker) |
+| `CM_SECRETS__PREVIOUS_KEYS` | Claves anteriores separadas por comas, solo para descifrar |
+
+Sin clave, la aplicación arranca, pero no se pueden crear credenciales (503
+`secrets_not_configured`). Si se pierde la clave, hay que volver a introducir las contraseñas.
+
+**Rotación**:
+
+1. Genera una clave nueva. Ponla en `CM_SECRETS__MASTER_KEY` y pasa la actual a
+   `CM_SECRETS__PREVIOUS_KEYS`.
+2. Reinicia la API: descifra con cualquiera de las dos y cifra con la nueva. En la lista, las
+   credenciales pendientes aparecen como «cifrada con una clave anterior».
+3. Ejecuta `cuadro-mando-db rotate-secrets` (por ejemplo,
+   `docker compose run --rm migrate cuadro-mando-db rotate-secrets`), que cifra de nuevo con la
+   clave actual todos los secretos.
+4. Quita la clave anterior de `CM_SECRETS__PREVIOUS_KEYS` y reinicia.
+
 ## Auditoría
 
 Tabla `audit_event`, de solo inserción: fecha, usuario (id y nombre, sin clave ajena para conservar

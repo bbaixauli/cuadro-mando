@@ -6,6 +6,7 @@ import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { TokensPage } from '../pages/TokensPage'
 import { AuditPage } from '../pages/admin/AuditPage'
+import { ConnectionsPage } from '../pages/admin/ConnectionsPage'
 import { RolesPage } from '../pages/admin/RolesPage'
 import { UsersPage } from '../pages/admin/UsersPage'
 import { AppLayout } from './AppLayout'
@@ -45,6 +46,14 @@ export const routes: RouteObject[] = [
         element: (
           <RequireAuth permission="roles.manage">
             <RolesPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'admin/conexiones',
+        element: (
+          <RequireAuth permission="connections.manage">
+            <ConnectionsPage />
           </RequireAuth>
         ),
       },

@@ -35,6 +35,16 @@ class AuditAction(StrEnum):
     ROLE_OBJECT_GRANT = "role.object_grant"
     TOKEN_CREATE = "token.create"
     TOKEN_REVOKE = "token.revoke"
+    DB_SERVER_CREATE = "db_server.create"
+    DB_SERVER_UPDATE = "db_server.update"
+    DB_SERVER_DELETE = "db_server.delete"
+    DB_CREDENTIAL_CREATE = "db_credential.create"
+    DB_CREDENTIAL_UPDATE = "db_credential.update"
+    DB_CREDENTIAL_DELETE = "db_credential.delete"
+    CONNECTION_CREATE = "connection.create"
+    CONNECTION_UPDATE = "connection.update"
+    CONNECTION_DELETE = "connection.delete"
+    CONNECTION_TEST = "connection.test"
 
 
 class AuditResult(StrEnum):
@@ -49,6 +59,9 @@ class AuditObjectType(StrEnum):
     USER = "user"
     ROLE = "role"
     TOKEN = "token"
+    DB_SERVER = "db_server"
+    DB_CREDENTIAL = "db_credential"
+    CONNECTION = "connection"
 
 
 @dataclass(frozen=True, slots=True)

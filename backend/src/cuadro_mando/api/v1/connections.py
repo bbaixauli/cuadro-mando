@@ -1,0 +1,726 @@
+"""Servidores, credenciales y conexiones a fuentes de datos (permiso ``connections.manage``).
+
+Las contraseñas se guardan cifradas y nunca salen por la API. Quien puede crear consultas ve la
+lista reducida de conexiones activas (``GET /connections/available``) para elegir una.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import ssl
+from http import HTTPStatus
+from typing import Annotated, Any
+
+import structlog
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from cuadro_mando.api.deps import SessionDep, SettingsDep
+from cuadro_mando.api.errors import ConflictError, ErrorResponse, NotFoundError
+from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType, AuditResult
+from cuadro_mando.auth.deps import require
+from cuadro_mando.auth.permissions import Permission, Principal
+from cuadro_mando.connections import encrypt_password, params_for
+from cuadro_mando.connectors import DEFAULT_PORTS, ProbeResult, probe_connection
+from cuadro_mando.crypto import SecretBox
+from cuadro_mando.db.base import Base
+from cuadro_mando.db.models import DbConnection, DbCredential, DbServer, ServerEngine, TlsMode
+
+log = structlog.get_logger(__name__)
+router = APIRouter(
+    tags=["conexiones"],
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}},
+)
+
+ConnectionsAdmin = Annotated[Principal, require(Permission.CONNECTIONS_MANAGE)]
+ConnectionsReader = Annotated[
+    Principal, require(Permission.CONNECTIONS_MANAGE, Permission.QUERIES_CREATE, any_of=True)
+]
+
+Name = Field(min_length=1, max_length=100)
+Description = Field(max_length=500)
+Host = Field(min_length=1, max_length=255, pattern=r"^[A-Za-z0-9._:\-\[\]]+$")
+Port = Field(ge=1, le=65535)
+# Identificador sin espacios ni comillas: se pasa al driver (p. ej. search_path de PostgreSQL).
+Schema = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_$#]*$")
+DbUsername = Field(min_length=1, max_length=128)
+DbPassword = Field(min_length=1, max_length=256)
+CaCert = Field(max_length=65536)
+
+
+def _check_ca(value: str | None) -> str | None:
+    if value is None or not value.strip():
+        return None
+    try:
+        ssl.create_default_context(cadata=value)
+    except (ssl.SSLError, ValueError) as exc:
+        raise ValueError("La CA no es un certificado PEM válido") from exc
+    return value.strip() + "\n"
+
+
+# --- Servidores --------------------------------------------------------------------------------
+
+
+class ServerCreate(BaseModel):
+    name: Annotated[str, Name]
+    description: Annotated[str, Description] | None = None
+    engine: ServerEngine
+    host: Annotated[str, Host]
+    port: Annotated[int, Port] | None = Field(
+        default=None, description="Por defecto, el del motor."
+    )
+    database: Annotated[str, Field(min_length=1, max_length=128)] = Field(
+        description="BBDD (PostgreSQL, MySQL) o nombre de servicio (Oracle)."
+    )
+    tls_mode: TlsMode = TlsMode.DISABLE
+    ca_cert: Annotated[str, CaCert] | None = Field(
+        default=None, description="CA en PEM; sin ella se usan las del sistema."
+    )
+
+    _ca = field_validator("ca_cert")(_check_ca)
+
+
+class ServerUpdate(BaseModel):
+    name: Annotated[str, Name] | None = None
+    description: Annotated[str, Description] | None = None
+    engine: ServerEngine | None = None
+    host: Annotated[str, Host] | None = None
+    port: Annotated[int, Port] | None = None
+    database: Annotated[str, Field(min_length=1, max_length=128)] | None = None
+    tls_mode: TlsMode | None = None
+    ca_cert: Annotated[str, CaCert] | None = None
+
+    _ca = field_validator("ca_cert")(_check_ca)
+
+
+class ServerOut(BaseModel):
+    id: int
+    name: str
+    description: str | None
+    engine: ServerEngine
+    host: str
+    port: int
+    database: str
+    tls_mode: TlsMode
+    ca_cert: str | None
+    insecure: bool = Field(description="TLS sin verificar el certificado.")
+    connection_count: int
+    updated_at: dt.datetime
+
+    @classmethod
+    def of(cls, server: DbServer, connection_count: int) -> ServerOut:
+        return cls(
+            id=server.id,
+            name=server.name,
+            description=server.description,
+            engine=ServerEngine(server.engine),
+            host=server.host,
+            port=server.port,
+            database=server.database,
+            tls_mode=TlsMode(server.tls_mode),
+            ca_cert=server.ca_cert,
+            insecure=server.tls_mode == TlsMode.REQUIRE,
+            connection_count=connection_count,
+            updated_at=server.updated_at,
+        )
+
+
+# --- Credenciales ------------------------------------------------------------------------------
+
+
+class CredentialCreate(BaseModel):
+    name: Annotated[str, Name]
+    description: Annotated[str, Description] | None = None
+    username: Annotated[str, DbUsername]
+    password: Annotated[str, DbPassword]
+
+
+class CredentialUpdate(BaseModel):
+    name: Annotated[str, Name] | None = None
+    description: Annotated[str, Description] | None = None
+    username: Annotated[str, DbUsername] | None = None
+    password: Annotated[str, DbPassword] | None = Field(
+        default=None, description="Sin valor se mantiene la actual."
+    )
+
+
+class CredentialOut(BaseModel):
+    id: int
+    name: str
+    description: str | None
+    username: str
+    connection_count: int
+    needs_rotation: bool = Field(description="Cifrada con una clave maestra anterior.")
+    updated_at: dt.datetime
+
+    @classmethod
+    def of(cls, credential: DbCredential, connection_count: int, box: SecretBox) -> CredentialOut:
+        return cls(
+            id=credential.id,
+            name=credential.name,
+            description=credential.description,
+            username=credential.username,
+            connection_count=connection_count,
+            needs_rotation=box.configured and box.needs_rotation(credential.password_encrypted),
+            updated_at=credential.updated_at,
+        )
+
+
+# --- Conexiones --------------------------------------------------------------------------------
+
+
+class ConnectionCreate(BaseModel):
+    name: Annotated[str, Name]
+    description: Annotated[str, Description] | None = None
+    server_id: int
+    credential_id: int
+    default_schema: Annotated[str, Schema] | None = None
+    is_active: bool = True
+
+
+class ConnectionUpdate(BaseModel):
+    name: Annotated[str, Name] | None = None
+    description: Annotated[str, Description] | None = None
+    server_id: int | None = None
+    credential_id: int | None = None
+    default_schema: Annotated[str, Schema] | None = None
+    is_active: bool | None = None
+
+
+class ServerRef(BaseModel):
+    id: int
+    name: str
+    engine: ServerEngine
+    host: str
+    port: int
+    database: str
+    tls_mode: TlsMode
+
+
+class CredentialRef(BaseModel):
+    id: int
+    name: str
+    username: str
+
+
+class ConnectionOut(BaseModel):
+    id: int
+    name: str
+    description: str | None
+    server: ServerRef
+    credential: CredentialRef
+    default_schema: str | None
+    is_active: bool
+    updated_at: dt.datetime
+
+    @classmethod
+    def of(cls, connection: DbConnection) -> ConnectionOut:
+        s, c = connection.server, connection.credential
+        return cls(
+            id=connection.id,
+            name=connection.name,
+            description=connection.description,
+            server=ServerRef(
+                id=s.id,
+                name=s.name,
+                engine=ServerEngine(s.engine),
+                host=s.host,
+                port=s.port,
+                database=s.database,
+                tls_mode=TlsMode(s.tls_mode),
+            ),
+            credential=CredentialRef(id=c.id, name=c.name, username=c.username),
+            default_schema=connection.default_schema,
+            is_active=connection.is_active,
+            updated_at=connection.updated_at,
+        )
+
+
+class ConnectionSummary(BaseModel):
+    id: int
+    name: str
+    description: str | None
+    engine: ServerEngine
+    default_schema: str | None
+
+
+class ConnectionTest(BaseModel):
+    server_id: int
+    credential_id: int
+    default_schema: Annotated[str, Schema] | None = None
+
+
+class ConnectionTestResult(BaseModel):
+    ok: bool
+    duration_ms: int
+    server_version: str | None
+    error: str | None
+
+    @classmethod
+    def of(cls, result: ProbeResult) -> ConnectionTestResult:
+        return cls(
+            ok=result.ok,
+            duration_ms=result.duration_ms,
+            server_version=result.server_version,
+            error=result.error,
+        )
+
+
+# --- Utilidades --------------------------------------------------------------------------------
+
+
+def _box(request: Request) -> SecretBox:
+    box: SecretBox = request.app.state.secret_box
+    return box
+
+
+def _get[T: Base](db: Session, model: type[T], object_id: int, message: str) -> T:
+    obj = db.get(model, object_id)
+    if obj is None:
+        raise NotFoundError(message)
+    return obj
+
+
+def _server(db: Session, server_id: int) -> DbServer:
+    return _get(db, DbServer, server_id, "El servidor no existe")
+
+
+def _credential(db: Session, credential_id: int) -> DbCredential:
+    return _get(db, DbCredential, credential_id, "La credencial no existe")
+
+
+def _connection(db: Session, connection_id: int) -> DbConnection:
+    return _get(db, DbConnection, connection_id, "La conexión no existe")
+
+
+def _ensure_name_free(
+    db: Session, model: type[DbServer | DbCredential | DbConnection], name: str, exclude: int | None
+) -> None:
+    stmt = select(model.id).where(func.lower(model.name) == name.strip().lower())
+    if exclude is not None:
+        stmt = stmt.where(model.id != exclude)
+    if db.scalar(stmt) is not None:
+        raise ConflictError("Ya existe otro elemento con ese nombre", code="name_taken")
+
+
+def _usage(db: Session, column: Any) -> dict[int, int]:
+    rows = db.execute(select(column, func.count()).group_by(column))
+    return dict(rows.all())
+
+
+def _ensure_unused(db: Session, column: Any, object_id: int, what: str) -> None:
+    if db.scalar(select(func.count()).where(column == object_id)):
+        raise ConflictError(f"{what} lo usa alguna conexión", code="in_use")
+
+
+def _audit(  # noqa: PLR0917 (datos del evento)
+    audit: AuditDep,
+    action: AuditAction,
+    actor: Principal,
+    object_type: AuditObjectType,
+    obj: DbServer | DbCredential | DbConnection,
+    detail: dict[str, Any] | None = None,
+    *,
+    result: AuditResult = AuditResult.SUCCESS,
+) -> None:
+    audit(
+        action,
+        actor.user,
+        object_type=object_type,
+        object_id=obj.id,
+        object_name=obj.name,
+        detail=detail,
+        result=result,
+    )
+
+
+def _run_test(
+    box: SecretBox,
+    settings: SettingsDep,
+    server: DbServer,
+    credential: DbCredential,
+    schema: str | None,
+) -> ProbeResult:
+    params = params_for(
+        box,
+        server,
+        credential,
+        schema=schema,
+        timeout_seconds=settings.connections.test_timeout_seconds,
+    )
+    return probe_connection(params)
+
+
+# --- Servidores --------------------------------------------------------------------------------
+
+
+@router.get("/db-servers", response_model=list[ServerOut], summary="Listar servidores")
+def list_servers(db: SessionDep, _: ConnectionsAdmin) -> list[ServerOut]:
+    usage = _usage(db, DbConnection.server_id)
+    servers = db.scalars(select(DbServer).order_by(DbServer.name))
+    return [ServerOut.of(s, usage.get(s.id, 0)) for s in servers]
+
+
+@router.post(
+    "/db-servers",
+    response_model=ServerOut,
+    status_code=HTTPStatus.CREATED,
+    summary="Crear un servidor",
+    responses={409: {"model": ErrorResponse}},
+)
+def create_server(
+    body: ServerCreate, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep
+) -> ServerOut:
+    _ensure_name_free(db, DbServer, body.name, None)
+    server = DbServer(
+        name=body.name.strip(),
+        description=body.description or None,
+        engine=body.engine,
+        host=body.host,
+        port=body.port or DEFAULT_PORTS[body.engine],
+        database=body.database,
+        tls_mode=body.tls_mode,
+        ca_cert=body.ca_cert,
+    )
+    db.add(server)
+    db.flush()
+    _audit(
+        audit,
+        AuditAction.DB_SERVER_CREATE,
+        actor,
+        AuditObjectType.DB_SERVER,
+        server,
+        {"engine": server.engine, "host": server.host, "tls_mode": server.tls_mode},
+    )
+    return ServerOut.of(server, 0)
+
+
+@router.get("/db-servers/{server_id}", response_model=ServerOut, summary="Obtener un servidor")
+def get_server(server_id: int, db: SessionDep, _: ConnectionsAdmin) -> ServerOut:
+    server = _server(db, server_id)
+    return ServerOut.of(server, _usage(db, DbConnection.server_id).get(server.id, 0))
+
+
+@router.patch(
+    "/db-servers/{server_id}",
+    response_model=ServerOut,
+    summary="Modificar un servidor",
+    responses={409: {"model": ErrorResponse}},
+)
+def update_server(
+    server_id: int, body: ServerUpdate, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep
+) -> ServerOut:
+    server = _server(db, server_id)
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("name") is not None:
+        _ensure_name_free(db, DbServer, changes["name"], server.id)
+        server.name = changes["name"].strip()
+    if "description" in changes:
+        server.description = changes["description"] or None
+    for field in ("engine", "host", "port", "database", "tls_mode"):
+        if changes.get(field) is not None:
+            setattr(server, field, changes[field])
+    if "ca_cert" in changes:
+        server.ca_cert = changes["ca_cert"]
+    db.flush()
+    detail: dict[str, Any] = {"changes": sorted(changes)}
+    if "tls_mode" in changes:
+        detail["tls_mode"] = server.tls_mode
+    _audit(audit, AuditAction.DB_SERVER_UPDATE, actor, AuditObjectType.DB_SERVER, server, detail)
+    return ServerOut.of(server, _usage(db, DbConnection.server_id).get(server.id, 0))
+
+
+@router.delete(
+    "/db-servers/{server_id}",
+    status_code=HTTPStatus.NO_CONTENT,
+    summary="Borrar un servidor",
+    responses={409: {"model": ErrorResponse}},
+)
+def delete_server(server_id: int, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep) -> None:
+    server = _server(db, server_id)
+    _ensure_unused(db, DbConnection.server_id, server.id, "El servidor")
+    _audit(audit, AuditAction.DB_SERVER_DELETE, actor, AuditObjectType.DB_SERVER, server)
+    db.delete(server)
+
+
+# --- Credenciales ------------------------------------------------------------------------------
+
+
+@router.get("/db-credentials", response_model=list[CredentialOut], summary="Listar credenciales")
+def list_credentials(request: Request, db: SessionDep, _: ConnectionsAdmin) -> list[CredentialOut]:
+    usage = _usage(db, DbConnection.credential_id)
+    credentials = db.scalars(select(DbCredential).order_by(DbCredential.name))
+    return [CredentialOut.of(c, usage.get(c.id, 0), _box(request)) for c in credentials]
+
+
+@router.post(
+    "/db-credentials",
+    response_model=CredentialOut,
+    status_code=HTTPStatus.CREATED,
+    summary="Crear una credencial",
+    description="La contraseña se guarda cifrada y no se vuelve a mostrar.",
+    responses={409: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+def create_credential(
+    request: Request,
+    body: CredentialCreate,
+    db: SessionDep,
+    actor: ConnectionsAdmin,
+    audit: AuditDep,
+) -> CredentialOut:
+    _ensure_name_free(db, DbCredential, body.name, None)
+    box = _box(request)
+    credential = DbCredential(
+        name=body.name.strip(),
+        description=body.description or None,
+        username=body.username,
+        password_encrypted=encrypt_password(box, body.password),
+    )
+    db.add(credential)
+    db.flush()
+    _audit(
+        audit,
+        AuditAction.DB_CREDENTIAL_CREATE,
+        actor,
+        AuditObjectType.DB_CREDENTIAL,
+        credential,
+        {"username": credential.username},
+    )
+    return CredentialOut.of(credential, 0, box)
+
+
+@router.patch(
+    "/db-credentials/{credential_id}",
+    response_model=CredentialOut,
+    summary="Modificar una credencial",
+    responses={409: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+def update_credential(  # noqa: PLR0917 (parámetros de ruta, cuerpo y dependencias)
+    request: Request,
+    credential_id: int,
+    body: CredentialUpdate,
+    db: SessionDep,
+    actor: ConnectionsAdmin,
+    audit: AuditDep,
+) -> CredentialOut:
+    credential = _credential(db, credential_id)
+    box = _box(request)
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("name") is not None:
+        _ensure_name_free(db, DbCredential, changes["name"], credential.id)
+        credential.name = changes["name"].strip()
+    if "description" in changes:
+        credential.description = changes["description"] or None
+    if changes.get("username") is not None:
+        credential.username = changes["username"]
+    if changes.get("password") is not None:
+        credential.password_encrypted = encrypt_password(box, changes["password"])
+    db.flush()
+    _audit(
+        audit,
+        AuditAction.DB_CREDENTIAL_UPDATE,
+        actor,
+        AuditObjectType.DB_CREDENTIAL,
+        credential,
+        {"changes": sorted(k for k, v in changes.items() if v is not None or k == "description")},
+    )
+    usage = _usage(db, DbConnection.credential_id)
+    return CredentialOut.of(credential, usage.get(credential.id, 0), box)
+
+
+@router.delete(
+    "/db-credentials/{credential_id}",
+    status_code=HTTPStatus.NO_CONTENT,
+    summary="Borrar una credencial",
+    responses={409: {"model": ErrorResponse}},
+)
+def delete_credential(
+    credential_id: int, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep
+) -> None:
+    credential = _credential(db, credential_id)
+    _ensure_unused(db, DbConnection.credential_id, credential.id, "La credencial")
+    _audit(
+        audit, AuditAction.DB_CREDENTIAL_DELETE, actor, AuditObjectType.DB_CREDENTIAL, credential
+    )
+    db.delete(credential)
+
+
+# --- Conexiones --------------------------------------------------------------------------------
+
+
+@router.get("/connections", response_model=list[ConnectionOut], summary="Listar conexiones")
+def list_connections(db: SessionDep, _: ConnectionsAdmin) -> list[ConnectionOut]:
+    connections = db.scalars(select(DbConnection).order_by(DbConnection.name))
+    return [ConnectionOut.of(c) for c in connections]
+
+
+@router.get(
+    "/connections/available",
+    response_model=list[ConnectionSummary],
+    summary="Conexiones activas para usar en consultas",
+)
+def available_connections(db: SessionDep, _: ConnectionsReader) -> list[ConnectionSummary]:
+    connections = db.scalars(
+        select(DbConnection).where(DbConnection.is_active).order_by(DbConnection.name)
+    )
+    return [
+        ConnectionSummary(
+            id=c.id,
+            name=c.name,
+            description=c.description,
+            engine=ServerEngine(c.server.engine),
+            default_schema=c.default_schema,
+        )
+        for c in connections
+    ]
+
+
+@router.post(
+    "/connections/test",
+    response_model=ConnectionTestResult,
+    summary="Probar una conexión sin guardarla",
+)
+def test_unsaved_connection(  # noqa: PLR0917 (cuerpo y dependencias)
+    request: Request,
+    body: ConnectionTest,
+    db: SessionDep,
+    settings: SettingsDep,
+    actor: ConnectionsAdmin,
+    audit: AuditDep,
+) -> ConnectionTestResult:
+    server = _server(db, body.server_id)
+    credential = _credential(db, body.credential_id)
+    result = _run_test(_box(request), settings, server, credential, body.default_schema)
+    audit(
+        AuditAction.CONNECTION_TEST,
+        actor.user,
+        result=AuditResult.SUCCESS if result.ok else AuditResult.FAILURE,
+        detail={"server": server.name, "credential": credential.name, "error": result.error},
+    )
+    return ConnectionTestResult.of(result)
+
+
+@router.post(
+    "/connections",
+    response_model=ConnectionOut,
+    status_code=HTTPStatus.CREATED,
+    summary="Crear una conexión",
+    responses={409: {"model": ErrorResponse}},
+)
+def create_connection(
+    body: ConnectionCreate, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep
+) -> ConnectionOut:
+    _ensure_name_free(db, DbConnection, body.name, None)
+    connection = DbConnection(
+        name=body.name.strip(),
+        description=body.description or None,
+        server=_server(db, body.server_id),
+        credential=_credential(db, body.credential_id),
+        default_schema=body.default_schema,
+        is_active=body.is_active,
+    )
+    db.add(connection)
+    db.flush()
+    _audit(
+        audit,
+        AuditAction.CONNECTION_CREATE,
+        actor,
+        AuditObjectType.CONNECTION,
+        connection,
+        {"server": connection.server.name, "credential": connection.credential.name},
+    )
+    return ConnectionOut.of(connection)
+
+
+@router.get(
+    "/connections/{connection_id}", response_model=ConnectionOut, summary="Obtener una conexión"
+)
+def get_connection(connection_id: int, db: SessionDep, _: ConnectionsAdmin) -> ConnectionOut:
+    return ConnectionOut.of(_connection(db, connection_id))
+
+
+@router.patch(
+    "/connections/{connection_id}",
+    response_model=ConnectionOut,
+    summary="Modificar una conexión",
+    responses={409: {"model": ErrorResponse}},
+)
+def update_connection(
+    connection_id: int,
+    body: ConnectionUpdate,
+    db: SessionDep,
+    actor: ConnectionsAdmin,
+    audit: AuditDep,
+) -> ConnectionOut:
+    connection = _connection(db, connection_id)
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("name") is not None:
+        _ensure_name_free(db, DbConnection, changes["name"], connection.id)
+        connection.name = changes["name"].strip()
+    if "description" in changes:
+        connection.description = changes["description"] or None
+    if changes.get("server_id") is not None:
+        connection.server = _server(db, changes["server_id"])
+    if changes.get("credential_id") is not None:
+        connection.credential = _credential(db, changes["credential_id"])
+    if "default_schema" in changes:
+        connection.default_schema = changes["default_schema"]
+    if changes.get("is_active") is not None:
+        connection.is_active = changes["is_active"]
+    db.flush()
+    _audit(
+        audit,
+        AuditAction.CONNECTION_UPDATE,
+        actor,
+        AuditObjectType.CONNECTION,
+        connection,
+        {"changes": changes},
+    )
+    return ConnectionOut.of(connection)
+
+
+@router.delete(
+    "/connections/{connection_id}",
+    status_code=HTTPStatus.NO_CONTENT,
+    summary="Borrar una conexión",
+)
+def delete_connection(
+    connection_id: int, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep
+) -> None:
+    connection = _connection(db, connection_id)
+    _audit(audit, AuditAction.CONNECTION_DELETE, actor, AuditObjectType.CONNECTION, connection)
+    db.delete(connection)
+
+
+@router.post(
+    "/connections/{connection_id}/test",
+    response_model=ConnectionTestResult,
+    summary="Probar una conexión",
+    description="Conecta y ejecuta una consulta trivial. El error del driver se devuelve en "
+    "`error` (la respuesta es 200 aunque falle la conexión).",
+)
+def test_saved_connection(  # noqa: PLR0917 (parámetros de ruta y dependencias)
+    request: Request,
+    connection_id: int,
+    db: SessionDep,
+    settings: SettingsDep,
+    actor: ConnectionsAdmin,
+    audit: AuditDep,
+) -> ConnectionTestResult:
+    connection = _connection(db, connection_id)
+    result = _run_test(
+        _box(request), settings, connection.server, connection.credential, connection.default_schema
+    )
+    _audit(
+        audit,
+        AuditAction.CONNECTION_TEST,
+        actor,
+        AuditObjectType.CONNECTION,
+        connection,
+        {"error": result.error} if result.error else None,
+        result=AuditResult.SUCCESS if result.ok else AuditResult.FAILURE,
+    )
+    log.info("conexion_probada", conexion=connection.name, ok=result.ok)
+    return ConnectionTestResult.of(result)

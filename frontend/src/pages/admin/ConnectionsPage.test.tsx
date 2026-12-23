@@ -1,0 +1,195 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import type { Connection, Credential, Server } from '../../api/connections'
+import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../../test/render'
+
+const server: Server = {
+  id: 1,
+  name: 'Ventas PG',
+  description: null,
+  engine: 'postgresql',
+  host: 'pg.example.org',
+  port: 5432,
+  database: 'ventas',
+  tls_mode: 'require',
+  ca_cert: null,
+  insecure: true,
+  connection_count: 1,
+  updated_at: '2026-12-01T10:00:00Z',
+}
+
+const credential: Credential = {
+  id: 2,
+  name: 'Lectura',
+  description: null,
+  username: 'lector',
+  connection_count: 1,
+  needs_rotation: false,
+  updated_at: '2026-12-01T10:00:00Z',
+}
+
+const connection: Connection = {
+  id: 3,
+  name: 'Ventas',
+  description: 'Datos comerciales',
+  server: {
+    id: 1,
+    name: 'Ventas PG',
+    engine: 'postgresql',
+    host: 'pg.example.org',
+    port: 5432,
+    database: 'ventas',
+    tls_mode: 'require',
+  },
+  credential: { id: 2, name: 'Lectura', username: 'lector' },
+  default_schema: 'public',
+  is_active: true,
+  updated_at: '2026-12-01T10:00:00Z',
+}
+
+function connectionsApi(extra: Record<string, (r: Request) => Response | Promise<Response>> = {}) {
+  return {
+    ...sessionHandlers(makeUser({ id: 9 }), ['connections.manage']),
+    'GET /api/v1/db-servers': () => jsonResponse([server]),
+    'GET /api/v1/db-credentials': () => jsonResponse([credential]),
+    'GET /api/v1/connections': () => jsonResponse([connection]),
+    ...extra,
+  }
+}
+
+describe('conexiones', () => {
+  it('lista conexiones, servidores y credenciales', async () => {
+    mockFetch(connectionsApi())
+    renderApp({ path: '/admin/conexiones' })
+
+    const fila = (await screen.findByText('Datos comerciales')).closest('tr')!
+    expect(within(fila).getByText(/pg\.example\.org:5432\/ventas/)).toBeInTheDocument()
+    expect(within(fila).getByText('(lector)')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Servidores' }))
+    const servidor = (await screen.findByText('pg.example.org:5432/ventas')).closest('tr')!
+    expect(within(servidor).getByText('Inseguro')).toBeInTheDocument()
+    expect(within(servidor).getByText('1 conexión')).toBeInTheDocument()
+  })
+
+  it('crea un servidor Oracle con el puerto por defecto', async () => {
+    const requests = mockFetch(
+      connectionsApi({ 'POST /api/v1/db-servers': () => jsonResponse(server, 201) }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'Servidores' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Nuevo servidor' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Nuevo servidor' })
+    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Finanzas')
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Motor' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Oracle' }))
+    await userEvent.type(within(dialog).getByLabelText('Host'), 'ora.example.org')
+    await userEvent.type(within(dialog).getByLabelText('Nombre de servicio'), 'FINPDB')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    const post = requests.find((r) => r.method === 'POST')
+    expect(await post?.json()).toEqual({
+      name: 'Finanzas',
+      description: null,
+      engine: 'oracle',
+      host: 'ora.example.org',
+      port: 1521,
+      database: 'FINPDB',
+      tls_mode: 'disable',
+      ca_cert: null,
+    })
+  })
+
+  it('al editar una credencial sin escribir contraseña no la envía', async () => {
+    const requests = mockFetch(
+      connectionsApi({
+        'PATCH /api/v1/db-credentials/2': () => jsonResponse(credential),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'Credenciales' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Acciones: Lectura' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Editar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Editar credencial' })
+    expect(within(dialog).getByText('Déjala vacía para mantener la actual.')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+
+    await waitFor(() => expect(requests.some((r) => r.method === 'PATCH')).toBe(true))
+    const patch = requests.find((r) => r.method === 'PATCH')
+    expect(await patch?.json()).toEqual({ name: 'Lectura', description: null, username: 'lector' })
+  })
+
+  it('prueba una conexión guardada y muestra el resultado', async () => {
+    mockFetch(
+      connectionsApi({
+        'POST /api/v1/connections/3/test': () =>
+          jsonResponse({
+            ok: false,
+            duration_ms: 12,
+            server_version: null,
+            error: 'password authentication failed',
+          }),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Acciones: Ventas' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Probar conexión' }))
+
+    const alerta = await screen.findByRole('alert')
+    expect(alerta).toHaveTextContent('No se puede conectar')
+    expect(alerta).toHaveTextContent('password authentication failed')
+  })
+
+  it('prueba la combinación del formulario antes de guardar', async () => {
+    const requests = mockFetch(
+      connectionsApi({
+        'POST /api/v1/connections/test': () =>
+          jsonResponse({
+            ok: true,
+            duration_ms: 8,
+            server_version: 'PostgreSQL 17.2',
+            error: null,
+          }),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Nueva conexión' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Nueva conexión' })
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Servidor' }))
+    await userEvent.click(await screen.findByRole('option', { name: /Ventas PG/ }))
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Credencial' }))
+    await userEvent.click(await screen.findByRole('option', { name: /Lectura/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Probar conexión' }))
+
+    expect(await within(dialog).findByText('PostgreSQL 17.2')).toBeInTheDocument()
+    const test = requests.find((r) => r.url.endsWith('/connections/test'))
+    expect(await test?.json()).toEqual({ server_id: 1, credential_id: 2, default_schema: null })
+  })
+
+  it('no permite borrar un servidor en uso', async () => {
+    mockFetch(
+      connectionsApi({
+        'DELETE /api/v1/db-servers/1': () =>
+          jsonResponse(
+            { error: { code: 'in_use', message: 'El servidor lo usa alguna conexión' } },
+            409,
+          ),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'Servidores' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Acciones: Ventas PG' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Borrar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Borrar' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Borrar' }))
+
+    expect(await within(dialog).findByText(/lo usa alguna conexión/)).toBeInTheDocument()
+  })
+})

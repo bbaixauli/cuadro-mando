@@ -6,6 +6,13 @@ Importa aquí cada módulo de modelos para que Alembic los detecte en la autogen
 from cuadro_mando.db.base import Base
 from cuadro_mando.db.models.app_config import AppConfig
 from cuadro_mando.db.models.audit import AuditEvent
+from cuadro_mando.db.models.connection import (
+    DbConnection,
+    DbCredential,
+    DbServer,
+    ServerEngine,
+    TlsMode,
+)
 from cuadro_mando.db.models.role import (
     ObjectGrant,
     Role,
@@ -22,10 +29,15 @@ __all__ = [
     "AuditEvent",
     "AuthSource",
     "Base",
+    "DbConnection",
+    "DbCredential",
+    "DbServer",
     "ObjectGrant",
     "Role",
     "RoleLdapGroup",
     "RolePermission",
+    "ServerEngine",
+    "TlsMode",
     "User",
     "UserSession",
     "user_role",

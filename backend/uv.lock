@@ -556,12 +556,14 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "argon2-cffi" },
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "ldap3" },
     { name = "oracledb" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic", extra = ["email"] },
     { name = "pydantic-settings" },
+    { name = "pymysql" },
     { name = "redis" },
     { name = "sqlalchemy" },
     { name = "structlog" },
@@ -570,12 +572,10 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "cryptography" },
     { name = "factory-boy" },
     { name = "faker" },
     { name = "httpx2" },
     { name = "mypy" },
-    { name = "pymysql" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
@@ -588,12 +588,14 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
     { name = "argon2-cffi", specifier = ">=25.1.0" },
+    { name = "cryptography", specifier = ">=51.0.1" },
     { name = "fastapi", specifier = ">=0.168.4" },
     { name = "ldap3", specifier = ">=2.9.1" },
     { name = "oracledb", specifier = ">=26.2.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
     { name = "pydantic", extras = ["email"], specifier = ">=2.14.4" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
+    { name = "pymysql", specifier = ">=1.2.4" },
     { name = "redis", specifier = ">=8.2.1" },
     { name = "sqlalchemy", specifier = ">=2.1.10" },
     { name = "structlog", specifier = ">=26.1.0" },
@@ -602,12 +604,10 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "cryptography", specifier = ">=51.0.1" },
     { name = "factory-boy", specifier = ">=3.3.3" },
     { name = "faker", specifier = ">=40.83.0" },
     { name = "httpx2", specifier = ">=2.18.1" },
     { name = "mypy", specifier = ">=2.5" },
-    { name = "pymysql", specifier = ">=1.2.4" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "ruff", specifier = ">=0.17" },
