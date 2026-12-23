@@ -16,6 +16,7 @@ from cuadro_mando.db.models import (
     DbCredential,
     DbServer,
     Role,
+    SavedQuery,
     User,
     UserSession,
 )
@@ -43,6 +44,7 @@ def clean_users(migrated_engine: Engine) -> None:
     with Session(migrated_engine) as db, db.begin():
         db.execute(delete(Role))  # en cascada: permisos, asignaciones y permisos por objeto
         db.execute(delete(UserSession))
+        db.execute(delete(SavedQuery))
         db.execute(delete(User))
         db.execute(delete(DbConnection))
         db.execute(delete(DbServer))

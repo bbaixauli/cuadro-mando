@@ -252,13 +252,13 @@ def test_gestor_de_roles_solo_concede_lo_que_tiene(
 @pytest.fixture
 def objects_app(app: FastAPI) -> FastAPI:
     """Endpoints de prueba protegidos con ``require_object`` (los objetos reales llegarán luego)."""
-    router = APIRouter(prefix="/api/test/queries")
+    router = APIRouter(prefix="/api/test/datasets")
 
     @router.get("/{query_id}")
     def ver(
         query_id: int,
         _: Annotated[
-            Principal, require_object(ObjectType.QUERY, ObjectPermission.VIEW, "query_id")
+            Principal, require_object(ObjectType.DATASET, ObjectPermission.VIEW, "query_id")
         ],
     ) -> dict[str, int]:
         return {"id": query_id}
@@ -267,7 +267,7 @@ def objects_app(app: FastAPI) -> FastAPI:
     def descargar(
         query_id: int,
         _: Annotated[
-            Principal, require_object(ObjectType.QUERY, ObjectPermission.DOWNLOAD, "query_id")
+            Principal, require_object(ObjectType.DATASET, ObjectPermission.DOWNLOAD, "query_id")
         ],
     ) -> dict[str, int]:
         return {"id": query_id}
@@ -296,25 +296,27 @@ def test_permisos_por_objeto(
     ana = new_client()
     login(ana, "ana", USER_PASSWORD)
 
-    assert ana.get("/api/test/queries/1").status_code == 404  # sin permisos: no se revela
-    assert admin.get("/api/test/queries/1").status_code == 200  # superusuario
+    assert ana.get("/api/test/datasets/1").status_code == 404  # sin permisos: no se revela
+    assert admin.get("/api/test/datasets/1").status_code == 200  # superusuario
 
     respuesta = admin.put(
-        f"/api/v1/roles/{lectores}/grants/query/1", json={"permissions": ["view", "view"]}
+        f"/api/v1/roles/{lectores}/grants/dataset/1", json={"permissions": ["view", "view"]}
     )
-    assert respuesta.json() == {"object_type": "query", "object_id": 1, "permissions": ["view"]}
-    assert ana.get("/api/test/queries/1").status_code == 200
-    assert ana.get("/api/test/queries/1/download").status_code == 403
-    assert ana.get("/api/test/queries/2").status_code == 404
+    assert respuesta.json() == {"object_type": "dataset", "object_id": 1, "permissions": ["view"]}
+    assert ana.get("/api/test/datasets/1").status_code == 200
+    assert ana.get("/api/test/datasets/1/download").status_code == 403
+    assert ana.get("/api/test/datasets/2").status_code == 404
 
-    admin.put(f"/api/v1/roles/{editores}/grants/query/2", json={"permissions": ["edit"]})
-    assert ana.get("/api/test/queries/2/download").status_code == 200  # edit ⇒ download
+    admin.put(f"/api/v1/roles/{editores}/grants/dataset/2", json={"permissions": ["edit"]})
+    assert ana.get("/api/test/datasets/2/download").status_code == 200  # edit ⇒ download
 
     detalle = admin.get(f"/api/v1/roles/{editores}").json()
-    assert detalle["grants"] == [{"object_type": "query", "object_id": 2, "permissions": ["edit"]}]
+    assert detalle["grants"] == [
+        {"object_type": "dataset", "object_id": 2, "permissions": ["edit"]}
+    ]
 
-    admin.put(f"/api/v1/roles/{lectores}/grants/query/1", json={"permissions": []})
-    assert ana.get("/api/test/queries/1").status_code == 404
+    admin.put(f"/api/v1/roles/{lectores}/grants/dataset/1", json={"permissions": []})
+    assert ana.get("/api/test/datasets/1").status_code == 404
     assert (
         admin.put(
             f"/api/v1/roles/{lectores}/grants/informe/1", json={"permissions": ["view"]}
@@ -331,12 +333,14 @@ def test_solo_concede_permisos_que_tiene_sobre_el_objeto(
     otro = add_role("Lectores")
     jefa = new_client()
     _as(jefa, add_user, "jefa", is_superuser=True)
-    jefa.put(f"/api/v1/roles/{propio}/grants/query/5", json={"permissions": ["download"]})
+    jefa.put(f"/api/v1/roles/{propio}/grants/dataset/5", json={"permissions": ["download"]})
     login(client, "ana", USER_PASSWORD)
 
-    dar_view = client.put(f"/api/v1/roles/{otro}/grants/query/5", json={"permissions": ["view"]})
-    dar_edit = client.put(f"/api/v1/roles/{otro}/grants/query/5", json={"permissions": ["edit"]})
-    otro_objeto = client.put(f"/api/v1/roles/{otro}/grants/query/6", json={"permissions": ["view"]})
+    dar_view = client.put(f"/api/v1/roles/{otro}/grants/dataset/5", json={"permissions": ["view"]})
+    dar_edit = client.put(f"/api/v1/roles/{otro}/grants/dataset/5", json={"permissions": ["edit"]})
+    otro_objeto = client.put(
+        f"/api/v1/roles/{otro}/grants/dataset/6", json={"permissions": ["view"]}
+    )
 
     assert dar_view.status_code == 200
     assert dar_edit.status_code == otro_objeto.status_code == 403
@@ -350,24 +354,28 @@ def test_ids_accesibles_y_borrado_de_permisos(
     jefa = add_user("jefa", is_superuser=True)
     login(client, "jefa", USER_PASSWORD)
     for object_id, perm in [(1, "view"), (2, "edit"), (3, "download")]:
-        client.put(f"/api/v1/roles/{role}/grants/query/{object_id}", json={"permissions": [perm]})
+        client.put(f"/api/v1/roles/{role}/grants/dataset/{object_id}", json={"permissions": [perm]})
     client.put(f"/api/v1/roles/{role}/grants/dashboard/1", json={"permissions": ["view"]})
 
     with Session(migrated_engine) as db:
         ana = Principal.of(db.get_one(User, ana_id))
         superusuario = Principal.of(db.get_one(User, jefa))
 
-        assert accessible_object_ids(db, ana, ObjectType.QUERY, ObjectPermission.VIEW) == {1, 2, 3}
-        assert accessible_object_ids(db, ana, ObjectType.QUERY, ObjectPermission.DOWNLOAD) == {
+        assert accessible_object_ids(db, ana, ObjectType.DATASET, ObjectPermission.VIEW) == {
+            1,
             2,
             3,
         }
-        assert accessible_object_ids(db, ana, ObjectType.QUERY, ObjectPermission.EDIT) == {2}
-        todos = accessible_object_ids(db, superusuario, ObjectType.QUERY, ObjectPermission.EDIT)
+        assert accessible_object_ids(db, ana, ObjectType.DATASET, ObjectPermission.DOWNLOAD) == {
+            2,
+            3,
+        }
+        assert accessible_object_ids(db, ana, ObjectType.DATASET, ObjectPermission.EDIT) == {2}
+        todos = accessible_object_ids(db, superusuario, ObjectType.DATASET, ObjectPermission.EDIT)
         assert todos is None
 
-        delete_object_grants(db, ObjectType.QUERY, 2)
+        delete_object_grants(db, ObjectType.DATASET, 2)
         db.commit()
 
-        assert accessible_object_ids(db, ana, ObjectType.QUERY, ObjectPermission.VIEW) == {1, 3}
+        assert accessible_object_ids(db, ana, ObjectType.DATASET, ObjectPermission.VIEW) == {1, 3}
         assert accessible_object_ids(db, ana, ObjectType.DASHBOARD, ObjectPermission.VIEW) == {1}

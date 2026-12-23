@@ -167,6 +167,14 @@ _: Annotated[Principal, require_object(ObjectType.QUERY, ObjectPermission.DOWNLO
 Para filtrar listados se usa `accessible_object_ids()`; al borrar un objeto, hay que borrar también
 sus permisos con `delete_object_grants()` (no hay clave foránea, porque apuntan a tablas distintas).
 
+Los objetos con propietario (columna `owner_id`, registrados en `authz.OWNED_MODELS`) dan todos los
+permisos a su propietario, y `require_object` responde 404 si el objeto no existe.
+
+**Compartir**: quien puede editar un objeto decide qué roles lo ven, editan, ejecutan o descargan,
+sin necesitar `roles.manage`. Lo hace con `GET /api/v1/sharing/{tipo}/{id}` y
+`PUT /api/v1/sharing/{tipo}/{id}/roles/{rol}` (diálogo «Compartir» de la UI), siempre sin conceder
+más de lo que tiene.
+
 ## Conexiones a fuentes de datos
 
 Con el permiso `connections.manage` se gestionan **servidores** (motor PostgreSQL, Oracle o
@@ -225,6 +233,36 @@ Redis durante `CM_CONNECTIONS__SCHEMA_CACHE_SECONDS` (3600). La clave incluye la
 parámetros, así que cambiar el servidor o la credencial no sirve datos antiguos. Con
 `?refresh=true` se vuelven a leer de la fuente. Si la fuente falla, la respuesta es 502
 `source_error`; si la conexión está desactivada, 409 `connection_inactive`.
+
+## Consultas
+
+Una consulta es SQL de **solo lectura** sobre una conexión, con parámetros y metadatos de columnas.
+La crea quien tiene `queries.create`, que pasa a ser su propietario, y se comparte con roles por
+objeto.
+
+- **Validación** (`cuadro_mando/queries/sql.py`, con `sqlglot` en el dialecto del motor): una
+  única sentencia `SELECT`, `WITH … SELECT` o `UNION`/`INTERSECT`/`EXCEPT`. Se rechazan DML
+  (también dentro de un `WITH`), DDL, `SELECT … INTO`, `FOR UPDATE` y lo que `sqlglot` no
+  entiende (`CALL`, PL/SQL…). `POST /api/v1/queries/validate` informa de errores con su posición y
+  de parámetros sin declarar o sin usar. Es una primera barrera: las sesiones son además de solo
+  lectura en PostgreSQL y MySQL. **En Oracle usa una credencial con permisos solo de lectura**:
+  allí no hay sesiones de solo lectura, y las transacciones `READ ONLY` fallan (ORA-01466) tras
+  recargar tablas.
+- **Parámetros** `:nombre` con tipo (`string`, `integer`, `number`, `date`, `datetime`,
+  `boolean`), obligatorio o no, valor por defecto y lista fija de valores permitidos. Siempre se
+  **enlazan**, nunca se concatenan. Al ejecutar se convierten a los marcadores del driver sin tocar
+  el resto del texto. En PostgreSQL, un parámetro que solo se compara con `NULL` necesita su tipo:
+  `CAST(:p AS text) IS NULL`.
+- **Columnas**: tipo lógico (de Arrow), etiqueta y formato de presentación (`number:2`,
+  `percent:1`, `currency:EUR`, `date`…). La UI las toma de la vista previa.
+- **Vista previa** (`POST /api/v1/queries/preview`): ejecuta contra la fuente leyendo como mucho
+  `limit` filas (`CM_CONNECTIONS__PREVIEW_ROWS` = 100, máximo `…PREVIEW_MAX_ROWS` = 1000), con un
+  tiempo máximo de `CM_CONNECTIONS__PREVIEW_TIMEOUT_SECONDS` (30 s). En MySQL el corte se hace en
+  el servidor (`sql_select_limit`). Exige `queries.create`, o `edit` sobre la consulta, y entonces
+  solo contra su conexión. Se audita (`query.preview`), también cuando falla. Las cifras decimales
+  viajan como texto para no perder precisión.
+- No se borra una conexión que use alguna consulta (409 `in_use`). Al borrar una consulta se
+  borran sus permisos.
 
 ### Clave maestra y cifrado
 

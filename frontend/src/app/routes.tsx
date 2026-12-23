@@ -9,7 +9,9 @@ import { AuditPage } from '../pages/admin/AuditPage'
 import { ConnectionsPage } from '../pages/admin/ConnectionsPage'
 import { RolesPage } from '../pages/admin/RolesPage'
 import { UsersPage } from '../pages/admin/UsersPage'
+import { QueriesPage } from '../pages/queries/QueriesPage'
 import { AppLayout } from './AppLayout'
+import { LazyQueryEditorPage } from './lazyPages'
 import { RequireAuth } from './RequireAuth'
 
 export const routes: RouteObject[] = [
@@ -33,6 +35,19 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'tokens', element: <TokensPage /> },
+      { path: 'consultas', element: <QueriesPage /> },
+      {
+        path: 'consultas/nueva',
+        element: (
+          <RequireAuth permission="queries.create">
+            <LazyQueryEditorPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'consultas/:id',
+        element: <LazyQueryEditorPage />,
+      },
       {
         path: 'admin/usuarios',
         element: (
