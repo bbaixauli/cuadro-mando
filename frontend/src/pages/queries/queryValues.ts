@@ -1,4 +1,4 @@
-import type { ColumnMeta, ParamType, PreviewResult } from '../../api/savedQueries'
+import type { ColumnMeta, ParamType, PreviewResult, QueryDetail } from '../../api/savedQueries'
 
 /** Valores de los parámetros tal como se escriben en el formulario. */
 export type Values = Record<string, string>
@@ -26,4 +26,11 @@ export function mergeColumns(current: ColumnMeta[], result: PreviewResult): Colu
     type: c.type,
     source_type: c.source_type,
   }))
+}
+
+/** Quien edita la consulta siempre; con permiso de ejecución, si admite ejecución bajo demanda. */
+export function canRunQuery(query: QueryDetail): boolean {
+  return (
+    query.permissions.includes('edit') || (query.on_demand && query.permissions.includes('execute'))
+  )
 }

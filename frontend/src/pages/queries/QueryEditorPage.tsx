@@ -42,8 +42,9 @@ import { SchemaExplorer } from '../../components/SchemaExplorer'
 import { ShareModal } from '../../components/ShareModal'
 import { SqlEditor, type SqlEditorHandle } from '../../components/SqlEditor'
 import { ColumnsEditor, ParametersEditor, PreviewPanel } from './QueryParts'
-import { mergeColumns, toJson, type Values } from './queryValues'
+import { canRunQuery, mergeColumns, toJson, type Values } from './queryValues'
 import { DataPanel } from './DataPanel'
+import { RunQueryButton } from './RunQuery'
 import { SchedulePanel } from './SchedulePanel'
 import { SecurityPanel } from './SecurityPanel'
 import { SqlAssistant } from './SqlAssistant'
@@ -83,6 +84,7 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
   const [limit, setLimit] = useState(100)
   const [sharing, setSharing] = useState(false)
   const [assisting, setAssisting] = useState(false)
+  const [tab, setTab] = useState<string | null>('sql')
   const llm = useLlmStatus()
 
   const canEdit = initial ? initial.permissions.includes('edit') : can('queries.create')
@@ -160,6 +162,11 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
     )
   }
 
+  // «Ejecutar» lanza la versión guardada: se avisa si el SQL o los parámetros han cambiado.
+  const unsaved =
+    initial !== undefined &&
+    (sql !== initial.sql || JSON.stringify(parameters) !== JSON.stringify(initial.parameters))
+
   const validation = validate.data
   return (
     <Stack>
@@ -171,6 +178,14 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
           <Title order={2}>{initial?.name ?? t('queries.new')}</Title>
         </Group>
         <Group>
+          {initial && canRunQuery(initial) && (
+            <RunQueryButton
+              query={initial}
+              variant="light"
+              unsaved={unsaved}
+              onQueued={() => setTab('schedule')}
+            />
+          )}
           {initial?.permissions.includes('edit') && (
             <Button
               variant="default"
@@ -231,7 +246,7 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
         </Grid.Col>
       </Grid>
 
-      <Tabs defaultValue="sql" keepMounted={false}>
+      <Tabs value={tab} onChange={setTab} keepMounted={false}>
         <Tabs.List>
           <Tabs.Tab value="sql">{t('queries.tabs.sql')}</Tabs.Tab>
           <Tabs.Tab value="parameters">

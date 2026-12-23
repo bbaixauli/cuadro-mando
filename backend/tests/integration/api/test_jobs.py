@@ -189,6 +189,7 @@ def test_ejecucion_manual_y_ejecucion_en_curso(
     assert respuesta.status_code == 202, respuesta.text
     assert respuesta.json()["status"] == "queued"
     assert respuesta.json()["triggered_by"] == "autor"
+    assert respuesta.json()["parameters"] == {"hasta": 20}
 
     snapshots = _wait(migrated_engine, qid, _finished)
     assert snapshots[0].status == SnapshotStatus.SUCCESS, snapshots[0].error
@@ -217,6 +218,9 @@ def test_ejecucion_manual_y_ejecucion_en_curso(
 
     historial = autor.get(f"/api/v1/queries/{qid}/runs").json()
     assert [r["status"] for r in historial] == ["queued", "success"]
+    # La que está en cola ya muestra sus valores (aquí, los de por defecto).
+    assert historial[0]["parameters"] == {"hasta": 10}
+    assert historial[1]["parameters"] == {"hasta": 20}
     assert historial[1]["row_count"] == 20
 
 

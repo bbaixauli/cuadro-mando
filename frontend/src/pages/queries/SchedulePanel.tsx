@@ -16,7 +16,7 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { IconDeviceFloppy, IconPlayerPlay, IconPlayerStop, IconTrash } from '@tabler/icons-react'
+import { IconDeviceFloppy, IconPlayerStop, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../../api/auth'
@@ -28,14 +28,14 @@ import {
   type SnapshotStatus,
   useCancelRun,
   useDeleteSchedule,
-  useRunNow,
   useRuns,
   useSaveSchedule,
   useSchedule,
 } from '../../api/schedules'
 import { errorMessage } from '../../app/errorMessage'
 import { ValueInput } from './QueryParts'
-import { fromJson, toJson, type Values } from './queryValues'
+import { canRunQuery, fromJson, toJson, type Values } from './queryValues'
+import { RunQueryButton } from './RunQuery'
 
 const CRON_PRESETS = [
   { cron: '0 * * * *', key: 'hourly' },
@@ -73,8 +73,6 @@ export function SchedulePanel({ query }: Props) {
   const { t } = useTranslation()
   const schedule = useSchedule(query.id)
   const canEdit = query.permissions.includes('edit')
-  // Con permiso de ejecución se puede lanzar si la consulta lo admite (y no se ha lanzado hace poco).
-  const canRun = canEdit || (query.on_demand && query.permissions.includes('execute'))
   return (
     <Stack>
       {canEdit && <OnDemandForm key={query.updated_at} query={query} />}
@@ -95,7 +93,7 @@ export function SchedulePanel({ query }: Props) {
           />
         )}
       </Card>
-      <RunHistory queryId={query.id} canEdit={canEdit} canRun={canRun} />
+      <RunHistory query={query} canEdit={canEdit} />
     </Stack>
   )
 }
@@ -304,46 +302,35 @@ function ScheduleForm({ query, canEdit, initial }: FormProps) {
   )
 }
 
-interface HistoryProps {
-  queryId: number
+interface HistoryProps extends Props {
   canEdit: boolean
-  canRun: boolean
 }
 
-function RunHistory({ queryId, canEdit, canRun }: HistoryProps) {
+/** Valores de una ejecución, en una línea: «desde=2024-01-01, hasta=20». */
+function formatValues(values: Snapshot['parameters']): string {
+  const entries = Object.entries(values ?? {})
+  return entries.length ? entries.map(([k, v]) => `${k}=${fromJson(v) || '∅'}`).join(', ') : '—'
+}
+
+function RunHistory({ query, canEdit }: HistoryProps) {
+  const queryId = query.id
   const { t, i18n } = useTranslation()
   const me = useMe()
   const runs = useRuns(queryId)
-  const run = useRunNow(queryId)
   const cancel = useCancelRun(queryId)
   const canCancel = (s: Snapshot) =>
     isActive(s.status) && (canEdit || s.triggered_by === me.data?.user.username)
-  const active = runs.data?.some((s) => isActive(s.status)) ?? false
   const number = new Intl.NumberFormat(i18n.language)
 
   return (
     <Card withBorder>
       <Group justify="space-between" mb="sm">
         <Title order={4}>{t('schedule.history')}</Title>
-        {canRun && (
-          <Button
-            leftSection={<IconPlayerPlay size={16} />}
-            onClick={() =>
-              run.mutate(undefined, {
-                onSuccess: () =>
-                  notifications.show({ color: 'green', message: t('schedule.queued') }),
-              })
-            }
-            loading={run.isPending}
-            disabled={active}
-          >
-            {t('schedule.runNow')}
-          </Button>
-        )}
+        {canRunQuery(query) && <RunQueryButton query={query} label={t('schedule.runNow')} />}
       </Group>
-      {(run.error ?? cancel.error) && (
+      {cancel.error && (
         <Alert color="red" mb="sm">
-          {errorMessage((run.error ?? cancel.error)!, t)}
+          {errorMessage(cancel.error, t)}
         </Alert>
       )}
       {runs.isPending ? (
@@ -365,6 +352,7 @@ function RunHistory({ queryId, canEdit, canRun }: HistoryProps) {
                 <Table.Th>{t('schedule.columns.attempt')}</Table.Th>
                 <Table.Th>{t('schedule.columns.duration')}</Table.Th>
                 <Table.Th>{t('schedule.columns.rows')}</Table.Th>
+                {query.parameters.length > 0 && <Table.Th>{t('schedule.columns.values')}</Table.Th>}
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
@@ -402,6 +390,13 @@ function RunHistory({ queryId, canEdit, canRun }: HistoryProps) {
                         : '—'}
                     {s.truncated ? ` ${t('schedule.truncated')}` : ''}
                   </Table.Td>
+                  {query.parameters.length > 0 && (
+                    <Table.Td>
+                      <Text size="sm" ff="monospace">
+                        {formatValues(s.parameters)}
+                      </Text>
+                    </Table.Td>
+                  )}
                   <Table.Td>
                     {canCancel(s) && (
                       <Button

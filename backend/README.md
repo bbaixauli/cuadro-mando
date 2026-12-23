@@ -572,7 +572,12 @@ Las consultas se ejecutan **en segundo plano**, fuera de la API, con dos proceso
   expresión cron de 5 campos, zona horaria (por defecto `CM_WORKER__TIMEZONE`), valores de los
   parámetros, activa o no y reintentos. La respuesta incluye la próxima ejecución.
 - **Ejecutar ahora** (`POST /api/v1/queries/{id}/run`, 202): crea un snapshot `queued` y lo
-  encola. Si ya hay uno en cola o en curso devuelve 409 `already_running`.
+  encola. Si ya hay uno en cola o en curso devuelve 409 `already_running`. Admite `values` con
+  los parámetros (si no, los de la planificación; los que falten, por defecto); un valor no
+  válido da 422 `invalid_parameter` con el parámetro en `detail.parameter`. Los valores resueltos
+  se guardan en el snapshot desde que entra en cola, así que el historial muestra con qué valores
+  se lanzó cada ejecución. En la web es el botón **Ejecutar** de la cabecera de la consulta (y
+  «Ejecutar ahora» en la pestaña Planificación), que pide los valores antes de lanzarla.
 - **`cuadro-mando-scheduler`**: APScheduler lee las planificaciones de la BBDD cada
   `CM_WORKER__SYNC_SECONDS` y, al vencer una, crea el snapshot `queued` y lo encola. Puede haber
   varias réplicas: un cerrojo en Redis (`cm:planificador`, renovado) hace que solo una planifique;

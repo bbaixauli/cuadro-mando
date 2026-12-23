@@ -50,6 +50,7 @@ from cuadro_mando.db.types import utcnow
 from cuadro_mando.jobs.scheduler import cron_trigger, next_run
 from cuadro_mando.jobs.tasks import Jobs
 from cuadro_mando.queries.params import ParameterBindingError, resolve_values
+from cuadro_mando.queries.service import json_value
 from cuadro_mando.tables.choices import load_parameters
 
 log = structlog.get_logger(__name__)
@@ -123,12 +124,14 @@ def _schedule(db: Session, query_id: int) -> QuerySchedule | None:
     return db.scalar(select(QuerySchedule).where(QuerySchedule.query_id == query_id))
 
 
-def _check_values(db: Session, query: SavedQuery, values: dict[str, Any]) -> None:
+def _check_values(db: Session, query: SavedQuery, values: dict[str, Any]) -> dict[str, Any]:
+    """Valores ya resueltos (con los de por defecto), en JSON; 422 si alguno no es válido."""
     parameters = load_parameters(db, query.parameters)
     try:
-        resolve_values(parameters, values, ServerEngine(query.connection.server.engine))
+        resolved = resolve_values(parameters, values, ServerEngine(query.connection.server.engine))
     except ParameterBindingError as exc:
         raise InvalidParameterError(str(exc), detail={"parameter": exc.name}) from exc
+    return {k: json_value(v) for k, v in resolved.items()}
 
 
 @router.get(
@@ -285,7 +288,7 @@ def run_now(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
         raise ConflictError("La consulta ya se está ejecutando", code="already_running")
     schedule = _schedule(db, query_id)
     values = body.values if body and body.values is not None else None
-    _check_values(
+    resolved = _check_values(
         db, query, values if values is not None else (schedule.param_values if schedule else {})
     )
     jobs: Jobs = request.app.state.jobs
@@ -316,6 +319,7 @@ def run_now(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
             f"Se ha ejecutado hace poco: espera {retry_after} s", retry_after=retry_after
         )
     snapshot = queue_snapshot(db, query, trigger, actor.username)
+    snapshot.parameters = resolved  # visibles en el historial mientras está en cola
     audit(
         AuditAction.QUERY_RUN,
         actor.user,
