@@ -26,7 +26,14 @@ from cuadro_mando.connections import encrypt_password, params_for
 from cuadro_mando.connectors import DEFAULT_PORTS, ProbeResult, probe_connection
 from cuadro_mando.crypto import SecretBox
 from cuadro_mando.db.base import Base
-from cuadro_mando.db.models import DbConnection, DbCredential, DbServer, ServerEngine, TlsMode
+from cuadro_mando.db.models import (
+    DbConnection,
+    DbCredential,
+    DbServer,
+    SavedQuery,
+    ServerEngine,
+    TlsMode,
+)
 
 log = structlog.get_logger(__name__)
 router = APIRouter(
@@ -715,6 +722,8 @@ def delete_connection(
     request: Request, connection_id: int, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep
 ) -> None:
     connection = _connection(db, connection_id)
+    if db.scalar(select(func.count()).where(SavedQuery.connection_id == connection.id)):
+        raise ConflictError("La conexión la usa alguna consulta", code="in_use")
     request.app.state.pools.discard(connection.id)
     _audit(audit, AuditAction.CONNECTION_DELETE, actor, AuditObjectType.CONNECTION, connection)
     db.delete(connection)

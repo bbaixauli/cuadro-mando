@@ -45,6 +45,11 @@ class AuditAction(StrEnum):
     CONNECTION_UPDATE = "connection.update"
     CONNECTION_DELETE = "connection.delete"
     CONNECTION_TEST = "connection.test"
+    QUERY_CREATE = "query.create"
+    QUERY_UPDATE = "query.update"
+    QUERY_DELETE = "query.delete"
+    QUERY_PREVIEW = "query.preview"
+    OBJECT_SHARE = "object.share"
 
 
 class AuditResult(StrEnum):
@@ -62,6 +67,10 @@ class AuditObjectType(StrEnum):
     DB_SERVER = "db_server"
     DB_CREDENTIAL = "db_credential"
     CONNECTION = "connection"
+    QUERY = "query"
+    DATASET = "dataset"
+    DASHBOARD = "dashboard"
+    TABLE = "table"
 
 
 @dataclass(frozen=True, slots=True)

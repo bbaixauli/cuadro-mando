@@ -1,10 +1,17 @@
-import { IconDatabase, IconHistory, IconHome, IconShieldLock, IconUsers } from '@tabler/icons-react'
+import {
+  IconDatabase,
+  IconFileDatabase,
+  IconHistory,
+  IconHome,
+  IconShieldLock,
+  IconUsers,
+} from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import type { Permission } from '../api/auth'
 
 export interface NavItem {
   /** Clave de traducción del texto. */
-  label: 'nav.home' | 'nav.users' | 'nav.roles' | 'nav.connections' | 'nav.audit'
+  label: 'nav.home' | 'nav.queries' | 'nav.users' | 'nav.roles' | 'nav.connections' | 'nav.audit'
   to: string
   icon: ReactNode
   /** Permiso global necesario para ver la entrada. */
@@ -14,6 +21,7 @@ export interface NavItem {
 /** Entradas del menú lateral. Se irán añadiendo con cada funcionalidad. */
 export const navItems: NavItem[] = [
   { label: 'nav.home', to: '/', icon: <IconHome size={18} /> },
+  { label: 'nav.queries', to: '/consultas', icon: <IconFileDatabase size={18} /> },
   {
     label: 'nav.users',
     to: '/admin/usuarios',

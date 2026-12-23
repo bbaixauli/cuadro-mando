@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Any
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -16,7 +17,10 @@ from cuadro_mando.auth.permissions import (
     Principal,
     expand,
 )
-from cuadro_mando.db.models import ObjectGrant, Role
+from cuadro_mando.db.models import ObjectGrant, Role, SavedQuery
+
+OWNED_MODELS: dict[ObjectType, Any] = {ObjectType.QUERY: SavedQuery}
+"""Modelo de cada tipo de objeto con propietario (columna ``owner_id``)."""
 
 
 def _implying(wanted: ObjectPermission) -> set[str]:
@@ -27,9 +31,19 @@ def _implying(wanted: ObjectPermission) -> set[str]:
 def object_permissions(
     db: Session, principal: Principal, object_type: ObjectType, object_id: int
 ) -> frozenset[ObjectPermission]:
-    """Permisos efectivos del usuario sobre un objeto (todos si es superusuario)."""
+    """Permisos efectivos del usuario sobre un objeto.
+
+    El superusuario y el propietario tienen todos; si el objeto no existe, ninguno.
+    """
     if principal.is_superuser:
         return ALL_OBJECT_PERMISSIONS
+    model = OWNED_MODELS.get(object_type)
+    if model is not None:
+        row = db.execute(select(model.owner_id).where(model.id == object_id)).first()
+        if row is None:
+            return frozenset()  # no existe
+        if row.owner_id == principal.user.id:
+            return ALL_OBJECT_PERMISSIONS
     if not principal.role_ids:
         return frozenset()
     granted = db.scalars(
@@ -47,23 +61,27 @@ def accessible_object_ids(
 ) -> set[int] | None:
     """Ids de los objetos de un tipo con el permiso indicado, para filtrar listados.
 
-    ``None`` significa sin restricción (superusuario).
+    Incluye los objetos propios. ``None`` significa sin restricción (superusuario).
     """
     if principal.is_superuser:
         return None
-    if not principal.role_ids:
-        return set()
-    return set(
-        db.scalars(
-            select(ObjectGrant.object_id)
-            .where(
-                ObjectGrant.role_id.in_(principal.role_ids),
-                ObjectGrant.object_type == object_type,
-                ObjectGrant.permission.in_(_implying(wanted)),
+    ids: set[int] = set()
+    model = OWNED_MODELS.get(object_type)
+    if model is not None:
+        ids.update(db.scalars(select(model.id).where(model.owner_id == principal.user.id)))
+    if principal.role_ids:
+        ids.update(
+            db.scalars(
+                select(ObjectGrant.object_id)
+                .where(
+                    ObjectGrant.role_id.in_(principal.role_ids),
+                    ObjectGrant.object_type == object_type,
+                    ObjectGrant.permission.in_(_implying(wanted)),
+                )
+                .distinct()
             )
-            .distinct()
         )
-    )
+    return ids
 
 
 def ensure_can_grant(principal: Principal, permissions: Iterable[str]) -> None:

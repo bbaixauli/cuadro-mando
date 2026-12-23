@@ -34,19 +34,35 @@ class QueryLimits:
     """Tiempo máximo de esta consulta; ``None``: el de la conexión."""
 
 
-def _set_timeout(conn: Any, engine: ServerEngine, seconds: int) -> None:
+def _set_timeout(conn: Any, engine: ServerEngine, seconds: int) -> Callable[[], None]:
+    """Fija el tiempo máximo de la siguiente consulta y devuelve cómo restaurar el anterior.
+
+    Hay que restaurarlo porque la conexión vuelve al pool (en autocommit, el ``SET`` dura toda la
+    sesión).
+    """
     ms = int(seconds * 1000)
     if engine == ServerEngine.ORACLE:
+        previous = conn.call_timeout
+
+        def restore_oracle() -> None:
+            conn.call_timeout = previous
+
         conn.call_timeout = ms
-        return
+        return restore_oracle
+    if engine == ServerEngine.POSTGRESQL:
+        variable, value = "statement_timeout", ms
+    elif "mariadb" in conn.get_server_info().lower():
+        variable, value = "SESSION max_statement_time", seconds
+    else:
+        variable, value = "SESSION max_execution_time", ms
+    _run(conn, f"SET {variable} = {value}")
+    return lambda: _run(conn, f"SET {variable} = DEFAULT")
+
+
+def _run(conn: Any, statement: str) -> None:
     cursor = conn.cursor()
     try:
-        if engine == ServerEngine.POSTGRESQL:
-            cursor.execute(f"SET statement_timeout = {ms}")
-        elif "mariadb" in conn.get_server_info().lower():
-            cursor.execute(f"SET SESSION max_statement_time = {seconds}")
-        else:
-            cursor.execute(f"SET SESSION max_execution_time = {ms}")
+        cursor.execute(statement)
     finally:
         cursor.close()
 
@@ -127,7 +143,7 @@ class QueryStream:
         if self._closed:
             return
         self._closed = True
-        for action in (self.cursor.close, *self._on_close):
+        for action in (self.cursor.close, *reversed(self._on_close)):
             with contextlib.suppress(Exception):  # la conexión puede estar ya rota
                 action()
 
@@ -147,9 +163,9 @@ def execute(
 ) -> QueryStream:
     """Ejecuta ``sql`` (con parámetros enlazados en el estilo del driver) y devuelve el flujo."""
     limits = limits or QueryLimits()
-    if limits.timeout_seconds is not None:
-        _set_timeout(conn, engine, limits.timeout_seconds)
     on_close: list[Callable[[], None]] = []
+    if limits.timeout_seconds is not None:
+        on_close.append(_set_timeout(conn, engine, limits.timeout_seconds))
     if engine == ServerEngine.POSTGRESQL:
         # Cursor de servidor (necesita una transacción): el resultado se lee por lotes sin
         # traerlo entero al cliente.

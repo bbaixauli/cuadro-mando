@@ -13,6 +13,7 @@ from cuadro_mando.db.models.connection import (
     ServerEngine,
     TlsMode,
 )
+from cuadro_mando.db.models.query import SavedQuery
 from cuadro_mando.db.models.role import (
     ObjectGrant,
     Role,
@@ -36,6 +37,7 @@ __all__ = [
     "Role",
     "RoleLdapGroup",
     "RolePermission",
+    "SavedQuery",
     "ServerEngine",
     "TlsMode",
     "User",

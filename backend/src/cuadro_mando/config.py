@@ -254,6 +254,15 @@ class ConnectionsSettings(BaseModel):
     schema_cache_seconds: int = Field(
         default=3600, ge=0, description="Caché de esquemas, tablas y columnas de las fuentes."
     )
+    preview_rows: int = Field(
+        default=100, ge=1, le=10_000, description="Filas por defecto de la vista previa."
+    )
+    preview_max_rows: int = Field(
+        default=1000, ge=1, le=10_000, description="Filas como máximo de la vista previa."
+    )
+    preview_timeout_seconds: int = Field(
+        default=30, ge=1, le=3600, description="Tiempo máximo de la vista previa."
+    )
 
 
 class Settings(BaseSettings):
