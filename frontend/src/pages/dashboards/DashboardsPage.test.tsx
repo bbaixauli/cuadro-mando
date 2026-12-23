@@ -1,0 +1,135 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import type { DashboardDetail, DashboardSummary } from '../../api/dashboards'
+import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../../test/render'
+
+const resumen: DashboardSummary = {
+  id: 4,
+  name: 'Comercial',
+  description: 'Ventas por provincia',
+  owner: { id: 1, username: 'ana', display_name: 'Ana García' },
+  updated_at: '2026-12-01T10:00:00Z',
+  published_at: '2026-12-01T10:00:00Z',
+  unpublished_changes: true,
+  permissions: ['view', 'edit'],
+}
+
+const detalle: DashboardDetail = {
+  ...resumen,
+  draft: false,
+  revision: 3,
+  spec: {
+    version: 1,
+    row_height: 60,
+    filters: [],
+    components: [
+      {
+        id: 'ventas',
+        type: 'bar',
+        title: 'Por provincia',
+        position: { x: 0, y: 0, w: 6, h: 4 },
+        data: {
+          dataset_id: 7,
+          dimensions: ['provincia'],
+          measures: [{ func: 'sum', column: 'importe', label: null, format: null }],
+          columns: [],
+          filters: [],
+          sort: [],
+          limit: 1000,
+        },
+        text: null,
+        options: {},
+      },
+      {
+        id: 'nota',
+        type: 'text',
+        title: null,
+        position: { x: 6, y: 0, w: 6, h: 2 },
+        data: null,
+        text: 'Datos de marzo',
+        options: {},
+      },
+    ],
+  },
+}
+
+describe('cuadros de mando', () => {
+  it('lista, publica y crea cuadros de mando', async () => {
+    const requests = mockFetch({
+      ...sessionHandlers(makeUser(), ['dashboards.create']),
+      'GET /api/v1/dashboards': () => jsonResponse([resumen]),
+      'POST /api/v1/dashboards/4/publish': () =>
+        jsonResponse({ ...detalle, unpublished_changes: false }),
+      'POST /api/v1/dashboards': async (r) =>
+        jsonResponse({ ...detalle, id: 9, ...((await r.json()) as object) }, 201),
+      'GET /api/v1/dashboards/9': () =>
+        jsonResponse({
+          ...detalle,
+          id: 9,
+          name: 'Nuevo',
+          spec: { ...detalle.spec, components: [] },
+        }),
+    })
+    const { router } = renderApp({ path: '/cuadros' })
+
+    const fila = (await screen.findByRole('link', { name: 'Comercial' })).closest('tr')!
+    expect(within(fila).getByText('Publicado')).toBeInTheDocument()
+    expect(within(fila).getByText('Cambios sin publicar')).toBeInTheDocument()
+
+    await userEvent.click(within(fila).getByRole('button', { name: 'Acciones de Comercial' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Publicar' }))
+    await waitFor(() =>
+      expect(requests.some((r) => r.url.endsWith('/dashboards/4/publish'))).toBe(true),
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Nuevo cuadro de mando' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Nombre' }), 'Nuevo')
+    await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cuadros/9'))
+    const post = requests.find((r) => r.method === 'POST' && r.url.endsWith('/dashboards'))!
+    expect(await post.json()).toEqual({
+      name: 'Nuevo',
+      description: null,
+      spec: { version: 1, row_height: 60, components: [], filters: [] },
+    })
+    expect(await screen.findByText('El cuadro de mando aún no tiene componentes.')).toBeVisible()
+  })
+
+  it('sin permiso de creación solo ve los cuadros', async () => {
+    mockFetch({
+      ...sessionHandlers(),
+      'GET /api/v1/dashboards': () => jsonResponse([{ ...resumen, permissions: ['view'] }]),
+    })
+    renderApp({ path: '/cuadros' })
+    expect(await screen.findByRole('link', { name: 'Comercial' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Nuevo cuadro de mando' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Acciones de Comercial' })).not.toBeInTheDocument()
+  })
+
+  it('muestra los componentes con sus datos', async () => {
+    mockFetch({
+      ...sessionHandlers(),
+      'GET /api/v1/dashboards/4': () => jsonResponse({ ...detalle, permissions: ['view'] }),
+      'POST /api/v1/dashboards/4/components/ventas/data': () =>
+        jsonResponse({
+          columns: [
+            { name: 'provincia', type: 'string', label: 'Provincia' },
+            { name: 'm0', type: 'double', label: 'Importe' },
+          ],
+          rows: [
+            ['Valencia', 150],
+            ['Alicante', 30],
+          ],
+          limit: 1000,
+          snapshot_finished_at: null,
+        }),
+    })
+    renderApp({ path: '/cuadros/4' })
+    const tarjeta = await screen.findByLabelText('Por provincia')
+    expect(await within(tarjeta).findByText('Valencia')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('Importe')).toBeInTheDocument()
+    expect(screen.getByText('Datos de marzo')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Publicar' })).not.toBeInTheDocument()
+  })
+})

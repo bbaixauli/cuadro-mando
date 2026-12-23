@@ -1,4 +1,5 @@
 import {
+  IconChartBar,
   IconDatabase,
   IconFileDatabase,
   IconHistory,
@@ -14,6 +15,7 @@ export interface NavItem {
   /** Clave de traducción del texto. */
   label:
     | 'nav.home'
+    | 'nav.dashboards'
     | 'nav.queries'
     | 'nav.tables'
     | 'nav.users'
@@ -29,6 +31,7 @@ export interface NavItem {
 /** Entradas del menú lateral. Se irán añadiendo con cada funcionalidad. */
 export const navItems: NavItem[] = [
   { label: 'nav.home', to: '/', icon: <IconHome size={18} /> },
+  { label: 'nav.dashboards', to: '/cuadros', icon: <IconChartBar size={18} /> },
   { label: 'nav.queries', to: '/consultas', icon: <IconFileDatabase size={18} /> },
   { label: 'nav.tables', to: '/tablas', icon: <IconTable size={18} /> },
   {

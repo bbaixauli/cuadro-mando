@@ -1,0 +1,108 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, unwrap } from './client'
+import type { components } from './schema'
+
+export type DashboardSummary = components['schemas']['DashboardSummary']
+export type DashboardDetail = components['schemas']['DashboardDetail']
+export type DashboardSpec = components['schemas']['DashboardSpec']
+export type DashboardComponent = components['schemas']['Component']
+export type ComponentData = components['schemas']['ComponentDataOut']
+
+export const EMPTY_SPEC: DashboardSpec = { version: 1, row_height: 60, components: [], filters: [] }
+
+const key = ['dashboards'] as const
+const path = (id: number) => ({ params: { path: { dashboard_id: id } } })
+
+export function useDashboards() {
+  return useQuery({
+    queryKey: [...key, 'list'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/dashboards')),
+  })
+}
+
+/** Detalle de un cuadro de mando: el borrador (si se edita) o la versión publicada. */
+export function useDashboard(id: number, draft = false) {
+  return useQuery({
+    queryKey: [...key, id, { draft }],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/dashboards/{dashboard_id}', {
+          params: { path: { dashboard_id: id }, query: { draft } },
+        }),
+      ),
+  })
+}
+
+/** Datos de un componente con los valores de los filtros globales. */
+export function useComponentData(
+  dashboardId: number,
+  componentId: string,
+  values: Record<string, unknown>,
+  { draft = false, enabled = true }: { draft?: boolean; enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: [...key, dashboardId, 'data', componentId, { draft, values }],
+    queryFn: async () =>
+      unwrap(
+        await api.POST('/api/v1/dashboards/{dashboard_id}/components/{component_id}/data', {
+          params: {
+            path: { dashboard_id: dashboardId, component_id: componentId },
+            query: { draft },
+          },
+          body: { values },
+        }),
+      ),
+    enabled,
+  })
+}
+
+function useInvalidate() {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: key })
+}
+
+export function useCreateDashboard() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (body: { name: string; description?: string | null }) =>
+      unwrap(await api.POST('/api/v1/dashboards', { body: { spec: EMPTY_SPEC, ...body } })),
+    onSuccess: invalidate,
+    meta: { silent: true },
+  })
+}
+
+export function useDuplicateDashboard() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async ({ id, name }: { id: number; name: string }) =>
+      unwrap(
+        await api.POST('/api/v1/dashboards/{dashboard_id}/duplicate', {
+          ...path(id),
+          body: { name },
+        }),
+      ),
+    onSuccess: invalidate,
+    meta: { silent: true },
+  })
+}
+
+export function usePublishDashboard() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async ({ id, publish }: { id: number; publish: boolean }) =>
+      publish
+        ? unwrap(await api.POST('/api/v1/dashboards/{dashboard_id}/publish', path(id)))
+        : unwrap(await api.POST('/api/v1/dashboards/{dashboard_id}/unpublish', path(id))),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteDashboard() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (id: number) =>
+      unwrap(await api.DELETE('/api/v1/dashboards/{dashboard_id}', path(id))),
+    onSuccess: invalidate,
+    meta: { silent: true },
+  })
+}

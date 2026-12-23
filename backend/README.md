@@ -340,6 +340,42 @@ Datos mantenidos desde la aplicación (catálogos, mapeos usuario→valores, fes
 - Límites: `CM_TABLES__MAX_ROWS` (100.000 filas) y `CM_TABLES__IMPORT_MAX_BYTES` (20 MiB). Se
   auditan `table.create`, `table.update`, `table.delete`, `table.rows` y `table.import`.
 
+## Cuadros de mando
+
+Componentes sobre datasets colocados en una rejilla, con filtros globales, en `/api/v1/dashboards`
+y en la pantalla *Cuadros de mando* (`cuadro_mando/dashboards/`).
+
+- **Especificación** (`spec`, JSON versionado; esquema en `GET /dashboards/schema`): rejilla de 12
+  columnas (`row_height` en píxeles) con hasta 60 componentes y 20 filtros. Se rechazan campos
+  desconocidos.
+  - Componentes: `kpi`, `line`, `bar`, `area`, `pie`, `table`, `pivot` y `text` (Markdown). Cada
+    uno con `position {x, y, w, h}`, `options` de presentación y, salvo `text`, `data`: dataset,
+    `dimensions`, `measures` (`func`, `column`, `label`, `format`), o `columns` sueltas en tablas,
+    filtros fijos, orden y límite. Las medidas se devuelven como `m0`, `m1`…
+  - Filtros globales: `date_range`, `values` y `number_range`, con `targets` (componente y columna)
+    y valor inicial (`default`). Las fechas admiten `{from, to}` o atajos (`{"preset":
+    "this_month"}`, `last_month`, `this_quarter`, `this_year`, `last_year`, `today`,
+    `yesterday`, `this_week`, `{"preset": "last_n_days", "n": 30}`), que se calculan con la zona
+    horaria `CM_WORKER__TIMEZONE`. Las opciones de un filtro de valores salen de una columna de un
+    dataset o de una tabla interna (`source`).
+- **Borrador y publicación**: `PUT /dashboards/{id}` guarda el borrador y exige la `revision`
+  leída: si alguien ha guardado después, responde 409 `revision_conflict`. `POST
+  /{id}/publish` y `/unpublish`. Quien solo puede ver el cuadro ve la última versión publicada; sin
+  publicar, no lo ve. Quien edita pide el borrador con `?draft=true`.
+- **Datos**: `POST /dashboards/{id}/components/{cid}/data` con `{"values": {filtro: valor}}`
+  devuelve las columnas (etiqueta y formato) y las filas del componente. `POST /dashboards/preview`
+  hace lo mismo con un componente sin guardar. Se aplican los filtros del componente, los globales
+  y la **seguridad de datos** del usuario, que además necesita `view` sobre cada dataset: sin él
+  ve el cuadro, pero no esos datos.
+- **Permisos**: crear y duplicar exige `dashboards.create`. Después, permisos por cuadro
+  (`ObjectType.DASHBOARD`, compartir en `/sharing/dashboard/{id}`): `view` para verlo y `edit`
+  para el borrador, publicar, compartir y borrar. Al guardar o publicar se comprueba que el autor
+  puede ver todos los datasets y tablas que usa (422 `invalid_spec`). Duplicar (`POST
+  /{id}/duplicate`) copia lo que se ve: el borrador si se edita el original; si no, la versión
+  publicada.
+- Se auditan `dashboard.create`, `dashboard.update`, `dashboard.publish`, `dashboard.unpublish`,
+  `dashboard.delete` y `dashboard.view` (ver la versión publicada).
+
 ## Seguridad de datos
 
 ### Reglas de fila

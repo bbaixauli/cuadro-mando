@@ -17,11 +17,12 @@ from cuadro_mando.auth.permissions import (
     Principal,
     expand,
 )
-from cuadro_mando.db.models import InternalTable, ObjectGrant, Role, SavedQuery
+from cuadro_mando.db.models import Dashboard, InternalTable, ObjectGrant, Role, SavedQuery
 
 OWNED_MODELS: dict[ObjectType, Any] = {
     ObjectType.QUERY: SavedQuery,
     ObjectType.TABLE: InternalTable,
+    ObjectType.DASHBOARD: Dashboard,
 }
 """Modelo de cada tipo de objeto con propietario (columna ``owner_id``)."""
 
