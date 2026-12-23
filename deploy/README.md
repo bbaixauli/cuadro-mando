@@ -25,8 +25,8 @@ docker build -f deploy/docker/frontend.Dockerfile -t cuadro-mando-frontend .
 | `diag <args>` | CLI `cuadro-mando-diag`: diagnóstico de la configuración y las integraciones (ver abajo) |
 | cualquier otra | Se ejecuta tal cual (p. ej. `python -c …`) |
 
-La configuración se hace con variables `CM_*`; ver [backend/README.md](../backend/README.md) y
-[docs/bbdd-interna.md](../docs/bbdd-interna.md).
+La configuración se hace con variables `CM_*`: todas, con ejemplos por escenario (Active Directory,
+LLM, Oracle, S3, proxy, producción), en la [referencia de configuración](../docs/configuracion.md).
 
 ## docker compose
 

@@ -26,10 +26,15 @@ class DatabaseSettings(BaseModel):
             "URL SQLAlchemy: postgresql+psycopg://… u oracle+oracledb://u:p@host:1521/?service_name=…"
         ),
     )
-    pool_size: int = 5
-    max_overflow: int = 10
-    pool_recycle_seconds: int = 1800
-    echo: bool = False
+    pool_size: int = Field(default=5, description="Conexiones permanentes del pool por proceso.")
+    max_overflow: int = Field(
+        default=10, description="Conexiones adicionales que se abren en picos de uso."
+    )
+    pool_recycle_seconds: int = Field(
+        default=1800,
+        description="Renueva las conexiones más antiguas (cortafuegos que cortan las inactivas).",
+    )
+    echo: bool = Field(default=False, description="Registrar cada sentencia SQL (solo depuración).")
     oracle_compat_version: tuple[int, ...] = Field(
         default=(19,),
         description=(
@@ -42,7 +47,10 @@ class DatabaseSettings(BaseModel):
 class RedisSettings(BaseModel):
     """Redis: cola de trabajos y caché."""
 
-    url: SecretStr = SecretStr("redis://localhost:6379/0")
+    url: SecretStr = Field(
+        default=SecretStr("redis://localhost:6379/0"),
+        description="redis://[usuario:clave@]host:puerto/bbdd (rediss:// con TLS).",
+    )
 
 
 class Environment(StrEnum):
@@ -57,12 +65,17 @@ class LogFormat(StrEnum):
 
 
 class ApiSettings(BaseModel):
-    host: str = "0.0.0.0"  # noqa: S104 (se ejecuta en contenedor)
-    port: int = 8000
+    """Servidor HTTP de la API."""
+
+    host: str = Field(
+        default="0.0.0.0",  # noqa: S104 (se ejecuta en contenedor)
+        description="Dirección en la que escucha la API.",
+    )
+    port: int = Field(default=8000, description="Puerto de la API (también lo usa el healthcheck).")
     root_path: str = Field(
         default="", description="Prefijo si la API se publica tras un proxy inverso en una subruta."
     )
-    workers: int = 1
+    workers: int = Field(default=1, ge=1, description="Procesos de la API (uvicorn).")
 
 
 class AuthSettings(BaseModel):
@@ -73,7 +86,9 @@ class AuthSettings(BaseModel):
     cookie_secure: bool | None = Field(
         default=None, description="Cookies solo por HTTPS. Por defecto, sí en producción."
     )
-    password_min_length: int = 12
+    password_min_length: int = Field(
+        default=12, description="Longitud mínima de las contraseñas de usuarios locales."
+    )
     password_min_classes: int = Field(
         default=3,
         ge=0,
@@ -81,16 +96,20 @@ class AuthSettings(BaseModel):
         description="Tipos de carácter exigidos (minúsculas, mayúsculas, dígitos, otros).",
     )
     max_failed_logins: int = Field(default=5, description="Intentos fallidos antes de bloquear.")
-    lockout_minutes: int = 15
+    lockout_minutes: int = Field(
+        default=15, description="Minutos de bloqueo; un superusuario puede desbloquear antes."
+    )
     api_token_max_days: int = Field(
         default=365, ge=1, description="Caducidad máxima de los tokens de API."
     )
-    initial_admin_username: str = "admin"
+    initial_admin_username: str = Field(
+        default="admin", description="Nombre del superusuario que se crea al arrancar."
+    )
     initial_admin_password: SecretStr | None = Field(
         default=None,
         description=(
             "Si se define y no existe ningún usuario, se crea un superusuario con esta contraseña "
-            "(deberá cambiarla en el primer acceso)."
+            "(deberá cambiarla en el primer acceso). Sin valor no se crea."
         ),
     )
 
@@ -120,7 +139,7 @@ CommaList = Annotated[list[str], NoDecode]
 class LdapSettings(BaseModel):
     """Autenticación contra LDAP / Active Directory."""
 
-    enabled: bool = False
+    enabled: bool = Field(default=False, description="Permite entrar con usuarios del directorio.")
     urls: CommaList = Field(
         default_factory=list,
         description="ldap:// o ldaps://, separadas por comas; las siguientes son de respaldo.",
@@ -130,21 +149,38 @@ class LdapSettings(BaseModel):
         default=None, description="CA para validar el servidor (por defecto, las del sistema)."
     )
     tls_verify: bool = Field(default=True, description="Desactivar solo para pruebas.")
-    timeout_seconds: int = Field(default=10, ge=1)
-    bind_mode: LdapBindMode = LdapBindMode.SEARCH
-    user_dn_template: str | None = None
+    timeout_seconds: int = Field(
+        default=10, ge=1, description="Tiempo máximo de conexión y de cada operación."
+    )
+    bind_mode: LdapBindMode = Field(
+        default=LdapBindMode.SEARCH,
+        description=(
+            "search: busca el usuario con la cuenta de servicio y valida su contraseña con su DN. "
+            "direct: valida la contraseña con el DN de user_dn_template."
+        ),
+    )
+    user_dn_template: str | None = Field(
+        default=None,
+        description="Modo direct: uid={username},ou=usuarios,dc=… o {username}@dominio (AD).",
+    )
     bind_dn: str | None = Field(
         default=None,
         description="Cuenta de servicio: obligatoria en modo search; en direct, para leer grupos.",
     )
-    bind_password: SecretStr | None = None
-    user_search_base: str = ""
+    bind_password: SecretStr | None = Field(
+        default=None, description="Contraseña de la cuenta de servicio."
+    )
+    user_search_base: str = Field(
+        default="", description="DN desde el que se buscan los usuarios (obligatorio con LDAP)."
+    )
     user_search_filter: str = Field(
         default="(uid={username})",
         description="AD: (sAMAccountName={username}) o (userPrincipalName={username}).",
     )
-    display_name_attribute: str = "cn"
-    email_attribute: str = "mail"
+    display_name_attribute: str = Field(
+        default="cn", description="Atributo con el nombre a mostrar (AD: displayName)."
+    )
+    email_attribute: str = Field(default="mail", description="Atributo con el correo.")
     extra_attributes: CommaList = Field(
         default_factory=list,
         description="Atributos que se guardan en el usuario (p. ej. para reglas de fila).",
@@ -152,12 +188,19 @@ class LdapSettings(BaseModel):
     group_search_base: str | None = Field(
         default=None, description="Sin valor no se leen grupos (ni se sincronizan roles)."
     )
-    group_filter: str = (
-        "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=group))"
+    group_filter: str = Field(
+        default="(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=group))",
+        description="Filtro de los objetos que son grupos.",
     )
-    group_member_attribute: str = "member"
-    group_name_attribute: str = "cn"
-    nested_groups: bool = Field(default=True, description="Incluir grupos de grupos.")
+    group_member_attribute: str = Field(
+        default="member", description="Atributo del grupo con los DN de sus miembros."
+    )
+    group_name_attribute: str = Field(
+        default="cn", description="Atributo con el nombre del grupo (el que se asocia a roles)."
+    )
+    nested_groups: bool = Field(
+        default=True, description="Incluir grupos de grupos (búsqueda recursiva, hasta 10 niveles)."
+    )
     ad_matching_rule_in_chain: bool = Field(
         default=False,
         description="AD: resolver grupos anidados en el servidor (LDAP_MATCHING_RULE_IN_CHAIN).",
@@ -166,7 +209,8 @@ class LdapSettings(BaseModel):
         default=None, description="Solo pueden entrar los miembros de este grupo (DN o nombre)."
     )
     auto_create_users: bool = Field(
-        default=True, description="Crear el usuario en el primer acceso."
+        default=True,
+        description="Alta automática en el primer acceso; si no, hay que darlos de alta antes.",
     )
 
     @model_validator(mode="before")
@@ -201,7 +245,10 @@ class SecretsSettings(BaseModel):
     ``cuadro-mando-db rotate-secrets``; después se puede quitar la anterior.
     """
 
-    master_key: SecretStr | None = None
+    master_key: SecretStr | None = Field(
+        default=None,
+        description="Clave maestra: 32 bytes en base64 (openssl rand -base64 32).",
+    )
     master_key_file: Path | None = Field(
         default=None, description="Fichero con la clave maestra (p. ej. un secreto de Docker)."
     )
@@ -241,19 +288,25 @@ class StorageSettings(BaseModel):
     ``s3_ca_file`` y un proxy con ``s3_proxy`` (no se usan las variables ``HTTPS_PROXY``).
     """
 
-    backend: StorageBackend = StorageBackend.LOCAL
+    backend: StorageBackend = Field(
+        default=StorageBackend.LOCAL, description="local (directorio o volumen) o s3."
+    )
     path: Path = Field(
         default=Path("data/datasets"), description="Directorio de los datasets (backend local)."
     )
-    s3_bucket: str | None = None
+    s3_bucket: str | None = Field(default=None, description="Bucket (obligatorio con s3).")
     s3_prefix: str = Field(default="datasets", description="Prefijo de las claves en el bucket.")
     s3_endpoint: str | None = Field(
         default=None, description="Host[:puerto] de un servicio compatible (sin esquema)."
     )
-    s3_scheme: str = Field(default="https", pattern="^https?$")
-    s3_region: str | None = None
-    s3_access_key: SecretStr | None = None
-    s3_secret_key: SecretStr | None = None
+    s3_scheme: str = Field(
+        default="https", pattern="^https?$", description="https o http (con s3_endpoint)."
+    )
+    s3_region: str | None = Field(default=None, description="Región (p. ej. eu-west-1).")
+    s3_access_key: SecretStr | None = Field(
+        default=None, description="Clave de acceso (sin ella, la cadena estándar de AWS)."
+    )
+    s3_secret_key: SecretStr | None = Field(default=None, description="Clave secreta.")
     s3_ca_file: Path | None = Field(default=None, description="CA en PEM para el endpoint.")
     s3_proxy: str | None = Field(
         default=None, description="Proxy HTTP(S), p. ej. http://proxy:3128"
@@ -281,7 +334,9 @@ class DatasetsSettings(BaseModel):
     duckdb_memory_limit: str = Field(
         default="1GB", pattern=r"^\d+(\.\d+)?\s*[KMGT]i?B$", description="Memoria de DuckDB."
     )
-    duckdb_threads: int = Field(default=2, ge=1, le=64)
+    duckdb_threads: int = Field(
+        default=2, ge=1, le=64, description="Hilos de DuckDB por consulta sobre un dataset."
+    )
     write_row_group_size: int = Field(
         default=100_000, ge=1000, description="Filas por grupo en los ficheros Parquet."
     )
@@ -376,6 +431,11 @@ _LIMITS = {
 }
 
 
+def _by_policy(name: str) -> str:
+    strict, local = _LIMITS[LlmDataPolicy.STRICT][name], _LIMITS[LlmDataPolicy.LOCAL][name]
+    return f" Sin valor, el de la política: {strict} (strict) o {local} (local)."
+
+
 class LlmSettings(BaseModel):
     """Funciones con LLM a través de un proxy LiteLLM (API compatible con OpenAI).
 
@@ -396,9 +456,13 @@ class LlmSettings(BaseModel):
         default=None, description="Modelo del asistente de cuadros de mando."
     )
     model_analysis: str | None = Field(default=None, description="Modelo del análisis de datos.")
-    timeout_seconds: float = Field(default=120, gt=0, le=1800)
+    timeout_seconds: float = Field(
+        default=120, gt=0, le=1800, description="Tiempo máximo de una respuesta del LLM."
+    )
     max_tokens: int = Field(default=2000, ge=1, le=200_000, description="Tokens de respuesta.")
-    temperature: float = Field(default=0.2, ge=0, le=2)
+    temperature: float = Field(
+        default=0.2, ge=0, le=2, description="Temperatura: más baja, respuestas más deterministas."
+    )
     proxy: str | None = Field(
         default=None, description="Proxy HTTP(S) solo para el LLM, p. ej. http://proxy:3128"
     )
@@ -413,19 +477,29 @@ class LlmSettings(BaseModel):
         ),
     )
     sample_rows: int | None = Field(
-        default=None, ge=0, le=1000, description="Filas de muestra del análisis de un dataset."
+        default=None,
+        ge=0,
+        le=1000,
+        description="Filas de muestra del análisis de un dataset." + _by_policy("sample_rows"),
     )
     component_rows: int | None = Field(
-        default=None, ge=1, le=5000, description="Filas por componente al analizar un cuadro."
+        default=None,
+        ge=1,
+        le=5000,
+        description="Filas por componente al analizar un cuadro." + _by_policy("component_rows"),
     )
     example_values: int | None = Field(
         default=None,
         ge=0,
         le=20,
-        description="Valores de ejemplo por columna en los asistentes (solo en modo local).",
+        description="Valores de ejemplo por columna en los asistentes (solo en modo local)."
+        + _by_policy("example_values"),
     )
     context_chars: int | None = Field(
-        default=None, ge=1000, le=1_000_000, description="Tamaño máximo del contexto del análisis."
+        default=None,
+        ge=1000,
+        le=1_000_000,
+        description="Tamaño máximo del contexto del análisis." + _by_policy("context_chars"),
     )
 
     @model_validator(mode="after")
@@ -480,7 +554,11 @@ class WorkerSettings(BaseModel):
     lock_seconds: int = Field(
         default=60, ge=10, description="Validez del cerrojo del planificador (instancia única)."
     )
-    queue: str = Field(default="consultas", pattern=r"^[a-z0-9_-]+$")
+    queue: str = Field(
+        default="consultas",
+        pattern=r"^[a-z0-9_-]+$",
+        description="Cola de Redis (una distinta por instalación si comparten Redis).",
+    )
 
 
 class ConnectionsSettings(BaseModel):
@@ -489,19 +567,27 @@ class ConnectionsSettings(BaseModel):
     test_timeout_seconds: int = Field(
         default=10, ge=1, le=120, description="Tiempo máximo de «probar conexión»."
     )
-    connect_timeout_seconds: int = Field(default=15, ge=1, le=300)
+    connect_timeout_seconds: int = Field(
+        default=15, ge=1, le=300, description="Tiempo máximo para conectar con una fuente."
+    )
     query_timeout_seconds: int = Field(
         default=600, ge=1, description="Tiempo máximo de una consulta (por defecto)."
     )
     max_rows: int = Field(
-        default=5_000_000, ge=1, description="Filas como máximo de un resultado (por defecto)."
+        default=5_000_000,
+        ge=1,
+        description="Filas como máximo de un resultado (por defecto); se marca como truncado.",
     )
-    fetch_batch_size: int = Field(default=10_000, ge=100, le=1_000_000)
+    fetch_batch_size: int = Field(
+        default=10_000, ge=100, le=1_000_000, description="Filas que se leen de la fuente por lote."
+    )
     pool_max_size: int = Field(
         default=4, ge=1, le=100, description="Consultas simultáneas por conexión (por defecto)."
     )
     pool_acquire_timeout_seconds: float = Field(
-        default=30, ge=0, description="Espera máxima por una conexión libre."
+        default=30,
+        ge=0,
+        description="Espera máxima por una conexión libre (después, 503 connection_busy).",
     )
     pool_idle_seconds: float = Field(
         default=300, ge=0, description="Se cierran las conexiones inactivas más tiempo."
@@ -528,9 +614,16 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    environment: Environment = Environment.PRODUCTION
-    log_level: str = "INFO"
-    log_format: LogFormat = LogFormat.JSON
+    environment: Environment = Field(
+        default=Environment.PRODUCTION,
+        description="En production se ocultan /api/docs y las cookies son solo HTTPS.",
+    )
+    log_level: str = Field(
+        default="INFO", description="DEBUG, INFO, WARNING o ERROR (los logs van a la salida)."
+    )
+    log_format: LogFormat = Field(
+        default=LogFormat.JSON, description="json (una línea por evento) o console (legible)."
+    )
     api: ApiSettings = ApiSettings()
     database: DatabaseSettings = DatabaseSettings()
     redis: RedisSettings = RedisSettings()

@@ -44,29 +44,9 @@ Convenciones de la API:
 
 ## Configuración
 
-Variables de entorno con prefijo `CM_` (anidadas con `__`); también se lee un fichero `.env`.
-
-| Variable | Por defecto | Descripción |
-|---|---|---|
-| `CM_ENVIRONMENT` | `production` | `development`, `test` o `production` |
-| `CM_LOG_LEVEL` | `INFO` | Nivel de log |
-| `CM_LOG_FORMAT` | `json` | `json` o `console` |
-| `CM_API__HOST` / `CM_API__PORT` | `0.0.0.0` / `8000` | Dirección de escucha |
-| `CM_API__WORKERS` | `1` | Procesos de uvicorn |
-| `CM_API__ROOT_PATH` | | Subruta si se publica tras un proxy inverso |
-| `CM_REDIS__URL` | `redis://localhost:6379/0` | Redis |
-| `CM_DATABASE__*` | | BBDD interna, ver [docs/bbdd-interna.md](../docs/bbdd-interna.md) |
-| `CM_AUTH__INITIAL_ADMIN_USERNAME` | `admin` | Superusuario local que se crea al arrancar si no existe |
-| `CM_AUTH__INITIAL_ADMIN_PASSWORD` | | Su contraseña inicial; tendrá que cambiarla en el primer acceso. Sin valor no se crea |
-| `CM_AUTH__SESSION_IDLE_MINUTES` | `120` | La sesión caduca tras este tiempo sin actividad |
-| `CM_AUTH__SESSION_MAX_HOURS` | `12` | Duración máxima de una sesión |
-| `CM_AUTH__COOKIE_SECURE` | sí en `production` | Cookies solo por HTTPS |
-| `CM_AUTH__PASSWORD_MIN_LENGTH` | `12` | Longitud mínima de las contraseñas locales |
-| `CM_AUTH__PASSWORD_MIN_CLASSES` | `3` | Tipos de carácter exigidos (minúsculas, mayúsculas, dígitos, otros) |
-| `CM_AUTH__MAX_FAILED_LOGINS` | `5` | Intentos fallidos seguidos antes de bloquear la cuenta |
-| `CM_AUTH__LOCKOUT_MINUTES` | `15` | Duración del bloqueo; un superusuario puede desbloquearla antes |
-| `CM_AUTH__API_TOKEN_MAX_DAYS` | `365` | Caducidad máxima de los tokens de API |
-| `CM_LDAP__*` | | LDAP / Active Directory, ver [más abajo](#ldap--active-directory) |
+Variables de entorno con prefijo `CM_` (anidadas con `__`); también se lee un fichero `.env`. Todas
+están en la [referencia de configuración](../docs/configuracion.md), que se genera desde
+`config.py` (`make docs-config`): al añadir o cambiar un ajuste, ponle `description=` y regenérala.
 
 ## Autenticación
 
@@ -101,27 +81,8 @@ Con `CM_LDAP__ENABLED=true`, quien no existe como usuario local se valida contra
 usuarios locales se validan siempre en local, aunque existan también en el directorio, así que el
 administrador local sigue entrando si el directorio cae (en ese caso el login LDAP responde 503).
 
-| Variable | Por defecto | Descripción |
-|---|---|---|
-| `CM_LDAP__URLS` | | `ldaps://…` o `ldap://…`, separadas por comas; las siguientes son de respaldo |
-| `CM_LDAP__START_TLS` | `false` | StartTLS sobre `ldap://` |
-| `CM_LDAP__CA_FILE` | CAs del sistema | CA que firma el certificado del servidor |
-| `CM_LDAP__TLS_VERIFY` | `true` | Desactivar solo en pruebas |
-| `CM_LDAP__TIMEOUT_SECONDS` | `10` | Tiempo máximo de conexión y respuesta |
-| `CM_LDAP__BIND_MODE` | `search` | `search`: cuenta de servicio, búsqueda del usuario y bind con su DN. `direct`: bind con `USER_DN_TEMPLATE` |
-| `CM_LDAP__BIND_DN` / `CM_LDAP__BIND_PASSWORD` | | Cuenta de servicio (obligatoria en `search`; en `direct`, si se indica, se usa para leer los grupos) |
-| `CM_LDAP__USER_DN_TEMPLATE` | | Modo `direct`: `uid={username},ou=usuarios,dc=…` o, en AD, `{username}@empresa.local` |
-| `CM_LDAP__USER_SEARCH_BASE` | | Base donde están los usuarios |
-| `CM_LDAP__USER_SEARCH_FILTER` | `(uid={username})` | En AD, `(sAMAccountName={username})` |
-| `CM_LDAP__DISPLAY_NAME_ATTRIBUTE` / `CM_LDAP__EMAIL_ATTRIBUTE` | `cn` / `mail` | Atributos de nombre y correo |
-| `CM_LDAP__EXTRA_ATTRIBUTES` | | Atributos que se guardan en el usuario (p. ej. `department`), para reglas de fila |
-| `CM_LDAP__GROUP_SEARCH_BASE` | | Base de los grupos; sin valor no se leen grupos |
-| `CM_LDAP__GROUP_FILTER` | `groupOfNames`, `groupOfUniqueNames` o `group` | Filtro de los objetos grupo |
-| `CM_LDAP__GROUP_MEMBER_ATTRIBUTE` / `CM_LDAP__GROUP_NAME_ATTRIBUTE` | `member` / `cn` | Atributos de miembro y nombre del grupo |
-| `CM_LDAP__NESTED_GROUPS` | `true` | Incluye los grupos de los grupos (búsqueda recursiva, hasta 10 niveles) |
-| `CM_LDAP__AD_MATCHING_RULE_IN_CHAIN` | `false` | AD: resuelve los anidados en el servidor (`LDAP_MATCHING_RULE_IN_CHAIN`), más eficiente |
-| `CM_LDAP__REQUIRED_GROUP` | | Solo entran los miembros de este grupo (DN o nombre) |
-| `CM_LDAP__AUTO_CREATE_USERS` | `true` | Alta automática en el primer acceso; si no, un administrador debe darlos de alta antes |
+Las variables `CM_LDAP__*` y ejemplos para Active Directory y OpenLDAP están en la
+[referencia de configuración](../docs/configuracion.md#ldap--active-directory).
 
 - **Roles**: cada rol puede tener grupos LDAP (DN o nombre, sin distinguir mayúsculas). En cada
   acceso, los roles con grupos se conceden o quitan según la pertenencia; los roles sin grupos se
@@ -249,17 +210,9 @@ Tipos homogéneos en Arrow (detalle en `connectors/types.py`):
 | Texto, CLOB, JSON, UUID… | `string` |
 | BLOB, RAW, bytea | `binary` |
 
-Límites (por defecto de la instalación; cada conexión puede fijar los suyos en la UI):
-
-| Variable | Por defecto | Descripción |
-|---|---|---|
-| `CM_CONNECTIONS__POOL_MAX_SIZE` | 4 | Consultas simultáneas por conexión |
-| `CM_CONNECTIONS__POOL_ACQUIRE_TIMEOUT_SECONDS` | 30 | Espera por un hueco (después, 503 `connection_busy`) |
-| `CM_CONNECTIONS__POOL_IDLE_SECONDS` | 300 | Cierre de conexiones inactivas |
-| `CM_CONNECTIONS__QUERY_TIMEOUT_SECONDS` | 600 | Tiempo máximo de una consulta |
-| `CM_CONNECTIONS__MAX_ROWS` | 5 000 000 | Filas como máximo (el resultado se marca como truncado) |
-| `CM_CONNECTIONS__FETCH_BATCH_SIZE` | 10 000 | Filas por lote |
-| `CM_CONNECTIONS__CONNECT_TIMEOUT_SECONDS` | 15 | Tiempo máximo para conectar |
+Los límites por defecto de la instalación (consultas simultáneas, tiempos, filas…) son las
+variables [`CM_CONNECTIONS__*`](../docs/configuracion.md#conexiones-a-las-fuentes-de-datos); cada
+conexión puede fijar los suyos en la UI.
 
 `connections.pool_for()` da el pool de una conexión (se sustituye si cambian sus parámetros y se
 descarta al modificarla) y `connections.query_limits()`, sus límites.
