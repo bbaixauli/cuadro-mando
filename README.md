@@ -4,6 +4,8 @@ Aplicación de cuadros de mando y explotación de información: conexión a BBDD
 MariaDB/MySQL, consultas SQL gobernadas por roles con ejecución planificada, cuadros de mando con filtros
 globales, descargas CSV/Excel/JSON y API.
 
+- Manual de despliegue (instalación, producción, copias, actualización): [docs/manual-despliegue.md](docs/manual-despliegue.md)
+- Manual de administración (usuarios, permisos, conexiones, seguridad de datos): [docs/manual-administracion.md](docs/manual-administracion.md)
 - Referencia de configuración (variables `CM_*`): [docs/configuracion.md](docs/configuracion.md)
 - Errores conocidos y diagnóstico: [docs/errores-conocidos.md](docs/errores-conocidos.md)
 - Análisis y arquitectura: [docs/analisis-arquitectura.md](docs/analisis-arquitectura.md)

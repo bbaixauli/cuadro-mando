@@ -112,9 +112,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path.rstrip("/") == "/v1/models":
-            self._send(
-                200, {"object": "list", "data": [{"id": "e2e", "object": "model"}]}
-            )
+            self._send(200, {"object": "list", "data": [{"id": "e2e", "object": "model"}]})
         else:
             self._send(200, {"status": "ok"})
 
