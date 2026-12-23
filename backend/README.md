@@ -130,6 +130,14 @@ administrador local sigue entrando si el directorio cae (en ese caso el login LD
 - **Seguridad**: se rechazan contraseñas vacías (serían un bind anónimo), los nombres de usuario solo
   admiten `A-Z a-z 0-9 . _ @ -` y los valores se escapan en los filtros. Los intentos fallidos
   bloquean la cuenta igual que con los usuarios locales.
+- **Probar LDAP** (Usuarios o Roles → «Probar LDAP», o `POST /api/v1/ldap/test` con
+  `users.manage` o `roles.manage`): revisa por pasos la configuración (contraseñas sin cifrar, CA,
+  grupos), cada servidor de `CM_LDAP__URLS` (DNS, TCP, TLS y rootDSE; si uno falla y otro responde,
+  queda como aviso), la cuenta de servicio y las bases de búsqueda. Con un usuario, también su DN (si
+  el filtro no lo encuentra, prueba `uid`, `sAMAccountName`, `userPrincipalName`, `cn` y `mail` y
+  dice con cuál aparece), la contraseña si se indica (con los subcódigos de AD: 52e, 533, 775…),
+  sus grupos, el grupo requerido y los roles que recibiría. No inicia sesión, no crea el usuario y no
+  guarda la contraseña; queda auditado como `ldap.test`.
 - **Diagnóstico de un login que falla**: `docker compose logs api` (en Windows, filtra con `| findstr /i "ldap login_fallido"`).
   Antes de nada, comprueba que la configuración llega: `docker compose exec api env` debe mostrar las `CM_LDAP__*`.
 

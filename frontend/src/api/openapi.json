@@ -2000,6 +2000,68 @@
         }
       }
     },
+    "/api/v1/ldap/test": {
+      "post": {
+        "tags": [
+          "ldap"
+        ],
+        "summary": "Probar LDAP",
+        "description": "Revisa por pasos la configuración LDAP (``CM_LDAP__*``): servidores (DNS, TCP, TLS, LDAP), cuenta de servicio, bases de búsqueda y, con un usuario, su DN, contraseña, grupos, grupo requerido y los roles que recibiría. Cada paso trae, si falla, una pista de qué revisar. No inicia sesión ni crea el usuario. Queda auditado (sin la contraseña).",
+        "operationId": "test_ldap_api_v1_ldap_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LdapTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdapTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/whoami": {
       "get": {
         "tags": [
@@ -11399,7 +11461,8 @@
           "api.call",
           "audit.export",
           "audit.purge",
-          "llm.request"
+          "llm.request",
+          "ldap.test"
         ],
         "title": "AuditAction"
       },
@@ -14214,6 +14277,141 @@
           "ldap_enabled"
         ],
         "title": "InfoResponse"
+      },
+      "LdapTest": {
+        "properties": {
+          "username": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username",
+            "description": "Usuario que buscar en el directorio (opcional)."
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password",
+            "description": "Contraseña del usuario (opcional): sin ella no se comprueba. No se guarda."
+          }
+        },
+        "type": "object",
+        "title": "LdapTest"
+      },
+      "LdapTestResult": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepOut"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LdapTestUser"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "duration_ms",
+          "steps",
+          "user"
+        ],
+        "title": "LdapTestResult"
+      },
+      "LdapTestUser": {
+        "properties": {
+          "dn": {
+            "type": "string",
+            "title": "Dn"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "attributes": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Attributes"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Groups",
+            "description": "Nombres de los grupos (con anidados)."
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles",
+            "description": "Roles que recibiría por sus grupos."
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists",
+            "description": "Ya tiene usuario en la aplicación."
+          }
+        },
+        "type": "object",
+        "required": [
+          "dn",
+          "display_name",
+          "email",
+          "attributes",
+          "groups",
+          "roles",
+          "exists"
+        ],
+        "title": "LdapTestUser"
       },
       "LlmAccessIn": {
         "properties": {

@@ -94,24 +94,26 @@ def _first(entry_attrs: dict[str, list[object]], name: str) -> str | None:
     return values[0] if values else None
 
 
+def ldap_server(url: str, settings: LdapSettings) -> Server:
+    """Servidor de ``ldap3`` para una URL, con el TLS de la configuración."""
+    tls = Tls(
+        validate=ssl.CERT_REQUIRED if settings.tls_verify else ssl.CERT_NONE,
+        ca_certs_file=str(settings.ca_file) if settings.ca_file else None,
+        version=ssl.PROTOCOL_TLS_CLIENT,
+    )
+    return Server(
+        url,
+        use_ssl=url.lower().startswith("ldaps://"),
+        tls=tls,
+        get_info=NONE,
+        connect_timeout=settings.timeout_seconds,
+    )
+
+
 class LdapAuthenticator:
     def __init__(self, settings: LdapSettings) -> None:
         self.settings = settings
-        tls = Tls(
-            validate=ssl.CERT_REQUIRED if settings.tls_verify else ssl.CERT_NONE,
-            ca_certs_file=str(settings.ca_file) if settings.ca_file else None,
-            version=ssl.PROTOCOL_TLS_CLIENT,
-        )
-        self._servers = [
-            Server(
-                url,
-                use_ssl=url.lower().startswith("ldaps://"),
-                tls=tls,
-                get_info=NONE,
-                connect_timeout=settings.timeout_seconds,
-            )
-            for url in settings.urls
-        ]
+        self._servers = [ldap_server(url, settings) for url in settings.urls]
 
     # --- Conexiones ---
 
@@ -176,13 +178,13 @@ class LdapAuthenticator:
                 raise LdapUnavailableError
             yield conn
 
-    # --- Búsquedas ---
+    # --- Búsquedas (también las usa el diagnóstico) ---
 
     def _attributes(self) -> list[str]:
         s = self.settings
         return sorted({s.display_name_attribute, s.email_attribute, *s.extra_attributes})
 
-    def _find_user(
+    def find_user(
         self, conn: Connection, username: str, *, dn: str | None = None
     ) -> tuple[str, dict[str, list[object]]] | None:
         """Entrada del usuario: búsqueda por filtro o, con ``dn``, lectura de esa entrada."""
@@ -204,7 +206,7 @@ class LdapAuthenticator:
             return None
         return entries[0]["dn"], dict(entries[0]["attributes"])
 
-    def _groups(self, conn: Connection, user_dn: str) -> frozenset[LdapGroup]:
+    def groups(self, conn: Connection, user_dn: str) -> frozenset[LdapGroup]:
         s = self.settings
         if not s.group_search_base:
             return frozenset()
@@ -242,7 +244,7 @@ class LdapAuthenticator:
             groups.append(LdapGroup(dn=entry["dn"], name=name))
         return groups
 
-    def _user(
+    def make_user(
         self, username: str, dn: str, attrs: dict[str, list[object]], groups: frozenset[LdapGroup]
     ) -> LdapUser:
         s = self.settings
@@ -268,7 +270,7 @@ class LdapAuthenticator:
 
     def _authenticate_search(self, username: str, password: str) -> LdapUser | None:
         with self._service() as service:
-            found = self._find_user(service, username)
+            found = self.find_user(service, username)
             if found is None:
                 s = self.settings
                 log.warning(
@@ -282,7 +284,7 @@ class LdapAuthenticator:
             with self._bind(dn, password) as conn:
                 if conn is None:
                     return None
-            return self._user(username, dn, attrs, self._groups(service, dn))
+            return self.make_user(username, dn, attrs, self.groups(service, dn))
 
     def _authenticate_direct(self, username: str, password: str) -> LdapUser | None:
         template = _required(self.settings.user_dn_template, "user_dn_template")
@@ -291,14 +293,14 @@ class LdapAuthenticator:
         with self._bind(bind_dn, password) as conn:
             if conn is None:
                 return None
-            found = self._find_user(conn, username, dn=bind_dn if is_dn else None)
+            found = self.find_user(conn, username, dn=bind_dn if is_dn else None)
             if found is None:
                 log.warning("ldap_usuario_no_encontrado_tras_bind", username=username)
                 return None
             dn, attrs = found
             if self.settings.bind_dn and self.settings.bind_password:
                 with self._service() as service:
-                    groups = self._groups(service, dn)
+                    groups = self.groups(service, dn)
             else:
-                groups = self._groups(conn, dn)
-            return self._user(username, dn, attrs, groups)
+                groups = self.groups(conn, dn)
+            return self.make_user(username, dn, attrs, groups)

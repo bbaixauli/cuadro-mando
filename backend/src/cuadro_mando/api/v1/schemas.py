@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from cuadro_mando.auth.service import is_locked
 from cuadro_mando.db.models import User
 from cuadro_mando.db.types import utcnow
+from cuadro_mando.diagnostics import Step, StepStatus
 
 
 class RoleRef(BaseModel):
@@ -63,3 +65,29 @@ DisplayName = Field(min_length=1, max_length=200)
 Password = Field(min_length=1, max_length=256)
 
 __all__ = ["DisplayName", "EmailStr", "Page", "Password", "RoleRef", "UserOut", "Username"]
+
+
+class StepOut(BaseModel):
+    """Paso de un diagnóstico (DNS, TCP, TLS, servidor, autenticación…)."""
+
+    key: str
+    title: str
+    status: StepStatus
+    message: str
+    hint: str | None = Field(description="Causa probable y qué revisar, si se reconoce.")
+    code: str | None = Field(description="Error reconocido (p. ej. ORA-01017, TLS-CA).")
+    duration_ms: int
+    detail: dict[str, Any] = Field(description="Datos del paso (p. ej. el certificado TLS).")
+
+    @classmethod
+    def of(cls, step: Step) -> StepOut:
+        return cls(
+            key=step.key,
+            title=step.title,
+            status=step.status,
+            message=step.message,
+            hint=step.hint,
+            code=step.code,
+            duration_ms=step.duration_ms,
+            detail=step.detail,
+        )

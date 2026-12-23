@@ -354,6 +354,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ldap/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probar LDAP
+         * @description Revisa por pasos la configuración LDAP (``CM_LDAP__*``): servidores (DNS, TCP, TLS, LDAP), cuenta de servicio, bases de búsqueda y, con un usuario, su DN, contraseña, grupos, grupo requerido y los roles que recibiría. Cada paso trae, si falla, una pista de qué revisar. No inicia sesión ni crea el usuario. Queda auditado (sin la contraseña).
+         */
+        post: operations["test_ldap_api_v1_ldap_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/whoami": {
         parameters: {
             query?: never;
@@ -1744,7 +1764,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request";
+        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request" | "ldap.test";
         /** AuditCatalog */
         AuditCatalog: {
             /** Actions */
@@ -2776,6 +2796,57 @@ export interface components {
             environment: string;
             /** Ldap Enabled */
             ldap_enabled: boolean;
+        };
+        /** LdapTest */
+        LdapTest: {
+            /**
+             * Username
+             * @description Usuario que buscar en el directorio (opcional).
+             */
+            username?: string | null;
+            /**
+             * Password
+             * @description Contraseña del usuario (opcional): sin ella no se comprueba. No se guarda.
+             */
+            password?: string | null;
+        };
+        /** LdapTestResult */
+        LdapTestResult: {
+            /** Ok */
+            ok: boolean;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Steps */
+            steps: components["schemas"]["StepOut"][];
+            user: components["schemas"]["LdapTestUser"] | null;
+        };
+        /** LdapTestUser */
+        LdapTestUser: {
+            /** Dn */
+            dn: string;
+            /** Display Name */
+            display_name: string;
+            /** Email */
+            email: string | null;
+            /** Attributes */
+            attributes: {
+                [key: string]: string[];
+            };
+            /**
+             * Groups
+             * @description Nombres de los grupos (con anidados).
+             */
+            groups: string[];
+            /**
+             * Roles
+             * @description Roles que recibiría por sus grupos.
+             */
+            roles: string[];
+            /**
+             * Exists
+             * @description Ya tiene usuario en la aplicación.
+             */
+            exists: boolean;
         };
         /** LlmAccessIn */
         LlmAccessIn: {
@@ -5815,6 +5886,57 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_ldap_api_v1_ldap_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LdapTest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapTestResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

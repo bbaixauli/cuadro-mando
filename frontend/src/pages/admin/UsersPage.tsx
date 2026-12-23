@@ -27,6 +27,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LdapTestButton } from './LdapTest'
 import { useNavigate } from 'react-router'
 import { type User, useMe } from '../../api/auth'
 import { useUnlockUser, useUsers } from '../../api/users'
@@ -76,6 +77,7 @@ export function UsersPage() {
       <Group justify="space-between">
         <Title order={2}>{t('users.title')}</Title>
         <Group gap="xs">
+          <LdapTestButton />
           <Button
             variant="default"
             leftSection={<IconRobot size={16} />}

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import ConflictError, ErrorResponse, NotFoundError
+from cuadro_mando.api.v1.schemas import StepOut
 from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType, AuditResult
 from cuadro_mando.auth.deps import require
 from cuadro_mando.auth.permissions import Permission, Principal
@@ -34,7 +35,7 @@ from cuadro_mando.db.models import (
     ServerEngine,
     TlsMode,
 )
-from cuadro_mando.diagnostics import Step, StepStatus
+from cuadro_mando.diagnostics import StepStatus
 from cuadro_mando.diagnostics.databases import ProbeResult, diagnose_server, probe_connection
 
 log = structlog.get_logger(__name__)
@@ -280,32 +281,6 @@ class ConnectionTest(BaseModel):
     server_id: int
     credential_id: int
     default_schema: Annotated[str, Schema] | None = None
-
-
-class StepOut(BaseModel):
-    """Paso de un diagnóstico (DNS, TCP, TLS, servidor, autenticación…)."""
-
-    key: str
-    title: str
-    status: StepStatus
-    message: str
-    hint: str | None = Field(description="Causa probable y qué revisar, si se reconoce.")
-    code: str | None = Field(description="Error reconocido (p. ej. ORA-01017, TLS-CA).")
-    duration_ms: int
-    detail: dict[str, Any] = Field(description="Datos del paso (p. ej. el certificado TLS).")
-
-    @classmethod
-    def of(cls, step: Step) -> StepOut:
-        return cls(
-            key=step.key,
-            title=step.title,
-            status=step.status,
-            message=step.message,
-            hint=step.hint,
-            code=step.code,
-            duration_ms=step.duration_ms,
-            detail=step.detail,
-        )
 
 
 class ConnectionTestResult(BaseModel):
