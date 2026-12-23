@@ -290,7 +290,7 @@ function ImportModal({
         </Text>
         <FileInput
           label={t('tables.import.file')}
-          accept=".csv,.txt,.tsv,.xlsx,.xlsm"
+          accept=".csv,.txt,.tsv,.xlsx,.xlsm,.json"
           value={file}
           onChange={(f) => {
             run.reset()

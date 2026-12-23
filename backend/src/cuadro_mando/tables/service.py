@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -266,12 +267,14 @@ def read_file(
     """Filas del fichero (número de línea, valores por columna). La cabecera son los nombres o
     las etiquetas de las columnas."""
     lower = filename.lower()
+    if lower.endswith(".json"):
+        return read_json(content)
     if lower.endswith((".xlsx", ".xlsm")):
         header, body = _read_xlsx(content)
     elif lower.endswith((".csv", ".txt", ".tsv")):
         header, body = _read_csv(content)
     else:
-        raise FileFormatError("Formato no admitido: usa CSV o Excel (.xlsx)")
+        raise FileFormatError("Formato no admitido: usa CSV, Excel (.xlsx) o JSON")
     names = _map_header(header, spec)
     result = []
     for line, cells in body:
@@ -279,6 +282,30 @@ def read_file(
             continue  # filas vacías
         result.append((line, {names[i]: cells[i] if i < len(cells) else None for i in names}))
     return result
+
+
+def read_json(content: bytes) -> list[tuple[int, dict[str, Any]]]:
+    """Filas de un JSON: una lista de objetos (o ``{"rows": [...]}``), numeradas desde 1."""
+    try:
+        data = json.loads(content.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise FileFormatError("No es un JSON válido") from exc
+    if isinstance(data, dict) and isinstance(data.get("rows"), list):
+        data = data["rows"]
+    if not isinstance(data, list):
+        raise FileFormatError("El JSON debe ser una lista de objetos (una por fila)")
+    return numbered(data)
+
+
+def numbered(rows: Sequence[Any]) -> list[tuple[int, dict[str, Any]]]:
+    """Filas numeradas desde 1; un elemento que no es un objeto es un error de esa fila."""
+    bad = [i for i, r in enumerate(rows, start=1) if not isinstance(r, dict)]
+    if bad:
+        raise TableDataError(
+            "Cada fila debe ser un objeto con los valores por columna",
+            [{"row": i, "message": "no es un objeto"} for i in bad[:MAX_REPORTED_ERRORS]],
+        )
+    return list(enumerate(rows, start=1))
 
 
 def _map_header(header: Sequence[Any], spec: TableDefinition) -> dict[int, str]:

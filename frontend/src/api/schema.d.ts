@@ -1145,10 +1145,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Importar filas desde CSV o Excel
-         * @description La primera fila son los nombres (o etiquetas) de las columnas. Modos: `replace` (sustituye todas las filas), `append` (añade; una clave existente es un error) y `upsert` (añade o actualiza por clave). Todo o nada: con algún error no se importa nada y `detail.errors` indica la línea del fichero y el problema.
+         * Importar filas desde un fichero CSV, Excel o JSON
+         * @description CSV y Excel: la primera fila son los nombres (o etiquetas) de las columnas. JSON: una lista de objetos. Modos: `replace` (sustituye todas las filas), `append` (añade; una clave existente es un error) y `upsert` (añade o actualiza por clave). Todo o nada: con algún error no se carga nada y `detail.errors` indica la fila y el problema. Acepta tokens de API con ámbito `upload` (y permiso `edit` sobre la tabla). Las cargas a una misma tabla se aplican de una en una.
          */
         post: operations["import_table_api_v1_tables__table_id__import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tables/{table_id}/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cargar filas en JSON (API)
+         * @description Para integraciones que envían los datos directamente. Modos: `replace` (sustituye todas las filas), `append` (añade; una clave existente es un error) y `upsert` (añade o actualiza por clave). Todo o nada: con algún error no se carga nada y `detail.errors` indica la fila y el problema. Acepta tokens de API con ámbito `upload` (y permiso `edit` sobre la tabla). Las cargas a una misma tabla se aplican de una en una.
+         */
+        post: operations["load_table_api_v1_tables__table_id__load_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1280,7 +1300,7 @@ export interface components {
             /**
              * File
              * Format: binary
-             * @description Fichero CSV o Excel (.xlsx).
+             * @description Fichero CSV, Excel (.xlsx) o JSON.
              */
             file: string;
             /** @default upsert */
@@ -1849,6 +1869,23 @@ export interface components {
             environment: string;
             /** Ldap Enabled */
             ldap_enabled: boolean;
+        };
+        /** LoadIn */
+        LoadIn: {
+            /** @default append */
+            mode: components["schemas"]["ImportMode"];
+            /**
+             * Rows
+             * @description Filas: objetos con los valores por nombre de columna.
+             * @example [
+             *       {
+             *         "codigo": "V1",
+             *         "nombre": "Valencia",
+             *         "plazas": 12
+             *       }
+             *     ]
+             */
+            rows: unknown[];
         };
         /** LoginRequest */
         LoginRequest: {
@@ -9421,6 +9458,95 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_import_table_api_v1_tables__table_id__import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    load_table_api_v1_tables__table_id__load_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                table_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoadIn"];
             };
         };
         responses: {
