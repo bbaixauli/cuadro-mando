@@ -20,8 +20,8 @@ from cuadro_mando.api.errors import AppError, ErrorResponse, ForbiddenError, Not
 from cuadro_mando.auth.authz import accessible_object_ids, object_permissions
 from cuadro_mando.auth.deps import CurrentPrincipal
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principal
-from cuadro_mando.datasets.query import DatasetQuery, DatasetQueryError, run
-from cuadro_mando.datasets.security import row_policy
+from cuadro_mando.datasets.query import DataPolicyError, DatasetQuery, DatasetQueryError, run
+from cuadro_mando.datasets.security import data_policy
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import Dataset, DatasetKind, DatasetSnapshot, SnapshotStatus
 from cuadro_mando.queries.params import ColumnType
@@ -48,6 +48,28 @@ class NoSnapshotError(AppError):
 class InvalidDatasetQueryError(AppError):
     status_code = HTTPStatus.UNPROCESSABLE_ENTITY
     code = "invalid_dataset_query"
+
+
+class DataPolicyDeniedError(AppError):
+    status_code = HTTPStatus.FORBIDDEN
+    code = "data_policy"
+
+
+def query_error(exc: DatasetQueryError) -> AppError:
+    """Error de la API para una consulta no válida o que no respeta la seguridad de datos."""
+    if isinstance(exc, DataPolicyError):
+        return DataPolicyDeniedError(str(exc))
+    return InvalidDatasetQueryError(str(exc))
+
+
+class PolicyOut(BaseModel):
+    """Seguridad de datos que se aplica al usuario actual."""
+
+    row_filter: bool
+    """Si se le filtran filas."""
+    aggregation_required: bool
+    allowed_group_by: list[str] | None
+    min_group_size: int | None
 
 
 class DatasetColumn(BaseModel):
@@ -103,6 +125,8 @@ class DatasetOut(BaseModel):
     columns: list[DatasetColumn]
     """Columnas del snapshot actual, con la etiqueta y el formato definidos en la consulta."""
     permissions: list[ObjectPermission]
+    policy: PolicyOut | None = None
+    """Solo en ``GET /datasets/{id}``."""
 
 
 class DatasetResultOut(BaseModel):
@@ -188,7 +212,17 @@ def list_datasets(db: SessionDep, principal: CurrentPrincipal) -> list[DatasetOu
 @router.get("/{dataset_id}", response_model=DatasetOut, summary="Obtener un dataset")
 def get_dataset(dataset_id: int, db: SessionDep, principal: CurrentPrincipal) -> DatasetOut:
     dataset, granted = _get(db, principal, dataset_id, ObjectPermission.VIEW)
-    return _out(db, dataset, granted)
+    policy = data_policy(db, principal, dataset, granted)
+    out = _out(db, dataset, granted)
+    out.policy = PolicyOut(
+        row_filter=policy.row_filter is not None,
+        aggregation_required=policy.require_aggregation,
+        allowed_group_by=sorted(policy.allowed_group_by)
+        if policy.allowed_group_by is not None
+        else None,
+        min_group_size=policy.min_group_size,
+    )
+    return out
 
 
 @router.get(
@@ -234,11 +268,11 @@ def query_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     if snapshot is None or snapshot.path is None:
         raise NoSnapshotError
     storage: Storage = request.app.state.storage
-    policy = row_policy(db, principal, dataset, granted)
+    policy = data_policy(db, principal, dataset, granted)
     try:
         result = run(storage.dataset(snapshot.path), body, settings.datasets, policy)
     except DatasetQueryError as exc:
-        raise InvalidDatasetQueryError(str(exc)) from exc
+        raise query_error(exc) from exc
     meta = {c.name: c for c in _columns(dataset, snapshot)}
     return DatasetResultOut(
         columns=[

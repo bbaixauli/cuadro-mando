@@ -322,6 +322,21 @@ Con la seguridad de fila activa en un dataset (`PUT /api/v1/datasets/{id}/securi
   filtros como un `WHERE` más, con los valores enlazados.
 - Los cambios se auditan como `dataset.security`.
 
+### Reglas de agregación
+
+En la misma configuración (`aggregation_rules`), por rol o para todos: quien está sujeto a alguna
+solo puede consultar **datos agregados**.
+
+- Debe agrupar o agregar. Solo puede agrupar **y filtrar** por las columnas permitidas: filtrar por
+  otras permitiría aislar filas. Si no, 403 `data_policy`.
+- Con `min_group_size`, se omiten los grupos con menos filas (`HAVING count(*) >= n`).
+- Con varias reglas (varios roles) se aplica lo más permisivo: la unión de columnas y el menor
+  mínimo (ninguno si alguna regla no lo tiene).
+- Tiene las mismas exenciones que las reglas de fila y no depende de `row_security`. Se aplica
+  igual en consultas, descargas y API.
+- `GET /api/v1/datasets/{id}` incluye `policy`: lo que se aplica al usuario actual, para que la UI
+  se adapte.
+
 ## Descargas
 
 `POST /api/v1/datasets/{id}/export` (permiso `download`) exporta el resultado de una consulta

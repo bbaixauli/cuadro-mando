@@ -35,6 +35,7 @@ const security: Security = {
     { name: 'importe', type: 'decimal', label: 'Importe' },
   ],
   attributes: ['username', 'email', 'display_name', 'provincia'],
+  aggregation_rules: [],
 }
 
 const sharing = {
@@ -78,6 +79,18 @@ describe('seguridad de fila', () => {
     )
     await userEvent.click(screen.getByRole('combobox', { name: /^Roles exentos/ }))
     await userEvent.click(await screen.findByRole('option', { name: 'Dirección' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Añadir regla de agregación' }))
+    const agregacion = screen.getByRole('table', { name: 'Reglas de agregación' })
+    await userEvent.click(
+      within(agregacion).getByRole('combobox', { name: 'Columnas de la regla de agregación 1' }),
+    )
+    await userEvent.click(await screen.findByRole('option', { name: 'provincia' }))
+    await userEvent.type(
+      within(agregacion).getByRole('textbox', {
+        name: 'Tamaño mínimo de la regla de agregación 1',
+      }),
+      '5',
+    )
     await userEvent.click(screen.getByRole('button', { name: 'Guardar seguridad' }))
 
     expect(await screen.findByText('Seguridad guardada')).toBeInTheDocument()
@@ -95,6 +108,7 @@ describe('seguridad de fila', () => {
           values: ['100', '200'],
         },
       ],
+      aggregation_rules: [{ role_id: null, group_by: ['provincia'], min_group_size: 5 }],
     })
   })
 

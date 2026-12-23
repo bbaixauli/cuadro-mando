@@ -7,6 +7,7 @@ import {
   Group,
   Loader,
   MultiSelect,
+  NumberInput,
   SegmentedControl,
   Select,
   Stack,
@@ -21,7 +22,13 @@ import { IconDeviceFloppy, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { QueryDetail } from '../../api/savedQueries'
-import { type RowRuleIn, type Security, useSaveSecurity, useSecurity } from '../../api/security'
+import {
+  type AggRuleIn,
+  type RowRuleIn,
+  type Security,
+  useSaveSecurity,
+  useSecurity,
+} from '../../api/security'
 import { useSharing } from '../../api/sharing'
 import { errorMessage } from '../../app/errorMessage'
 
@@ -66,6 +73,9 @@ function SecurityForm({ datasetId, initial, roles }: FormProps) {
   const [enabled, setEnabled] = useState(initial.row_security)
   const [exempt, setExempt] = useState(initial.exempt_role_ids.map(String))
   const [rules, setRules] = useState<RowRuleIn[]>(initial.rules.map(({ id: _id, ...rule }) => rule))
+  const [aggRules, setAggRules] = useState<AggRuleIn[]>(
+    initial.aggregation_rules.map(({ id: _id, ...rule }) => rule),
+  )
   const columns = initial.columns.map((c) => ({ value: c.name, label: c.label || c.name }))
   const roleOptions = [{ value: ALL, label: t('security.allUsers') }, ...roles]
 
@@ -74,7 +84,12 @@ function SecurityForm({ datasetId, initial, roles }: FormProps) {
 
   const submit = () =>
     save.mutate(
-      { row_security: enabled, exempt_role_ids: exempt.map(Number), rules },
+      {
+        row_security: enabled,
+        exempt_role_ids: exempt.map(Number),
+        rules,
+        aggregation_rules: aggRules,
+      },
       { onSuccess: () => notifications.show({ color: 'green', message: t('security.saved') }) },
     )
 
@@ -181,18 +196,102 @@ function SecurityForm({ datasetId, initial, roles }: FormProps) {
             ))}
           </Table.Tbody>
         </Table>
+        <Button
+          variant="subtle"
+          leftSection={<IconPlus size={16} />}
+          onClick={() =>
+            setRules([
+              ...rules,
+              { role_id: null, column: '', source: 'attribute', attribute: 'username' },
+            ])
+          }
+        >
+          {t('security.addRule')}
+        </Button>
+
+        <Title order={5} mt="md">
+          {t('security.aggregation.title')}
+        </Title>
+        <Text size="sm" c="dimmed">
+          {t('security.aggregation.help')}
+        </Text>
+        <Table aria-label={t('security.aggregation.title')}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t('security.columns.role')}</Table.Th>
+              <Table.Th>{t('security.aggregation.groupBy')}</Table.Th>
+              <Table.Th>{t('security.aggregation.minGroupSize')}</Table.Th>
+              <Table.Th />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {aggRules.map((rule, i) => (
+              <Table.Tr key={i}>
+                <Table.Td>
+                  <Select
+                    aria-label={t('security.aggregation.role', { n: i + 1 })}
+                    data={roleOptions}
+                    value={rule.role_id == null ? ALL : String(rule.role_id)}
+                    onChange={(v) =>
+                      setAggRules(
+                        aggRules.map((r, j) =>
+                          j === i ? { ...r, role_id: !v || v === ALL ? null : Number(v) } : r,
+                        ),
+                      )
+                    }
+                    allowDeselect={false}
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <MultiSelect
+                    aria-label={t('security.aggregation.columns', { n: i + 1 })}
+                    data={columns}
+                    value={rule.group_by ?? []}
+                    onChange={(v) =>
+                      setAggRules(aggRules.map((r, j) => (j === i ? { ...r, group_by: v } : r)))
+                    }
+                    searchable
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <NumberInput
+                    aria-label={t('security.aggregation.size', { n: i + 1 })}
+                    value={rule.min_group_size ?? ''}
+                    onChange={(v) =>
+                      setAggRules(
+                        aggRules.map((r, j) =>
+                          j === i
+                            ? { ...r, min_group_size: typeof v === 'number' && v >= 2 ? v : null }
+                            : r,
+                        ),
+                      )
+                    }
+                    min={2}
+                    placeholder={t('security.aggregation.noMinimum')}
+                    w={120}
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <ActionIcon
+                    variant="subtle"
+                    color="red"
+                    aria-label={t('security.aggregation.remove', { n: i + 1 })}
+                    onClick={() => setAggRules(aggRules.filter((_, j) => j !== i))}
+                  >
+                    <IconTrash size={16} />
+                  </ActionIcon>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
         <Group justify="space-between">
           <Button
             variant="subtle"
             leftSection={<IconPlus size={16} />}
-            onClick={() =>
-              setRules([
-                ...rules,
-                { role_id: null, column: '', source: 'attribute', attribute: 'username' },
-              ])
-            }
+            onClick={() => setAggRules([...aggRules, { role_id: null, group_by: [] }])}
           >
-            {t('security.addRule')}
+            {t('security.aggregation.add')}
           </Button>
           <Button
             leftSection={<IconDeviceFloppy size={16} />}

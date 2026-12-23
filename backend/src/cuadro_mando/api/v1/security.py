@@ -19,9 +19,15 @@ from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
 from cuadro_mando.auth.deps import CurrentPrincipal
 from cuadro_mando.auth.permissions import ObjectPermission
 from cuadro_mando.datasets.query import MAX_VALUES
-from cuadro_mando.datasets.security import BUILTIN_ATTRIBUTES, exempt_role_ids, rules
+from cuadro_mando.datasets.security import (
+    BUILTIN_ATTRIBUTES,
+    agg_rules,
+    exempt_role_ids,
+    rules,
+)
 from cuadro_mando.db.models import (
     Dataset,
+    DatasetAggRule,
     DatasetRowRule,
     Role,
     RowRuleSource,
@@ -68,16 +74,35 @@ class RowRuleOut(RowRuleIn):
     id: int
 
 
+ColumnRef = Annotated[str, Field(min_length=1, max_length=200)]
+
+
+class AggRuleIn(BaseModel):
+    role_id: int | None = Field(default=None, description="Rol; `null`: todos los usuarios.")
+    group_by: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=200)]], Field(max_length=50)
+    ] = Field(default=[], description="Columnas por las que se permite agrupar y filtrar.")
+    min_group_size: Annotated[int, Field(ge=2, le=1_000_000)] | None = Field(
+        default=None, description="Se omiten los grupos con menos filas."
+    )
+
+
+class AggRuleOut(AggRuleIn):
+    id: int
+
+
 class SecurityIn(BaseModel):
     row_security: bool
     exempt_role_ids: list[int] = []
     rules: Annotated[list[RowRuleIn], Field(max_length=MAX_RULES)] = []
+    aggregation_rules: Annotated[list[AggRuleIn], Field(max_length=MAX_RULES)] = []
 
 
 class SecurityOut(BaseModel):
     row_security: bool
     exempt_role_ids: list[int]
     rules: list[RowRuleOut]
+    aggregation_rules: list[AggRuleOut]
     columns: list[DatasetColumn]
     """Columnas del último snapshot (las que pueden usar las reglas)."""
     attributes: list[str]
@@ -108,6 +133,12 @@ def _out(db: SessionDep, settings: SettingsDep, dataset_id: int) -> SecurityOut:
             )
             for r in rules(db, dataset.id)
         ],
+        aggregation_rules=[
+            AggRuleOut(
+                id=r.id, role_id=r.role_id, group_by=r.group_by, min_group_size=r.min_group_size
+            )
+            for r in agg_rules(db, dataset.id)
+        ],
         columns=_columns(dataset, _current(db, dataset)),
         attributes=_attributes(db, settings),
     )
@@ -137,17 +168,32 @@ def put_security(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
     audit: AuditDep,
 ) -> SecurityOut:
     dataset, _ = _get(db, principal, dataset_id, ObjectPermission.EDIT)
-    role_ids = {r.role_id for r in body.rules if r.role_id is not None} | set(body.exempt_role_ids)
+    role_ids = (
+        {r.role_id for r in body.rules if r.role_id is not None}
+        | {a.role_id for a in body.aggregation_rules if a.role_id is not None}
+        | set(body.exempt_role_ids)
+    )
     existing = set(db.scalars(select(Role.id).where(Role.id.in_(role_ids)))) if role_ids else set()
     if missing := role_ids - existing:
         raise InvalidSecurityError(f"Roles desconocidos: {sorted(missing)}")
     columns = {c.name for c in _columns(dataset, _current(db, dataset))}
-    if columns and (unknown := {r.column for r in body.rules} - columns):
+    used = {r.column for r in body.rules} | {c for a in body.aggregation_rules for c in a.group_by}
+    if columns and (unknown := used - columns):
         raise InvalidSecurityError(f"Columnas desconocidas: {', '.join(sorted(unknown))}")
 
     dataset.row_security = body.row_security
     db.execute(delete(DatasetRowRule).where(DatasetRowRule.dataset_id == dataset.id))
     db.execute(delete(dataset_row_exempt).where(dataset_row_exempt.c.dataset_id == dataset.id))
+    db.execute(delete(DatasetAggRule).where(DatasetAggRule.dataset_id == dataset.id))
+    for agg in body.aggregation_rules:
+        db.add(
+            DatasetAggRule(
+                dataset_id=dataset.id,
+                role_id=agg.role_id,
+                group_by=list(dict.fromkeys(agg.group_by)),
+                min_group_size=agg.min_group_size,
+            )
+        )
     for position, rule in enumerate(body.rules):
         db.add(
             DatasetRowRule(
@@ -172,6 +218,7 @@ def put_security(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
         detail={
             "row_security": body.row_security,
             "rules": len(body.rules),
+            "aggregation_rules": len(body.aggregation_rules),
             "exempt_roles": sorted(set(body.exempt_role_ids)),
         },
     )

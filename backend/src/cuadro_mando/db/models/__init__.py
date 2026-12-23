@@ -24,7 +24,12 @@ from cuadro_mando.db.models.role import (
     user_role,
 )
 from cuadro_mando.db.models.schedule import QuerySchedule
-from cuadro_mando.db.models.security import DatasetRowRule, RowRuleSource, dataset_row_exempt
+from cuadro_mando.db.models.security import (
+    DatasetAggRule,
+    DatasetRowRule,
+    RowRuleSource,
+    dataset_row_exempt,
+)
 from cuadro_mando.db.models.token import ApiToken
 from cuadro_mando.db.models.user import AuthSource, User, UserSession
 
@@ -35,6 +40,7 @@ __all__ = [
     "AuthSource",
     "Base",
     "Dataset",
+    "DatasetAggRule",
     "DatasetExport",
     "DatasetKind",
     "DatasetRowRule",

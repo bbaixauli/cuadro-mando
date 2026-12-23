@@ -6,6 +6,7 @@ export type Security = components['schemas']['SecurityOut']
 export type SecurityIn = components['schemas']['SecurityIn']
 export type RowRuleIn = components['schemas']['RowRuleIn']
 export type RowRuleSource = components['schemas']['RowRuleSource']
+export type AggRuleIn = components['schemas']['AggRuleIn']
 
 const key = (datasetId: number) => ['datasets', datasetId, 'security'] as const
 const path = (datasetId: number) => ({ params: { path: { dataset_id: datasetId } } })

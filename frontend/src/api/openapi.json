@@ -6753,6 +6753,101 @@
   },
   "components": {
     "schemas": {
+      "AggRuleIn": {
+        "properties": {
+          "role_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Id",
+            "description": "Rol; `null`: todos los usuarios."
+          },
+          "group_by": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Group By",
+            "description": "Columnas por las que se permite agrupar y filtrar.",
+            "default": []
+          },
+          "min_group_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 2.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Group Size",
+            "description": "Se omiten los grupos con menos filas."
+          }
+        },
+        "type": "object",
+        "title": "AggRuleIn"
+      },
+      "AggRuleOut": {
+        "properties": {
+          "role_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Id",
+            "description": "Rol; `null`: todos los usuarios."
+          },
+          "group_by": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Group By",
+            "description": "Columnas por las que se permite agrupar y filtrar.",
+            "default": []
+          },
+          "min_group_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 2.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Group Size",
+            "description": "Se omiten los grupos con menos filas."
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "AggRuleOut"
+      },
       "Aggregate": {
         "properties": {
           "func": {
@@ -8015,6 +8110,16 @@
             },
             "type": "array",
             "title": "Permissions"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PolicyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -8859,6 +8964,52 @@
           "audit.view"
         ],
         "title": "Permission"
+      },
+      "PolicyOut": {
+        "properties": {
+          "row_filter": {
+            "type": "boolean",
+            "title": "Row Filter"
+          },
+          "aggregation_required": {
+            "type": "boolean",
+            "title": "Aggregation Required"
+          },
+          "allowed_group_by": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Group By"
+          },
+          "min_group_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Group Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_filter",
+          "aggregation_required",
+          "allowed_group_by",
+          "min_group_size"
+        ],
+        "title": "PolicyOut",
+        "description": "Seguridad de datos que se aplica al usuario actual."
       },
       "PreviewRequest": {
         "properties": {
@@ -10044,6 +10195,15 @@
             "maxItems": 100,
             "title": "Rules",
             "default": []
+          },
+          "aggregation_rules": {
+            "items": {
+              "$ref": "#/components/schemas/AggRuleIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Aggregation Rules",
+            "default": []
           }
         },
         "type": "object",
@@ -10072,6 +10232,13 @@
             "type": "array",
             "title": "Rules"
           },
+          "aggregation_rules": {
+            "items": {
+              "$ref": "#/components/schemas/AggRuleOut"
+            },
+            "type": "array",
+            "title": "Aggregation Rules"
+          },
           "columns": {
             "items": {
               "$ref": "#/components/schemas/DatasetColumn"
@@ -10092,6 +10259,7 @@
           "row_security",
           "exempt_role_ids",
           "rules",
+          "aggregation_rules",
           "columns",
           "attributes"
         ],

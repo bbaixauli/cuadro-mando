@@ -346,6 +346,18 @@ export const es = {
     removeRule: 'Quitar la regla {{n}}',
     columns: { role: 'Rol', column: 'Columna', source: 'Origen', values: 'Atributo o valores' },
     sources: { attribute: 'Atributo', fixed: 'Valores fijos' },
+    aggregation: {
+      title: 'Reglas de agregación',
+      help: 'Quien tenga un rol con regla solo verá datos agregados: agrupando y filtrando por las columnas permitidas y, si se indica, sin grupos de menos filas que el mínimo.',
+      groupBy: 'Columnas permitidas',
+      minGroupSize: 'Tamaño mínimo de grupo',
+      noMinimum: 'Sin mínimo',
+      add: 'Añadir regla de agregación',
+      role: 'Rol de la regla de agregación {{n}}',
+      columns: 'Columnas de la regla de agregación {{n}}',
+      size: 'Tamaño mínimo de la regla de agregación {{n}}',
+      remove: 'Quitar la regla de agregación {{n}}',
+    },
   },
   downloads: {
     title: 'Mis exportaciones',
@@ -364,6 +376,8 @@ export const es = {
     failedTitle: 'La exportación ha fallado',
     remove: 'Borrar {{name}}',
     noData: 'Todavía no hay datos: ejecuta la consulta o espera a su planificación.',
+    aggregatedOnly:
+      'Solo puedes ver estos datos agregados ({{columns}}): úsalos desde un cuadro de mando o descárgalos agrupados por la API.',
     snapshot: 'Datos del {{date}} · {{rows}} filas.',
     showing_one: 'Se muestra {{count}}.',
     showing_other: 'Se muestran las {{count}} primeras.',

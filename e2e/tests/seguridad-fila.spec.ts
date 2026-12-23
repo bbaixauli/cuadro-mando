@@ -62,7 +62,7 @@ test('con seguridad de fila, dos usuarios ven datos distintos', async ({
   await page.goto(`/consultas/${query.id}`)
   await page.getByRole('tab', { name: 'Seguridad' }).click()
   await page.getByRole('switch', { name: 'Activar la seguridad de fila' }).check()
-  await page.getByRole('button', { name: 'Añadir regla' }).click()
+  await page.getByRole('button', { name: 'Añadir regla', exact: true }).click()
   await page.getByRole('combobox', { name: 'Columna de la regla 1' }).click()
   await page.getByRole('option', { name: 'username' }).click()
   await page.getByRole('button', { name: 'Guardar seguridad' }).click()

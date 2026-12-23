@@ -23,10 +23,10 @@ from sqlalchemy.orm import Session
 from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import ConflictError, ErrorResponse, NotFoundError
 from cuadro_mando.api.v1.datasets import (
-    InvalidDatasetQueryError,
     NoSnapshotError,
     _current,
     _get,
+    query_error,
 )
 from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
 from cuadro_mando.auth.deps import CurrentPrincipal
@@ -34,7 +34,7 @@ from cuadro_mando.auth.permissions import ObjectPermission, Principal
 from cuadro_mando.datasets.export import ExportFormat, ExportStats
 from cuadro_mando.datasets.exporting import export_columns, file_name, iter_bytes, purge_expired
 from cuadro_mando.datasets.query import DatasetQuery, DatasetQueryError, count, open_stream
-from cuadro_mando.datasets.security import row_policy
+from cuadro_mando.datasets.security import data_policy
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import DatasetExport, SnapshotStatus
 from cuadro_mando.db.types import utcnow
@@ -133,11 +133,11 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     storage: Storage = request.app.state.storage
     spec = DatasetQuery.model_validate(body.model_dump(exclude={"format", "csv_delimiter"}))
     source = storage.dataset(snapshot.path)
-    policy = row_policy(db, principal, dataset, granted)
+    policy = data_policy(db, principal, dataset, granted)
     try:
         rows = min(count(source, spec, cfg, policy), cfg.export_max_rows)
     except DatasetQueryError as exc:
-        raise InvalidDatasetQueryError(str(exc)) from exc
+        raise query_error(exc) from exc
     name = file_name(dataset.name, body.format)
     event: dict[str, Any] = {
         "object_type": AuditObjectType.DATASET,
@@ -178,7 +178,7 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     try:
         stream = open_stream(source, spec, cfg, max_rows=cfg.export_max_rows, policy=policy)
     except DatasetQueryError as exc:
-        raise InvalidDatasetQueryError(str(exc)) from exc
+        raise query_error(exc) from exc
     columns = export_columns(dataset, stream.schema)
     audit(
         AuditAction.DATASET_DOWNLOAD,
