@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { PreviewResult, QueryDetail } from '../../api/savedQueries'
 import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../../test/render'
 import type { Permission } from '../../api/auth'
+import { llmData } from '../../test/llm'
 
 // CodeMirror no funciona bien en jsdom: en estas pruebas el editor es un textarea (el real se
 // prueba con Playwright).
@@ -91,6 +92,7 @@ function queriesApi(
       jsonResponse({
         enabled: false,
         use_cases: { sql: false, dashboard: false, analysis: false },
+        data: llmData(),
       }),
     ...extra,
   }
@@ -104,6 +106,7 @@ describe('consultas', () => {
           jsonResponse({
             enabled: true,
             use_cases: { sql: true, dashboard: false, analysis: false },
+            data: llmData(),
           }),
         'GET /api/v1/connections/3/schemas/public/tables': () =>
           jsonResponse({

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { DashboardDetail } from '../../api/dashboards'
 import { jsonResponse, mockFetch, renderApp, sessionHandlers } from '../../test/render'
+import { llmData } from '../../test/llm'
 
 vi.mock('../../charts/EChart', () => ({
   EChart: ({ label }: { label: string }) => <figure aria-label={label} />,
@@ -78,6 +79,7 @@ describe('visor de cuadros de mando: filtros globales', () => {
         jsonResponse({
           enabled: true,
           use_cases: { sql: false, dashboard: false, analysis: true },
+          data: llmData(),
         }),
       'POST /api/v1/dashboards/5/components/total/data': () => jsonResponse(resultado),
       'POST /api/v1/dashboards/5/components/otro/data': () => jsonResponse(resultado),

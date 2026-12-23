@@ -5,6 +5,7 @@ import type { QueryDetail } from '../../api/savedQueries'
 import type { Security } from '../../api/security'
 import { parseAttributes, formatAttributes } from '../admin/attributes'
 import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../../test/render'
+import { llmData } from '../../test/llm'
 
 vi.mock('../../components/SqlEditor', () => ({
   SqlEditor: ({ label }: { label: string }) => <textarea aria-label={label} />,
@@ -37,7 +38,7 @@ const security: Security = {
   attributes: ['username', 'email', 'display_name', 'provincia'],
   aggregation_rules: [],
   tables: [{ id: 5, name: 'Mapa', columns: ['usuario', 'provincia'] }],
-  llm: { allowed: false, masked_columns: [] },
+  llm: { allowed: null, masked_columns: [], effective: false, default: false, policy: 'strict' },
 }
 
 const sharing = {
@@ -170,16 +171,21 @@ describe('seguridad de fila', () => {
       'GET /api/v1/datasets/11/security': () => jsonResponse(security),
       'GET /api/v1/sharing/query/7': () => jsonResponse(sharing),
       'GET /api/v1/llm/status': () =>
-        jsonResponse({ enabled: true, use_cases: { sql: true, dashboard: true, analysis: true } }),
+        jsonResponse({
+          enabled: true,
+          use_cases: { sql: true, dashboard: true, analysis: true },
+          data: llmData(),
+        }),
       'PUT /api/v1/datasets/11/security/llm': async (r) =>
         jsonResponse({ ...security, llm: await r.json() }),
     })
     renderApp({ path: '/consultas/7' })
     await userEvent.click(await screen.findByRole('tab', { name: 'Seguridad' }))
 
-    await userEvent.click(
-      await screen.findByRole('switch', { name: 'Permitir enviar datos de este dataset al LLM' }),
-    )
+    expect(await screen.findByText(/Política de datos estricta/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Según la política (no)' })).toBeChecked()
+    expect(screen.getByRole('combobox', { name: /Columnas enmascaradas/ })).toBeDisabled()
+    await userEvent.click(screen.getByRole('radio', { name: 'Permitir' }))
     await userEvent.click(screen.getByRole('combobox', { name: /Columnas enmascaradas/ }))
     await userEvent.click(await screen.findByRole('option', { name: 'Importe' }))
     await userEvent.click(screen.getByRole('button', { name: 'Guardar envío al LLM' }))
@@ -187,6 +193,45 @@ describe('seguridad de fila', () => {
     expect(await screen.findByText('Envío al LLM guardado')).toBeInTheDocument()
     const put = requests.find((r) => r.url.endsWith('/security/llm'))!
     expect(await put.json()).toEqual({ allowed: true, masked_columns: ['importe'] })
+  })
+
+  it('con un LLM local, lo no decidido se envía y se puede volver a la política', async () => {
+    const requests = mockFetch({
+      ...sessionHandlers(makeUser(), ['queries.create']),
+      'GET /api/v1/queries/7': () => jsonResponse(detail),
+      'GET /api/v1/datasets/11/security': () =>
+        jsonResponse({
+          ...security,
+          llm: {
+            allowed: false,
+            masked_columns: [],
+            effective: false,
+            default: true,
+            policy: 'local',
+          },
+        }),
+      'GET /api/v1/sharing/query/7': () => jsonResponse(sharing),
+      'GET /api/v1/llm/status': () =>
+        jsonResponse({
+          enabled: true,
+          use_cases: { sql: true, dashboard: true, analysis: true },
+          data: llmData('local'),
+        }),
+      'PUT /api/v1/datasets/11/security/llm': async (r) =>
+        jsonResponse({ ...security, llm: await r.json() }),
+    })
+    renderApp({ path: '/consultas/7' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Seguridad' }))
+
+    expect(await screen.findByText(/El LLM es local/)).toBeInTheDocument()
+    expect(screen.getByText(/una muestra de hasta 100 filas/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'No permitir' })).toBeChecked()
+    await userEvent.click(screen.getByRole('radio', { name: 'Según la política (sí)' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar envío al LLM' }))
+
+    expect(await screen.findByText('Envío al LLM guardado')).toBeInTheDocument()
+    const put = requests.find((r) => r.url.endsWith('/security/llm'))!
+    expect(await put.json()).toEqual({ allowed: null, masked_columns: [] })
   })
 
   it('sin LLM activado no se ofrece el envío', async () => {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,8 +28,12 @@ def llm() -> Iterator[FakeLlm]:
         yield server
 
 
-def llm_settings(internal_db: DbParams, redis_url: str, tmp_path: Path, llm: FakeLlm) -> Settings:
-    """Configuración de las pruebas de API con el LLM simulado (también para otros módulos)."""
+def llm_settings(
+    internal_db: DbParams, redis_url: str, tmp_path: Path, llm: FakeLlm, **extra: Any
+) -> Settings:
+    """Configuración de las pruebas de API con el LLM simulado (también para otros módulos).
+
+    ``extra`` añade o cambia ajustes de ``CM_LLM__*`` (p. ej. ``data_policy``)."""
     return make_settings(
         database={"url": internal_db.sqlalchemy_url},
         redis={"url": redis_url},
@@ -40,6 +45,7 @@ def llm_settings(internal_db: DbParams, redis_url: str, tmp_path: Path, llm: Fak
             "api_key": "sk-prueba",
             "model": "general",
             "model_sql": "sql-coder",
+            **extra,
         },
     )
 
@@ -65,6 +71,13 @@ def test_estado(client: TestClient, add_user: AddUser) -> None:
     assert client.get("/api/v1/llm/status").json() == {
         "enabled": True,
         "use_cases": {"sql": True, "dashboard": True, "analysis": True},
+        "data": {
+            "policy": "strict",
+            "datasets_allowed_by_default": False,
+            "sample_rows": 20,
+            "component_rows": 50,
+            "example_values": 0,
+        },
     }
 
 

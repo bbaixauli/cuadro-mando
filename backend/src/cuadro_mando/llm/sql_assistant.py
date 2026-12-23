@@ -1,8 +1,10 @@
 """Asistente de consultas: de una petición en lenguaje natural a SQL, con el esquema como contexto.
 
-Al LLM solo se envía la **estructura** de las tablas elegidas (nombres, tipos y comentarios),
-nunca datos. El SQL que devuelve se valida con las mismas reglas que el editor (una sola
-sentencia de lectura) y se devuelve para revisión: el asistente nunca ejecuta nada.
+Al LLM se envía la **estructura** de las tablas elegidas (nombres, tipos y comentarios). Con la
+política de datos ``local`` se añaden unos pocos valores de ejemplo por columna, sacados de una
+muestra acotada de cada tabla; con ``strict``, nunca datos.
+El SQL que devuelve se valida con las mismas reglas que el editor (una sola sentencia de
+lectura) y se devuelve para revisión: el asistente nunca ejecuta nada.
 """
 
 from __future__ import annotations
@@ -51,6 +53,8 @@ class SchemaColumn:
     name: str
     type: str
     nullable: bool = True
+    examples: tuple[str, ...] = ()
+    """Valores de ejemplo (solo con la política de datos ``local``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +101,7 @@ def describe_schema(tables: list[SchemaTable], max_chars: int = MAX_CONTEXT_CHAR
         lines = [header]
         lines.extend(
             f"  {c.name} {c.type}{'' if c.nullable else ' NOT NULL'}"
+            + (f" -- ejemplos: {', '.join(c.examples)}" if c.examples else "")
             for c in table.columns[:MAX_COLUMNS]
         )
         if len(table.columns) > MAX_COLUMNS:
@@ -109,6 +114,43 @@ def describe_schema(tables: list[SchemaTable], max_chars: int = MAX_CONTEXT_CHAR
         blocks.append(block)
         used += len(block) + 2
     return SchemaContext("\n\n".join(blocks), truncated)
+
+
+MAX_EXAMPLE_CHARS = 40
+
+
+def sample_query(table: SchemaTable, engine: ServerEngine) -> str:
+    """``SELECT *`` de la tabla con identificadores entrecomillados (el límite lo pone quien
+    la ejecuta)."""
+    return (
+        exp.select("*")
+        .from_(exp.table_(table.name, db=table.schema, quoted=True))
+        .sql(dialect=DIALECTS[engine])
+    )
+
+
+def examples_from_sample(
+    headers: list[str], rows: list[list[object]], limit: int
+) -> dict[str, tuple[str, ...]]:
+    """Hasta ``limit`` valores distintos y cortos por columna, en el orden en que aparecen.
+
+    Solo texto y booleanos: los números y fechas sueltos no ayudan a escribir el SQL."""
+    found: dict[str, list[str]] = {}
+    for index, name in enumerate(headers):
+        values: list[str] = []
+        for row in rows:
+            value = row[index]
+            if not isinstance(value, str | bool):
+                continue
+            text = str(value).replace("\n", " ").strip()
+            if not text or len(text) > MAX_EXAMPLE_CHARS or text in values:
+                continue
+            values.append(text)
+            if len(values) >= limit:
+                break
+        if values:
+            found[name.lower()] = values
+    return {k: tuple(v) for k, v in found.items()}
 
 
 def sql_messages(

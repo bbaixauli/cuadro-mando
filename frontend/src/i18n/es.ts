@@ -296,7 +296,12 @@ export const es = {
       open: 'Asistente',
       title: 'Asistente de consultas',
       intro:
-        'Describe qué datos necesitas y elige las tablas que debe tener en cuenta. Al LLM solo se envía su estructura (nombres, tipos y comentarios), nunca datos. La consulta propuesta no se ejecuta: revísala antes de usarla.',
+        'Describe qué datos necesitas y elige las tablas que debe tener en cuenta. La consulta propuesta no se ejecuta: revísala antes de usarla.',
+      dataStrict: 'Al LLM solo se envía su estructura (nombres, tipos y comentarios), nunca datos.',
+      dataLocal:
+        'El LLM es local: además de la estructura se envían hasta {{count}} valores de ejemplo por columna de texto, leídos de una muestra de cada tabla (si puedes crear consultas).',
+      examples_one: 'Con valores de ejemplo de {{count}} tabla.',
+      examples_other: 'Con valores de ejemplo de {{count}} tablas.',
       schema: 'Esquema',
       tables: 'Tablas de contexto',
       tablesHelp: 'Hasta {{max}}, de uno o varios esquemas.',
@@ -402,7 +407,12 @@ export const es = {
       button: 'Con el asistente',
       title: 'Asistente de cuadros de mando',
       intro:
-        'Describe qué quieres ver y elige los datasets. Al LLM solo se envían sus columnas (nombre, tipo y etiqueta), nunca datos. La propuesta se crea como borrador y se abre en el editor para revisarla.',
+        'Describe qué quieres ver y elige los datasets. La propuesta se crea como borrador y se abre en el editor para revisarla.',
+      dataStrict: 'Al LLM solo se envían sus columnas (nombre, tipo y etiqueta), nunca datos.',
+      dataLocal:
+        'El LLM es local: además de las columnas se envían hasta {{count}} valores frecuentes por columna de texto de los datasets que permiten el envío al LLM, con tu seguridad de datos y sin las columnas enmascaradas.',
+      examples_one: 'Con valores de ejemplo de {{count}} dataset.',
+      examples_other: 'Con valores de ejemplo de {{count}} datasets.',
       datasets: 'Datasets',
       datasetsHelp: 'Hasta {{max}}. Solo los que ya tienen datos.',
       noDatasets: 'No hay datasets con datos',
@@ -722,9 +732,9 @@ export const es = {
     open: 'Analizar con LLM',
     title: 'Análisis con LLM: {{title}}',
     introDataset:
-      'Se envían al LLM agregados del dataset (recuento, estadísticas y valores más frecuentes) y, si su seguridad lo permite, una muestra de hasta 20 filas; siempre con tu seguridad de datos y sin las columnas enmascaradas.',
+      'Se envían al LLM agregados del dataset (recuento, estadísticas y valores más frecuentes) y, si su seguridad lo permite, una muestra de hasta {{rows}} filas; siempre con tu seguridad de datos y sin las columnas enmascaradas.',
     introDashboard:
-      'Se envían al LLM los datos de los componentes tal como los ves, con los filtros actuales, solo de los datasets que lo permiten y sin las columnas enmascaradas.',
+      'Se envían al LLM los datos de los componentes tal como los ves (hasta {{rows}} filas por componente), con los filtros actuales, solo de los datasets que lo permiten y sin las columnas enmascaradas.',
     question: 'Pregunta (opcional)',
     questionPlaceholder: '¿Qué destaca? ¿Hay algo anómalo?',
     run: 'Analizar',
@@ -743,11 +753,20 @@ export const es = {
     llm: {
       title: 'Envío al LLM',
       intro:
-        'Permite analizar estos datos con el LLM. Solo se envían agregados y, si la seguridad no exige agregación, una muestra de hasta 20 filas, calculados con la seguridad de quien pide el análisis. Cada análisis queda auditado.',
-      allowed: 'Permitir enviar datos de este dataset al LLM',
+        'Permite analizar estos datos con el LLM. Solo se envían agregados y, si la seguridad no exige agregación, una muestra de hasta {{rows}} filas, calculados con la seguridad de quien pide el análisis. Cada análisis queda auditado.',
+      policyStrict:
+        'Política de datos estricta: sin decidir, los datos de un dataset no se envían al LLM.',
+      policyLocal:
+        'El LLM es local: sin decidir, los datos se pueden enviar. Los asistentes también envían valores de ejemplo de las columnas no enmascaradas.',
+      choice: 'Enviar datos de este dataset al LLM',
+      byDefault: 'Según la política ({{value}})',
+      allowedShort: 'sí',
+      deniedShort: 'no',
+      allow: 'Permitir',
+      deny: 'No permitir',
       masked: 'Columnas enmascaradas',
       maskedHelp:
-        'Sus valores nunca se envían: ni en estadísticas, ni en la muestra, ni en los cuadros.',
+        'Sus valores nunca se envían: ni en estadísticas, ni en la muestra, ni en los cuadros, ni como ejemplos de los asistentes.',
       save: 'Guardar envío al LLM',
       saved: 'Envío al LLM guardado',
     },

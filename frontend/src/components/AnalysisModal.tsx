@@ -30,12 +30,15 @@ export function AnalysisModal({
   }
   const result = analyze.data
   const sent = result?.sent
+  const limits = useLlmStatus().data?.data
 
   return (
     <Modal opened={opened} onClose={close} title={t('analysis.title', { title })} size="xl">
       <Stack>
         <Text size="sm" c="dimmed">
-          {target.kind === 'dataset' ? t('analysis.introDataset') : t('analysis.introDashboard')}
+          {target.kind === 'dataset'
+            ? t('analysis.introDataset', { rows: limits?.sample_rows ?? 20 })
+            : t('analysis.introDashboard', { rows: limits?.component_rows ?? 50 })}
         </Text>
         <Textarea
           label={t('analysis.question')}

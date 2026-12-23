@@ -1,6 +1,6 @@
 import pytest
 
-from cuadro_mando.config import LdapBindMode, LdapSettings, Settings
+from cuadro_mando.config import LdapBindMode, LdapSettings, LlmDataPolicy, LlmSettings, Settings
 
 
 def test_config_desde_variables_de_entorno(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -57,3 +57,23 @@ def test_ldap_configuracion_incompleta() -> None:
         LdapSettings.model_validate(
             {"enabled": True, "urls": ["ldap://x"], "bind_dn": "cn=a", "bind_password": "b"}
         )
+
+
+def test_politica_de_datos_del_llm(monkeypatch: pytest.MonkeyPatch) -> None:
+    estricta = LlmSettings().limits()
+    assert estricta.policy == LlmDataPolicy.STRICT
+    assert not estricta.datasets_allowed_by_default
+    assert (estricta.sample_rows, estricta.component_rows, estricta.example_values) == (20, 50, 0)
+
+    local = LlmSettings(data_policy=LlmDataPolicy.LOCAL).limits()
+    assert local.datasets_allowed_by_default
+    assert (local.sample_rows, local.component_rows, local.example_values) == (100, 200, 5)
+
+    # Los ajustes cambian los valores de la política, pero en modo estricto nunca hay ejemplos.
+    monkeypatch.setenv("CM_LLM__SAMPLE_ROWS", "0")
+    monkeypatch.setenv("CM_LLM__EXAMPLE_VALUES", "3")
+    limites = Settings(_env_file=None).llm.limits()  # type: ignore[call-arg]
+    assert (limites.sample_rows, limites.example_values) == (0, 0)
+    monkeypatch.setenv("CM_LLM__DATA_POLICY", "local")
+    limites = Settings(_env_file=None).llm.limits()  # type: ignore[call-arg]
+    assert (limites.sample_rows, limites.example_values) == (0, 3)

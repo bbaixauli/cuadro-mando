@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from cuadro_mando.config import Settings
+from cuadro_mando.config import LlmDataPolicy, Settings
 from cuadro_mando.db.models import AuditEvent
 from tests.integration.api.conftest import USER_PASSWORD, login
 from tests.integration.api.test_dashboards import create_ventas
@@ -190,3 +190,39 @@ def test_permisos_y_datasets(
     )
     assert prohibido.status_code == 403
     assert llm.requests == []
+
+
+def test_modo_local_envia_valores_de_ejemplo(
+    client: TestClient,
+    ventas: dict[str, Any],
+    llm: FakeLlm,
+    settings: Settings,
+    migrated_engine: Engine,
+) -> None:
+    settings.llm.data_policy = LlmDataPolicy.LOCAL
+    dataset = ventas["dataset_id"]
+    peticion = {"prompt": "Ventas por provincia", "dataset_ids": [dataset]}
+
+    llm.reply(_propuesta(_spec(dataset)))
+    body = client.post("/api/v1/assistant/dashboard", json=peticion).json()
+    assert body["example_datasets"] == 1
+    usuario = llm.last.body["messages"][1]["content"]
+    (linea,) = [li for li in usuario.splitlines() if li.strip().startswith("provincia ")]
+    assert linea.startswith("  provincia (string) — Provincia; ejemplos: ")
+    assert {"Valencia", "Alicante", "Castellón"} <= set(linea.split(": ")[1].split(", "))
+
+    # Enmascarada, la columna no lleva ejemplos; si el dataset lo prohíbe, ninguna.
+    url = f"/api/v1/datasets/{dataset}/security/llm"
+    assert client.put(url, json={"allowed": None, "masked_columns": ["provincia"]}).is_success
+    llm.reply(_propuesta(_spec(dataset)))
+    assert client.post("/api/v1/assistant/dashboard", json=peticion).json()["example_datasets"] == 0
+    assert "Valencia" not in llm.last.body["messages"][1]["content"]
+
+    assert client.put(url, json={"allowed": False, "masked_columns": []}).is_success
+    llm.reply(_propuesta(_spec(dataset)))
+    assert client.post("/api/v1/assistant/dashboard", json=peticion).json()["example_datasets"] == 0
+    assert "Valencia" not in llm.last.body["messages"][1]["content"]
+
+    with Session(migrated_engine) as db:
+        eventos = db.scalars(select(AuditEvent).where(AuditEvent.action == "llm.request")).all()
+    assert [e.detail["example_datasets"] for e in eventos if e.detail] == [1, 0, 0]

@@ -17,6 +17,7 @@ from cuadro_mando.llm.analysis import (
     cell,
     dashboard_context,
     dataset_context,
+    example_values,
 )
 from cuadro_mando.queries.params import ColumnType
 
@@ -153,3 +154,37 @@ def test_mensajes() -> None:
     assert usuario.content.endswith("Pregunta: Haz un análisis general de estos datos.")
     _, concreta = analysis_messages(contexto, "  ¿Qué provincia vende más?  ")
     assert concreta.content.endswith("Pregunta: ¿Qué provincia vende más?")
+
+
+def test_valores_de_ejemplo_con_la_seguridad_del_usuario() -> None:
+    fuente = _source(20)
+    ejemplos = example_values(fuente, COLUMNS, SETTINGS, DataPolicy(), {"dni"}, 2)
+    assert set(ejemplos) == {"provincia"}  # dni enmascarado; números y fechas no
+    assert len(ejemplos["provincia"]) == 2
+    assert example_values(fuente, COLUMNS, SETTINGS, DataPolicy(), set(), 0) == {}
+
+    # Con agregación obligatoria: solo columnas agrupables y grupos de tamaño suficiente.
+    agregado = DataPolicy(
+        require_aggregation=True, allowed_group_by=frozenset({"provincia"}), min_group_size=5
+    )
+    ejemplos = example_values(fuente, COLUMNS, SETTINGS, agregado, set(), 5)
+    assert set(ejemplos) == {"provincia"}
+    assert sorted(ejemplos["provincia"]) == ["Alicante", "Valencia"]  # Castellón: 4 filas
+    pequenos = DataPolicy(require_aggregation=True, min_group_size=10)
+    assert example_values(fuente, COLUMNS, SETTINGS, pequenos, {"dni"}, 5) == {}
+
+
+def test_limites_configurables_del_contexto() -> None:
+    contexto = dataset_context(
+        "Ventas", COLUMNS, _source(40), SETTINGS, DataPolicy(), set(), sample_rows=30
+    )
+    assert contexto.sample_rows == 30
+    recortado = dataset_context(
+        "Ventas", COLUMNS, _source(40), SETTINGS, DataPolicy(), set(), max_chars=1000
+    )
+    assert recortado.truncated
+    assert len(recortado.text) <= 1000 + len("\n…(recortado)")
+    componente = ComponentResult("T", "table", ["n"], [[i] for i in range(10)])
+    cuadro = dashboard_context("C", [], [componente], [], [], max_rows=4)
+    assert cuadro.rows == 4
+    assert "Primeras 4 de 10 filas." in cuadro.text

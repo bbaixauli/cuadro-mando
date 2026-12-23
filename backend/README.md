@@ -640,15 +640,35 @@ Las funciones con LLM usan un proxy **LiteLLM** con su API compatible con OpenAI
   - Guarda el caso de uso, el modelo, los tokens y la duración, o el error si falla. Nunca guarda el contenido.
   - En el cuadro de uso aparece como tipo de uso «LLM», con las columnas «Modelo LLM» y «Tokens LLM».
 - **API**:
-  - `GET /api/v1/llm/status` dice si está activado y qué casos de uso tienen modelo; la interfaz lo usa para mostrar u ocultar las funciones.
+  - `GET /api/v1/llm/status` dice si está activado, qué casos de uso tienen modelo y qué datos se envían (`data`); la interfaz lo usa para mostrar u ocultar las funciones y explicar qué se envía.
   - `POST /api/v1/llm/test` (`connections.manage`) hace una petición mínima. En la interfaz es el botón «Probar LLM» de *Conexiones*.
+
+### Política de datos
+
+`CM_LLM__DATA_POLICY` decide qué datos llegan al LLM. La aplicación no puede saber dónde está el
+modelo: lo **declara quien la configura**.
+
+| | `strict` (por defecto) | `local` |
+|---|---|---|
+| Para qué | El modelo puede estar en un tercero | El modelo no sale de la propia infraestructura |
+| Análisis de un dataset que no lo ha decidido | No se permite | Se permite |
+| Muestra del análisis de un dataset (`CM_LLM__SAMPLE_ROWS`) | 20 filas | 100 filas |
+| Filas por componente al analizar un cuadro (`CM_LLM__COMPONENT_ROWS`) | 50 | 200 |
+| Valores de ejemplo por columna en los asistentes (`CM_LLM__EXAMPLE_VALUES`) | Ninguno, aunque se configure | 5 |
+| Contexto máximo del análisis (`CM_LLM__CONTEXT_CHARS`) | 30 000 caracteres | 60 000 caracteres |
+
+- **En cualquier modo** se mantienen la seguridad del usuario (filas, agregación obligatoria, grupos mínimos), las columnas enmascaradas y la auditoría. El LLM actúa como el usuario: no puede darle datos que este no podría ver.
+- **Cada dataset** puede permitir o prohibir el envío explícitamente, o dejarlo **sin decidir** y seguir la política. La migración 0020 deja sin decidir los que estaban prohibidos por defecto; los permitidos siguen permitidos.
+- **Modelos locales**: suelen tener poco contexto (8k–32k tokens). Si las respuestas se cortan o empeoran, baja `CM_LLM__SAMPLE_ROWS`, `CM_LLM__COMPONENT_ROWS` o `CM_LLM__CONTEXT_CHARS`.
+- **LiteLLM**: revisa que el proxy no tenga modelos de respaldo en la nube ni guarde las peticiones en sus registros si eso no se quiere.
 
 ### Asistente de consultas
 
 `POST /api/v1/assistant/sql` propone SQL a partir de una petición en lenguaje natural. Requiere
 `queries.create` o `connections.manage` y un modelo para `sql`.
 
-- **Contexto**: solo la **estructura** de las tablas elegidas (hasta 30): nombres, tipos, nulabilidad y comentarios. **Nunca se envían datos.**
+- **Contexto**: la **estructura** de las tablas elegidas (hasta 30): nombres, tipos, nulabilidad y comentarios. Con la política `strict` **nunca se envían datos.**
+  - Con `local`, si el usuario tiene `queries.create` (que ya le deja previsualizar cualquier SQL), se lee una muestra de 50 filas de cada tabla, con el tiempo máximo de la vista previa, y se añaden hasta `CM_LLM__EXAMPLE_VALUES` valores distintos por columna de texto o booleana (de hasta 40 caracteres). Una tabla que no se puede leer se envía sin ejemplos. La respuesta indica en `example_tables` de cuántas tablas se enviaron.
   - Sale de la caché del explorador de esquemas.
   - Se recorta a 60 000 caracteres y a 300 columnas por tabla.
   - Se puede incluir el SQL actual, para modificarlo, y los parámetros ya declarados, para que los reutilice.
@@ -662,7 +682,9 @@ Las funciones con LLM usan un proxy **LiteLLM** con su API compatible con OpenAI
 `POST /api/v1/assistant/dashboard` propone un cuadro a partir de una descripción. Requiere
 `dashboards.create`, permiso de ver cada dataset y un modelo para `dashboard`.
 
-- **Contexto**: hasta 10 datasets con sus **columnas** (nombre, tipo y etiqueta). **Nunca se envían datos.** Un dataset sin datos todavía no tiene columnas y se rechaza (422 `dataset_without_data`).
+- **Contexto**: hasta 10 datasets con sus **columnas** (nombre, tipo y etiqueta). Con la política `strict` **nunca se envían datos.**
+  - Con `local` se añaden los valores más frecuentes (hasta `CM_LLM__EXAMPLE_VALUES`) de las columnas de texto o booleanas de los datasets que permiten el envío al LLM, con la seguridad del usuario y sin columnas enmascaradas. La respuesta indica en `example_datasets` de cuántos datasets se enviaron.
+  - Un dataset sin datos todavía no tiene columnas y se rechaza (422 `dataset_without_data`).
 - **Formato**: el modelo recibe un resumen de la especificación (tipos de componente y sus reglas, rejilla, filtros globales y atajos de fecha). Devuelve JSON con `name`, `description`, `explanation` y `spec`.
 - **Validación**: se hacen arreglos mecánicos (versión, ids válidos y únicos, componentes dentro de la rejilla).
   - Después se valida con `DashboardSpec`, que es lo que publica `GET /dashboards/schema`.
@@ -675,20 +697,20 @@ Las funciones con LLM usan un proxy **LiteLLM** con su API compatible con OpenAI
 
 Requiere un modelo para `analysis` y, sobre todo, que el dataset lo **permita**.
 
-- **Permiso por dataset**: está desactivado por defecto. Lo configura quien edita el dataset en la pestaña *Seguridad* de la consulta o la tabla (`PUT /api/v1/datasets/{id}/security/llm`, auditado como `dataset.security`):
-  - «Permitir enviar datos de este dataset al LLM»;
-  - **columnas enmascaradas**: sus valores nunca se envían, ni en estadísticas, ni en la muestra, ni en los cuadros.
+- **Permiso por dataset**: lo configura quien edita el dataset en la pestaña *Seguridad* de la consulta o la tabla (`PUT /api/v1/datasets/{id}/security/llm`, auditado como `dataset.security`):
+  - «Según la política», «Permitir» o «No permitir» (`allowed`: `null`, `true` o `false`). Sin decidir, se sigue la [política de datos](#política-de-datos): prohibido con `strict` y permitido con `local`;
+  - **columnas enmascaradas**: sus valores nunca se envían, ni en estadísticas, ni en la muestra, ni en los cuadros, ni como ejemplos de los asistentes.
 - **Dataset** (`POST /api/v1/assistant/analysis/datasets/{id}`, con pregunta opcional). Se envía un perfil calculado con la **seguridad del usuario** (filas visibles, agregación obligatoria y grupos mínimos):
   - el recuento de filas;
   - por columna: suma, media, mínimo, máximo y valores distintos;
   - los 10 valores más frecuentes de hasta 12 columnas de texto;
-  - una **muestra de hasta 20 filas**.
+  - una **muestra** de hasta `CM_LLM__SAMPLE_ROWS` filas (20 con `strict` y 100 con `local`).
 - **Agregación obligatoria**: si la seguridad del usuario exige datos agregados, no se envían ni mínimos, ni máximos, ni muestra, porque podrían revelar valores individuales. Los valores frecuentes solo son de columnas por las que se puede agrupar y de grupos con el tamaño mínimo.
 - **Cuadro** (`POST /api/v1/assistant/analysis/dashboards/{id}`, con los valores de los filtros). Se envían los datos de los componentes tal como los ve el usuario, que ya son agregados y llevan los filtros y su seguridad:
-  - hasta 50 filas por componente;
+  - hasta `CM_LLM__COMPONENT_ROWS` filas por componente (50 con `strict` y 200 con `local`);
   - solo de los datasets que lo permiten y sin columnas enmascaradas, ni las medidas sobre ellas;
   - los demás componentes se omiten y se indica cuáles.
-- **Límites**: 60 columnas, 80 caracteres por valor y 30 000 caracteres de contexto.
+- **Límites**: 60 columnas, 80 caracteres por valor y `CM_LLM__CONTEXT_CHARS` caracteres de contexto.
 - **Respuesta**: el análisis en Markdown y **qué se ha enviado** (filas, muestra, columnas enmascaradas y componentes omitidos), que la interfaz muestra bajo el análisis.
 - **Auditoría**: cada análisis es un evento `llm.request` sobre el dataset o el cuadro. Guarda el número de filas y de columnas, las enmascaradas, las filas de muestra y si había pregunta.
 - **Interfaz**: el botón «Analizar con LLM» aparece en los datos de la consulta o la tabla y en el visor de cuadros, con los filtros actuales.

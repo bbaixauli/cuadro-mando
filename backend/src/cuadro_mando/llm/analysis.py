@@ -164,7 +164,9 @@ def _stats(
     return rows_total, stats
 
 
-def _top_values(runner: _Runner, column: ColumnInfo, policy: DataPolicy) -> list[list[Any]] | None:
+def _top_values(
+    runner: _Runner, column: ColumnInfo, policy: DataPolicy, limit: int = TOP_VALUES
+) -> list[list[Any]] | None:
     if policy.allowed_group_by is not None and column.name not in policy.allowed_group_by:
         return None
     return runner(
@@ -172,7 +174,7 @@ def _top_values(runner: _Runner, column: ColumnInfo, policy: DataPolicy) -> list
             group_by=[column.name],
             aggregates=[Aggregate(func=AggregateFunc.COUNT, alias="n")],
             order_by=[Order(column="n", desc=True)],
-            limit=TOP_VALUES,
+            limit=limit,
         ),
         f"valores frecuentes de {column.name}",
     )
@@ -199,6 +201,7 @@ def dataset_context(  # noqa: PLR0917 (dataset, origen, política y máscara)
     masked: set[str],
     *,
     sample_rows: int = SAMPLE_ROWS,
+    max_chars: int = MAX_CONTEXT_CHARS,
 ) -> AnalysisContext:
     """Perfil del dataset tal como lo ve el usuario: recuento, estadísticas, valores frecuentes
     y, si se puede, una muestra. Sin las columnas enmascaradas."""
@@ -253,9 +256,9 @@ def dataset_context(  # noqa: PLR0917 (dataset, origen, política y máscara)
             ]
     notes += runner.notes
     text = "\n".join(lines)
-    truncated = len(text) > MAX_CONTEXT_CHARS
+    truncated = len(text) > max_chars
     if truncated:
-        text = text[:MAX_CONTEXT_CHARS] + "\n…(recortado)"
+        text = text[:max_chars] + "\n…(recortado)"
         notes.append("El contexto era demasiado grande y se ha recortado.")
     return AnalysisContext(
         text=text,
@@ -286,6 +289,9 @@ def dashboard_context(
     components: list[ComponentResult],
     skipped: list[str],
     texts: list[str],
+    *,
+    max_rows: int = MAX_COMPONENT_ROWS,
+    max_chars: int = MAX_CONTEXT_CHARS,
 ) -> AnalysisContext:
     lines = [f"# Cuadro de mando «{name}»", ""]
     lines.append("Filtros aplicados: " + ("; ".join(filters) if filters else "ninguno") + ".")
@@ -300,7 +306,7 @@ def dashboard_context(
     rows_sent = 0
     masked: list[str] = []
     for component in components:
-        shown = component.rows[:MAX_COMPONENT_ROWS]
+        shown = component.rows[:max_rows]
         rows_sent += len(shown)
         masked += component.dropped
         lines += ["", f"## {component.title} ({component.type})"]
@@ -308,9 +314,9 @@ def dashboard_context(
             lines.append(f"Primeras {len(shown)} de {len(component.rows)} filas.")
         lines.append(_table(component.headers, shown) if component.headers else "(sin columnas)")
     text = "\n".join(lines)
-    truncated = len(text) > MAX_CONTEXT_CHARS
+    truncated = len(text) > max_chars
     if truncated:
-        text = text[:MAX_CONTEXT_CHARS] + "\n…(recortado)"
+        text = text[:max_chars] + "\n…(recortado)"
     return AnalysisContext(
         text=text,
         rows=rows_sent,
@@ -319,6 +325,32 @@ def dashboard_context(
         notes=["El contexto era demasiado grande y se ha recortado."] if truncated else [],
         truncated=truncated,
     )
+
+
+def example_values(  # noqa: PLR0917 (origen, columnas, política y máscara)
+    source: pads.Dataset,
+    columns: list[ColumnInfo],
+    settings: DatasetsSettings,
+    policy: DataPolicy,
+    masked: set[str],
+    limit: int,
+) -> dict[str, list[str]]:
+    """Valores más frecuentes de las columnas de texto o booleanas, tal como los ve el usuario
+    (con sus grupos mínimos y agrupaciones permitidas) y sin las columnas enmascaradas."""
+    if limit <= 0:
+        return {}
+    runner = _Runner(source, settings, policy)
+    found: dict[str, list[str]] = {}
+    for column in columns:
+        if column.type not in _CATEGORICAL or column.name in masked:
+            continue
+        top = _top_values(runner, column, policy, limit)
+        values = [cell(row[0]) for row in top or [] if row[0] is not None]
+        if values:
+            found[column.name] = values
+        if len(found) >= TOP_COLUMNS * 2:
+            break
+    return found
 
 
 def analysis_messages(context: AnalysisContext, question: str | None) -> list[Message]:

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { DashboardDetail, DashboardSummary } from '../../api/dashboards'
 import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../../test/render'
+import { llmData } from '../../test/llm'
 
 // ECharts necesita medir el DOM: aquí basta con su nombre accesible.
 vi.mock('../../charts/EChart', () => ({
@@ -120,6 +121,7 @@ describe('cuadros de mando', () => {
         jsonResponse({
           enabled: true,
           use_cases: { sql: false, dashboard: true, analysis: false },
+          data: llmData(),
         }),
       'GET /api/v1/datasets': () =>
         jsonResponse([
