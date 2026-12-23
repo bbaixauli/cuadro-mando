@@ -134,6 +134,36 @@ class DataPolicy:
     mandatory_filters: Sequence[Filter] = ()
     allowed_group_by: frozenset[str] | None = None
     """Columnas por las que se puede agrupar; ``None``: todas."""
+    row_filter: Sequence[Sequence[Filter]] | None = None
+    """Seguridad de fila en forma normal disyuntiva: se ven las filas que cumplen todos los
+    filtros de **alguno** de los grupos. ``None``: sin seguridad de fila; vacío: ninguna fila."""
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "mandatory_filters": [f.model_dump(mode="json") for f in self.mandatory_filters],
+            "allowed_group_by": sorted(self.allowed_group_by)
+            if self.allowed_group_by is not None
+            else None,
+            "row_filter": [[f.model_dump(mode="json") for f in g] for g in self.row_filter]
+            if self.row_filter is not None
+            else None,
+        }
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any] | None) -> DataPolicy:
+        if not data:
+            return cls()
+        allowed = data.get("allowed_group_by")
+        rows = data.get("row_filter")
+        return cls(
+            mandatory_filters=tuple(
+                Filter.model_validate(f) for f in data.get("mandatory_filters", [])
+            ),
+            allowed_group_by=frozenset(allowed) if allowed is not None else None,
+            row_filter=[[Filter.model_validate(f) for f in g] for g in rows]
+            if rows is not None
+            else None,
+        )
 
 
 @dataclass
@@ -241,6 +271,11 @@ def build(
     if len(set(outputs)) != len(outputs):
         raise DatasetQueryError("Hay columnas de salida repetidas: usa «alias»")
     conditions = [b.condition(f) for f in [*policy.mandatory_filters, *spec.filters]]
+    if policy.row_filter is not None:
+        groups = [
+            " AND ".join(f"({b.condition(f)})" for f in g) or "TRUE" for g in policy.row_filter
+        ]
+        conditions.insert(0, " OR ".join(f"({g})" for g in groups) if groups else "FALSE")
     where = f" WHERE {' AND '.join(f'({c})' for c in conditions)}" if conditions else ""
     group = f" GROUP BY {', '.join(b.column(c) for c in spec.group_by)}" if spec.group_by else ""
     base = f"SELECT {', '.join(select)} FROM src{where}{group}"

@@ -24,6 +24,7 @@ from cuadro_mando.db.models.role import (
     user_role,
 )
 from cuadro_mando.db.models.schedule import QuerySchedule
+from cuadro_mando.db.models.security import DatasetRowRule, RowRuleSource, dataset_row_exempt
 from cuadro_mando.db.models.token import ApiToken
 from cuadro_mando.db.models.user import AuthSource, User, UserSession
 
@@ -36,6 +37,7 @@ __all__ = [
     "Dataset",
     "DatasetExport",
     "DatasetKind",
+    "DatasetRowRule",
     "DatasetSnapshot",
     "DbConnection",
     "DbCredential",
@@ -45,11 +47,13 @@ __all__ = [
     "Role",
     "RoleLdapGroup",
     "RolePermission",
+    "RowRuleSource",
     "SavedQuery",
     "ServerEngine",
     "SnapshotStatus",
     "TlsMode",
     "User",
     "UserSession",
+    "dataset_row_exempt",
     "user_role",
 ]

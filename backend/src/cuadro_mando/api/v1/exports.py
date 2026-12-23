@@ -34,6 +34,7 @@ from cuadro_mando.auth.permissions import ObjectPermission, Principal
 from cuadro_mando.datasets.export import ExportFormat, ExportStats
 from cuadro_mando.datasets.exporting import export_columns, file_name, iter_bytes, purge_expired
 from cuadro_mando.datasets.query import DatasetQuery, DatasetQueryError, count, open_stream
+from cuadro_mando.datasets.security import row_policy
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import DatasetExport, SnapshotStatus
 from cuadro_mando.db.types import utcnow
@@ -124,7 +125,7 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     principal: CurrentPrincipal,
     audit: AuditDep,
 ) -> Any:
-    dataset, _ = _get(db, principal, dataset_id, ObjectPermission.DOWNLOAD)
+    dataset, granted = _get(db, principal, dataset_id, ObjectPermission.DOWNLOAD)
     snapshot = _current(db, dataset)
     if snapshot is None or snapshot.path is None:
         raise NoSnapshotError
@@ -132,8 +133,9 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     storage: Storage = request.app.state.storage
     spec = DatasetQuery.model_validate(body.model_dump(exclude={"format", "csv_delimiter"}))
     source = storage.dataset(snapshot.path)
+    policy = row_policy(db, principal, dataset, granted)
     try:
-        rows = min(count(source, spec, cfg), cfg.export_max_rows)
+        rows = min(count(source, spec, cfg, policy), cfg.export_max_rows)
     except DatasetQueryError as exc:
         raise InvalidDatasetQueryError(str(exc)) from exc
     name = file_name(dataset.name, body.format)
@@ -151,6 +153,7 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
             export_format=body.format.value,
             status=SnapshotStatus.QUEUED,
             spec=spec.model_dump(mode="json"),
+            policy=policy.to_json(),
             snapshot_id=snapshot.id,
             file_name=name,
             truncated=False,
@@ -173,7 +176,7 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
         )
 
     try:
-        stream = open_stream(source, spec, cfg, max_rows=cfg.export_max_rows)
+        stream = open_stream(source, spec, cfg, max_rows=cfg.export_max_rows, policy=policy)
     except DatasetQueryError as exc:
         raise InvalidDatasetQueryError(str(exc)) from exc
     columns = export_columns(dataset, stream.schema)

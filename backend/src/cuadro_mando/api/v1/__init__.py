@@ -13,6 +13,7 @@ from cuadro_mando.api.v1 import (
     queries,
     roles,
     schedules,
+    security,
     sharing,
     tokens,
     users,
@@ -31,4 +32,5 @@ router.include_router(queries.router)
 router.include_router(sharing.router)
 router.include_router(datasets.router)
 router.include_router(exports.router)
+router.include_router(security.router)
 router.include_router(schedules.router)

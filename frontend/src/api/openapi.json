@@ -5922,6 +5922,199 @@
         }
       }
     },
+    "/api/v1/datasets/{dataset_id}/security": {
+      "get": {
+        "tags": [
+          "seguridad de datos"
+        ],
+        "summary": "Seguridad de datos de un dataset",
+        "operationId": "get_security_api_v1_datasets__dataset_id__security_get",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "seguridad de datos"
+        ],
+        "summary": "Configurar la seguridad de datos",
+        "description": "Sustituye la configuración entera: activación, roles exentos y reglas.",
+        "operationId": "put_security_api_v1_datasets__dataset_id__security_put",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/v1/queries/{query_id}/schedule": {
       "get": {
         "tags": [
@@ -6645,6 +6838,7 @@
           "query.run",
           "dataset.download",
           "dataset.export",
+          "dataset.security",
           "query.cancel",
           "query.schedule",
           "object.share"
@@ -9378,6 +9572,133 @@
         "type": "object",
         "title": "RoleUpdate"
       },
+      "RowRuleIn": {
+        "properties": {
+          "role_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Id",
+            "description": "Rol; `null`: todos los usuarios."
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column"
+          },
+          "source": {
+            "$ref": "#/components/schemas/RowRuleSource"
+          },
+          "attribute": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribute"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "column",
+          "source"
+        ],
+        "title": "RowRuleIn"
+      },
+      "RowRuleOut": {
+        "properties": {
+          "role_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Id",
+            "description": "Rol; `null`: todos los usuarios."
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column"
+          },
+          "source": {
+            "$ref": "#/components/schemas/RowRuleSource"
+          },
+          "attribute": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribute"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "column",
+          "source",
+          "id"
+        ],
+        "title": "RowRuleOut"
+      },
+      "RowRuleSource": {
+        "type": "string",
+        "enum": [
+          "attribute",
+          "fixed"
+        ],
+        "title": "RowRuleSource"
+      },
       "RunOut": {
         "properties": {
           "id": {
@@ -9700,6 +10021,81 @@
           "cached_at"
         ],
         "title": "SchemaList"
+      },
+      "SecurityIn": {
+        "properties": {
+          "row_security": {
+            "type": "boolean",
+            "title": "Row Security"
+          },
+          "exempt_role_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Exempt Role Ids",
+            "default": []
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RowRuleIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Rules",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_security"
+        ],
+        "title": "SecurityIn"
+      },
+      "SecurityOut": {
+        "properties": {
+          "row_security": {
+            "type": "boolean",
+            "title": "Row Security"
+          },
+          "exempt_role_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Exempt Role Ids"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RowRuleOut"
+            },
+            "type": "array",
+            "title": "Rules"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/DatasetColumn"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "attributes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Attributes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_security",
+          "exempt_role_ids",
+          "rules",
+          "columns",
+          "attributes"
+        ],
+        "title": "SecurityOut"
       },
       "ServerCreate": {
         "properties": {
@@ -10652,6 +11048,32 @@
             "type": "array",
             "title": "Role Ids",
             "default": []
+          },
+          "attributes": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[A-Za-z][\\w.-]*$": {
+                    "items": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "type": "array",
+                    "maxItems": 200
+                  }
+                },
+                "propertyNames": {
+                  "maxLength": 100,
+                  "minLength": 1
+                },
+                "type": "object",
+                "maxProperties": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
           }
         },
         "type": "object",
@@ -10840,6 +11262,33 @@
               }
             ],
             "title": "Role Ids"
+          },
+          "attributes": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[A-Za-z][\\w.-]*$": {
+                    "items": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "type": "array",
+                    "maxItems": 200
+                  }
+                },
+                "propertyNames": {
+                  "maxLength": 100,
+                  "minLength": 1
+                },
+                "type": "object",
+                "maxProperties": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes",
+            "description": "Atributos (p. ej. para reglas de fila); en LDAP vienen del directorio."
           }
         },
         "type": "object",

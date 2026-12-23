@@ -2,13 +2,15 @@ import {
   Checkbox,
   Modal,
   MultiSelect,
-  type MultiSelectProps,
   PasswordInput,
   Stack,
   Text,
   TextInput,
+  Textarea,
+  type MultiSelectProps,
 } from '@mantine/core'
 import { useForm } from '@mantine/form'
+import { formatAttributes, parseAttributes } from './attributes'
 import { notifications } from '@mantine/notifications'
 import { useTranslation } from 'react-i18next'
 import { type User, useMe } from '../../api/auth'
@@ -137,6 +139,7 @@ function EditUserForm({ user, onClose }: { user: User; onClose: () => void }) {
       is_active: user.is_active,
       is_superuser: user.is_superuser,
       role_ids: user.roles.map((r) => String(r.id)),
+      attributes: formatAttributes(user.attributes),
     },
   })
 
@@ -148,7 +151,11 @@ function EditUserForm({ user, onClose }: { user: User; onClose: () => void }) {
             id: user.id,
             ...(isLdap
               ? {}
-              : { display_name: values.display_name, email: values.email.trim() || null }),
+              : {
+                  display_name: values.display_name,
+                  email: values.email.trim() || null,
+                  attributes: parseAttributes(values.attributes),
+                }),
             is_active: values.is_active,
             role_ids: values.role_ids.map(Number),
             // Solo un superusuario puede cambiarlo; el backend rechaza el campo de otros usuarios.
@@ -179,7 +186,18 @@ function EditUserForm({ user, onClose }: { user: User; onClose: () => void }) {
           disabled={isLdap}
           {...form.getInputProps('email')}
         />
-        {isLdap && <LdapAttributes user={user} />}
+        {isLdap ? (
+          <LdapAttributes user={user} />
+        ) : (
+          <Textarea
+            label={t('users.attributes')}
+            description={t('users.attributesHelp')}
+            placeholder="provincia=Valencia, Alicante"
+            autosize
+            minRows={2}
+            {...form.getInputProps('attributes')}
+          />
+        )}
         <Checkbox
           label={t('users.active')}
           {...form.getInputProps('is_active', { type: 'checkbox' })}

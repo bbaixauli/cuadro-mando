@@ -39,6 +39,7 @@ import { ColumnsEditor, ParametersEditor, PreviewPanel } from './QueryParts'
 import { mergeColumns, toJson, type Values } from './queryValues'
 import { DataPanel } from './DataPanel'
 import { SchedulePanel } from './SchedulePanel'
+import { SecurityPanel } from './SecurityPanel'
 
 /** Crear (``/consultas/nueva``) o editar (``/consultas/:id``) una consulta. */
 export function QueryEditorPage() {
@@ -225,6 +226,7 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
           </Tabs.Tab>
           {initial && <Tabs.Tab value="schedule">{t('queries.tabs.schedule')}</Tabs.Tab>}
           {initial && <Tabs.Tab value="data">{t('queries.tabs.data')}</Tabs.Tab>}
+          {initial && canEdit && <Tabs.Tab value="security">{t('queries.tabs.security')}</Tabs.Tab>}
         </Tabs.List>
 
         <Tabs.Panel value="sql" pt="sm">
@@ -324,6 +326,11 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
         {initial && (
           <Tabs.Panel value="data" pt="sm">
             <DataPanel query={initial} />
+          </Tabs.Panel>
+        )}
+        {initial && canEdit && (
+          <Tabs.Panel value="security" pt="sm">
+            <SecurityPanel query={initial} />
           </Tabs.Panel>
         )}
       </Tabs>
