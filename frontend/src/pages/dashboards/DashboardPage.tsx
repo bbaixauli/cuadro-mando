@@ -5,11 +5,8 @@ import {
   Button,
   Group,
   Loader,
-  Paper,
-  ScrollArea,
   SegmentedControl,
   Stack,
-  Table,
   Text,
   Title,
 } from '@mantine/core'
@@ -25,6 +22,8 @@ import {
   usePublishDashboard,
 } from '../../api/dashboards'
 import { errorMessage } from '../../app/errorMessage'
+import { ChartWidget } from '../../charts/ChartWidget'
+import { SeriesColorsProvider } from '../../charts/colors'
 import { ShareModal } from '../../components/ShareModal'
 import { NotFoundPage } from '../NotFoundPage'
 import { DeleteDashboardModal } from './DashboardsPage'
@@ -118,23 +117,25 @@ function DashboardView({
           {t('dashboards.noComponents')}
         </Text>
       ) : (
-        <Box
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
-            gridAutoRows: `${spec.row_height ?? 60}px`,
-            gap: 'var(--mantine-spacing-sm)',
-          }}
-        >
-          {spec.components.map((component) => (
-            <ComponentCard
-              key={component.id}
-              dashboardId={dashboard.id}
-              component={component}
-              draft={dashboard.draft}
-            />
-          ))}
-        </Box>
+        <SeriesColorsProvider>
+          <Box
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+              gridAutoRows: `${spec.row_height ?? 60}px`,
+              gap: 'var(--mantine-spacing-sm)',
+            }}
+          >
+            {spec.components.map((component) => (
+              <ComponentCard
+                key={component.id}
+                dashboardId={dashboard.id}
+                component={component}
+                draft={dashboard.draft}
+              />
+            ))}
+          </Box>
+        </SeriesColorsProvider>
       )}
 
       {sharing && (
@@ -155,8 +156,7 @@ function DashboardView({
   )
 }
 
-/** Componente en su posición de la rejilla. Por ahora, los datos en tabla (los gráficos llegan
- * con los componentes visuales). */
+/** Componente en su posición de la rejilla, con sus datos. */
 function ComponentCard({
   dashboardId,
   component,
@@ -166,7 +166,6 @@ function ComponentCard({
   component: DashboardComponent
   draft: boolean
 }) {
-  const { t } = useTranslation()
   const position = component.position ?? { x: 0, y: 0, w: 4, h: 4 }
   const data = useComponentData(
     dashboardId,
@@ -175,55 +174,20 @@ function ComponentCard({
     { draft, enabled: component.type !== 'text' },
   )
   return (
-    <Paper
-      withBorder
-      p="sm"
-      aria-label={component.title ?? component.id}
+    <div
       style={{
         gridColumn: `${(position.x ?? 0) + 1} / span ${position.w ?? 4}`,
         gridRow: `${(position.y ?? 0) + 1} / span ${position.h ?? 4}`,
-        overflow: 'hidden',
-        display: 'flex',
-        flexDirection: 'column',
+        minWidth: 0,
       }}
     >
-      {component.title && (
-        <Text fw={600} size="sm" mb="xs">
-          {component.title}
-        </Text>
-      )}
-      {component.type === 'text' ? (
-        <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-          {component.text}
-        </Text>
-      ) : data.isPending ? (
-        <Loader size="xs" aria-label={t('explorer.loading')} />
-      ) : data.error ? (
-        <Text c="red" size="sm">
-          {errorMessage(data.error, t)}
-        </Text>
-      ) : (
-        <ScrollArea style={{ flex: 1 }}>
-          <Table fz="xs" striped>
-            <Table.Thead>
-              <Table.Tr>
-                {data.data.columns.map((c) => (
-                  <Table.Th key={c.name}>{c.label ?? c.name}</Table.Th>
-                ))}
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {data.data.rows.map((row, i) => (
-                <Table.Tr key={i}>
-                  {row.map((value, j) => (
-                    <Table.Td key={j}>{value === null ? '—' : String(value)}</Table.Td>
-                  ))}
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        </ScrollArea>
-      )}
-    </Paper>
+      <ChartWidget
+        component={component}
+        result={data.data}
+        loading={component.type !== 'text' && data.isPending}
+        fetching={data.isFetching && !data.isPending}
+        error={data.error}
+      />
+    </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from './client'
 import type { components } from './schema'
 
@@ -53,6 +53,7 @@ export function useComponentData(
         }),
       ),
     enabled,
+    placeholderData: keepPreviousData,
   })
 }
 

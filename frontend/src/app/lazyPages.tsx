@@ -13,3 +13,16 @@ export function LazyQueryEditorPage() {
     </Suspense>
   )
 }
+
+// Los cuadros de mando llevan ECharts: también bajo demanda.
+const Dashboard = lazy(() =>
+  import('../pages/dashboards/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+)
+
+export function LazyDashboardPage() {
+  return (
+    <Suspense fallback={<Loader m="md" />}>
+      <Dashboard />
+    </Suspense>
+  )
+}

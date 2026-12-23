@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
+import type { ReactElement, ReactNode } from 'react'
 import { vi } from 'vitest'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import { Providers } from '../app/Providers'
@@ -20,6 +21,16 @@ export function renderApp({
     </Providers>,
   )
   return { ...result, router, queryClient }
+}
+
+/** Renderiza un componente suelto con los proveedores (tema, traducciones, consultas). */
+export function renderWithProviders(ui: ReactElement, queryClient = createQueryClient()) {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <Providers queryClient={queryClient} env="test">
+      {children}
+    </Providers>
+  )
+  return render(ui, { wrapper })
 }
 
 /** Respuesta JSON para simular `fetch`. */

@@ -351,6 +351,17 @@ export const es = {
       null: 'nulo',
     },
   },
+  charts: {
+    loading: 'Cargando datos',
+    empty: 'Sin datos para estos filtros',
+    showTable: 'Ver como tabla',
+    showChart: 'Ver como gráfico',
+    tableOf: 'Datos de {{title}}',
+    chartOf: 'Gráfico: {{title}}',
+    sortBy: 'Ordenar por {{column}}',
+    total: 'Total',
+    versus: 'frente a {{period}}',
+  },
   dashboards: {
     title: 'Cuadros de mando',
     intro:
