@@ -27,10 +27,12 @@ from cuadro_mando.api.v1.tokens import (
     TokenCreate,
     TokenCreated,
     TokenOut,
+    audit_token,
     get_token_of,
     list_tokens_of,
     new_token_for,
 )
+from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
 from cuadro_mando.auth.authz import ensure_can_grant
 from cuadro_mando.auth.deps import require
 from cuadro_mando.auth.permissions import Permission, Principal
@@ -84,6 +86,23 @@ class PasswordReset(BaseModel):
 
 
 UsersAdmin = Annotated[Principal, require(Permission.USERS_MANAGE)]
+
+
+def _audit_user(
+    audit: AuditDep,
+    action: AuditAction,
+    admin: Principal,
+    user: User,
+    detail: dict[str, object] | None = None,
+) -> None:
+    audit(
+        action,
+        admin.user,
+        object_type=AuditObjectType.USER,
+        object_id=user.id,
+        object_name=user.username,
+        detail=detail,
+    )
 
 
 def _get(db: SessionDep, user_id: int) -> User:
@@ -154,7 +173,7 @@ def list_users(
     responses={409: {"model": ErrorResponse}},
 )
 def create_user(
-    body: UserCreate, db: SessionDep, settings: SettingsDep, admin: UsersAdmin
+    body: UserCreate, db: SessionDep, settings: SettingsDep, admin: UsersAdmin, audit: AuditDep
 ) -> UserOut:
     if body.is_superuser:
         _check_superuser_flag(admin, body.is_superuser)
@@ -171,6 +190,13 @@ def create_user(
     )
     user.roles = roles
     db.flush()
+    _audit_user(
+        audit,
+        AuditAction.USER_CREATE,
+        admin,
+        user,
+        {"is_superuser": user.is_superuser, "roles": [r.name for r in roles]},
+    )
     log.info("usuario_creado", username=user.username, por=admin.username)
     return UserOut.of(user)
 
@@ -181,7 +207,9 @@ def get_user(user_id: int, db: SessionDep, _: UsersAdmin) -> UserOut:
 
 
 @router.patch("/{user_id}", response_model=UserOut, summary="Modificar un usuario")
-def update_user(user_id: int, body: UserUpdate, db: SessionDep, admin: UsersAdmin) -> UserOut:
+def update_user(
+    user_id: int, body: UserUpdate, db: SessionDep, admin: UsersAdmin, audit: AuditDep
+) -> UserOut:
     user = _get_manageable(db, user_id, admin)
     changes = body.model_dump(exclude_unset=True)
     _check_superuser_flag(admin, changes.get("is_superuser"))
@@ -204,7 +232,10 @@ def update_user(user_id: int, body: UserUpdate, db: SessionDep, admin: UsersAdmi
         user.is_superuser = changes["is_superuser"]
     if changes.get("role_ids") is not None:
         user.roles = _roles(db, admin, changes["role_ids"], user.roles)
+        changes["roles"] = [r.name for r in user.roles]
+        del changes["role_ids"]
     db.flush()
+    _audit_user(audit, AuditAction.USER_UPDATE, admin, user, {"changes": changes})
     log.info(
         "usuario_modificado", username=user.username, por=admin.username, cambios=list(changes)
     )
@@ -218,13 +249,25 @@ def update_user(user_id: int, body: UserUpdate, db: SessionDep, admin: UsersAdmi
     description="Desbloquea la cuenta y cierra sus sesiones.",
     responses={422: {"model": ErrorResponse}},
 )
-def set_user_password(
-    user_id: int, body: PasswordReset, db: SessionDep, settings: SettingsDep, admin: UsersAdmin
+def set_user_password(  # noqa: PLR0917 (parámetros de ruta, cuerpo y dependencias)
+    user_id: int,
+    body: PasswordReset,
+    db: SessionDep,
+    settings: SettingsDep,
+    admin: UsersAdmin,
+    audit: AuditDep,
 ) -> None:
     user = _get_manageable(db, user_id, admin)
     if user.auth_source != "local":
         raise ConflictError("Solo los usuarios locales tienen contraseña propia")
     reset_password(db, settings.auth, user, body.password, must_change=body.must_change_password)
+    _audit_user(
+        audit,
+        AuditAction.USER_PASSWORD_RESET,
+        admin,
+        user,
+        {"must_change_password": body.must_change_password},
+    )
     log.info("password_establecida", username=user.username, por=admin.username)
 
 
@@ -233,9 +276,10 @@ def set_user_password(
     response_model=UserOut,
     summary="Desbloquear un usuario",
 )
-def unlock_user(user_id: int, db: SessionDep, admin: UsersAdmin) -> UserOut:
+def unlock_user(user_id: int, db: SessionDep, admin: UsersAdmin, audit: AuditDep) -> UserOut:
     user = _get_manageable(db, user_id, admin)
     unlock(user)
+    _audit_user(audit, AuditAction.USER_UNLOCK, admin, user)
     log.info("usuario_desbloqueado", username=user.username, por=admin.username)
     return UserOut.of(user)
 
@@ -249,7 +293,7 @@ def unlock_user(user_id: int, db: SessionDep, admin: UsersAdmin) -> UserOut:
     responses={409: {"model": ErrorResponse}},
 )
 def create_service_account(
-    body: ServiceAccountCreate, db: SessionDep, admin: UsersAdmin
+    body: ServiceAccountCreate, db: SessionDep, admin: UsersAdmin, audit: AuditDep
 ) -> UserOut:
     username = normalize_username(body.username)
     if get_user_by_username(db, username) is not None:
@@ -268,6 +312,9 @@ def create_service_account(
     user.roles = roles
     db.add(user)
     db.flush()
+    _audit_user(
+        audit, AuditAction.SERVICE_ACCOUNT_CREATE, admin, user, {"roles": [r.name for r in roles]}
+    )
     log.info("cuenta_de_servicio_creada", username=user.username, por=admin.username)
     return UserOut.of(user)
 
@@ -290,8 +337,13 @@ def list_user_tokens(user_id: int, db: SessionDep, _: UsersAdmin) -> list[TokenO
     "token solo se devuelve en esta respuesta.",
     responses={409: {"model": ErrorResponse}},
 )
-def create_user_token(
-    user_id: int, body: TokenCreate, db: SessionDep, settings: SettingsDep, admin: UsersAdmin
+def create_user_token(  # noqa: PLR0917 (parámetros de ruta, cuerpo y dependencias)
+    user_id: int,
+    body: TokenCreate,
+    db: SessionDep,
+    settings: SettingsDep,
+    admin: UsersAdmin,
+    audit: AuditDep,
 ) -> TokenCreated:
     user = _get_manageable(db, user_id, admin)
     if user.auth_source != AuthSource.SERVICE:
@@ -300,7 +352,7 @@ def create_user_token(
         )
     # Quien obtiene el token actúa como la cuenta: no puede tener más permisos que él.
     ensure_can_grant(admin, Principal.of(user).permissions)
-    return new_token_for(db, settings, user, body, admin.user)
+    return new_token_for(db, settings, user, body, admin.user, audit)
 
 
 @router.delete(
@@ -308,8 +360,11 @@ def create_user_token(
     status_code=HTTPStatus.NO_CONTENT,
     summary="Revocar un token de un usuario",
 )
-def revoke_user_token(user_id: int, token_id: int, db: SessionDep, admin: UsersAdmin) -> None:
+def revoke_user_token(
+    user_id: int, token_id: int, db: SessionDep, admin: UsersAdmin, audit: AuditDep
+) -> None:
     user = _get(db, user_id)
     token = get_token_of(db, user, token_id)
     revoke_token(token)
+    audit_token(audit, AuditAction.TOKEN_REVOKE, admin.user, token)
     log.info("token_revocado", username=user.username, token=token.prefix, por=admin.username)

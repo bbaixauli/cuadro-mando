@@ -64,6 +64,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "PLR2004", "ARG001"]  # credenciales de contenedores de prueba
+"src/cuadro_mando/audit.py" = ["S105"]  # nombres de acciones («password_change», «token»…)
 
 [tool.ruff.format]
 quote-style = "double"

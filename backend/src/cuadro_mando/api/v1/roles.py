@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 
 from cuadro_mando.api.deps import SessionDep
 from cuadro_mando.api.errors import ErrorResponse, NotFoundError
+from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
 from cuadro_mando.auth.authz import (
     ensure_can_grant,
     ensure_can_manage_role,
@@ -158,6 +159,23 @@ def _detail(db: SessionDep, role: Role) -> RoleDetail:
     )
 
 
+def _audit_role(
+    audit: AuditDep,
+    action: AuditAction,
+    actor: Principal,
+    role: Role,
+    detail: dict[str, object] | None = None,
+) -> None:
+    audit(
+        action,
+        actor.user,
+        object_type=AuditObjectType.ROLE,
+        object_id=role.id,
+        object_name=role.name,
+        detail=detail,
+    )
+
+
 def _get(db: SessionDep, role_id: int) -> Role:
     role = db.get(Role, role_id)
     if role is None:
@@ -188,7 +206,7 @@ def list_roles(db: SessionDep, _: RolesReader) -> list[RoleOut]:
     summary="Crear un rol",
     responses={409: {"model": ErrorResponse}},
 )
-def create_role(body: RoleCreate, db: SessionDep, actor: RolesAdmin) -> RoleDetail:
+def create_role(body: RoleCreate, db: SessionDep, actor: RolesAdmin, audit: AuditDep) -> RoleDetail:
     ensure_can_grant(actor, body.permissions)
     ensure_role_name_free(db, body.name)
     role = Role(name=body.name, description=body.description or None)
@@ -196,6 +214,13 @@ def create_role(body: RoleCreate, db: SessionDep, actor: RolesAdmin) -> RoleDeta
     role.ldap_groups = body.ldap_groups
     db.add(role)
     db.flush()
+    _audit_role(
+        audit,
+        AuditAction.ROLE_CREATE,
+        actor,
+        role,
+        {"permissions": sorted(role.permissions), "ldap_groups": role.ldap_groups},
+    )
     log.info("rol_creado", rol=role.name, permisos=sorted(role.permissions), por=actor.username)
     return _detail(db, role)
 
@@ -211,7 +236,9 @@ def get_role(role_id: int, db: SessionDep, _: RolesAdmin) -> RoleDetail:
     summary="Modificar un rol",
     responses={409: {"model": ErrorResponse}},
 )
-def update_role(role_id: int, body: RoleUpdate, db: SessionDep, actor: RolesAdmin) -> RoleDetail:
+def update_role(
+    role_id: int, body: RoleUpdate, db: SessionDep, actor: RolesAdmin, audit: AuditDep
+) -> RoleDetail:
     role = _get(db, role_id)
     ensure_can_manage_role(actor, role)
     changes = body.model_dump(exclude_unset=True)
@@ -226,6 +253,9 @@ def update_role(role_id: int, body: RoleUpdate, db: SessionDep, actor: RolesAdmi
     if changes.get("ldap_groups") is not None:
         role.ldap_groups = changes["ldap_groups"]
     db.flush()
+    if "permissions" in changes and changes["permissions"] is not None:
+        changes["permissions"] = sorted(changes["permissions"])
+    _audit_role(audit, AuditAction.ROLE_UPDATE, actor, role, {"changes": changes})
     log.info("rol_modificado", rol=role.name, cambios=list(changes), por=actor.username)
     return _detail(db, role)
 
@@ -236,9 +266,10 @@ def update_role(role_id: int, body: RoleUpdate, db: SessionDep, actor: RolesAdmi
     summary="Borrar un rol",
     description="Se quita a los usuarios que lo tenían y se borran sus permisos sobre objetos.",
 )
-def delete_role(role_id: int, db: SessionDep, actor: RolesAdmin) -> None:
+def delete_role(role_id: int, db: SessionDep, actor: RolesAdmin, audit: AuditDep) -> None:
     role = _get(db, role_id)
     ensure_can_manage_role(actor, role)
+    _audit_role(audit, AuditAction.ROLE_DELETE, actor, role)
     db.delete(role)
     log.info("rol_borrado", rol=role.name, por=actor.username)
 
@@ -256,10 +287,18 @@ def put_grant(  # noqa: PLR0917 (parámetros de ruta, cuerpo y dependencias)
     body: GrantUpdate,
     db: SessionDep,
     actor: RolesAdmin,
+    audit: AuditDep,
 ) -> ObjectGrantOut:
     role = _get(db, role_id)
     granted = set_object_grant(
         db, actor, role, object_type, object_id, permissions=body.permissions
+    )
+    _audit_role(
+        audit,
+        AuditAction.ROLE_OBJECT_GRANT,
+        actor,
+        role,
+        {"object": f"{object_type}:{object_id}", "permissions": sorted(granted)},
     )
     log.info(
         "permisos_objeto",

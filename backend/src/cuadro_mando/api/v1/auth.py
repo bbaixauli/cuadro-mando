@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import ErrorResponse
 from cuadro_mando.api.v1.schemas import Password, UserOut
+from cuadro_mando.audit import AuditAction, AuditContext, AuditDep, AuditResult, record
 from cuadro_mando.auth.deps import (
     CSRF_COOKIE,
     SESSION_COOKIE,
@@ -20,8 +21,17 @@ from cuadro_mando.auth.deps import (
     UserSessionDep,
 )
 from cuadro_mando.auth.errors import AuthError
+from cuadro_mando.auth.ldap import LdapUnavailableError
 from cuadro_mando.auth.permissions import Permission, Principal
-from cuadro_mando.auth.service import authenticate, change_password, create_session, delete_session
+from cuadro_mando.auth.service import (
+    authenticate,
+    change_password,
+    create_session,
+    delete_session,
+    get_user_by_username,
+    normalize_username,
+    resolve_session,
+)
 from cuadro_mando.config import Settings
 from cuadro_mando.db.models import User
 
@@ -78,6 +88,7 @@ def login(
     request: Request, response: Response, body: LoginRequest, settings: SettingsDep
 ) -> MeResponse:
     factory: sessionmaker[Session] = request.app.state.session_factory
+    context = AuditContext.of(request)
     with factory() as db:
         try:
             user = authenticate(
@@ -87,13 +98,25 @@ def login(
                 db,
                 settings.auth,
                 user,
-                client_ip=request.client.host if request.client else None,
+                client_ip=context.client_ip,
                 user_agent=request.headers.get("user-agent"),
             )
+            record(db, AuditAction.LOGIN, context, user=user, detail={"source": user.auth_source})
             db.commit()
-        except AuthError as exc:
-            db.commit()  # guarda el contador de intentos fallidos y el bloqueo
-            log.warning("login_fallido", username=body.username.lower(), motivo=exc.code)
+        except (AuthError, LdapUnavailableError) as exc:
+            # Se guarda el contador de intentos fallidos, el bloqueo y el evento.
+            username = normalize_username(body.username)
+            record(
+                db,
+                AuditAction.LOGIN,
+                context,
+                user=get_user_by_username(db, username),
+                username=username,
+                result=AuditResult.FAILURE,
+                detail={"reason": exc.code},
+            )
+            db.commit()
+            log.warning("login_fallido", username=username, motivo=exc.code)
             raise
         log.info("login", username=user.username)
         _set_cookies(response, settings, new.token, new.session.csrf_token)
@@ -101,8 +124,12 @@ def login(
 
 
 @router.post("/logout", status_code=HTTPStatus.NO_CONTENT, summary="Cerrar sesión")
-def logout(request: Request, response: Response, db: SessionDep, settings: SettingsDep) -> None:
+def logout(
+    request: Request, response: Response, db: SessionDep, settings: SettingsDep, audit: AuditDep
+) -> None:
     if token := request.cookies.get(SESSION_COOKIE):
+        if session := resolve_session(db, settings.auth, token):
+            audit(AuditAction.LOGOUT, session.user)
         delete_session(db, token)
     _clear_cookies(response, settings)
 
@@ -124,12 +151,13 @@ def me(session: UserSessionDep) -> MeResponse:
     description="Cierra el resto de sesiones del usuario.",
     responses={401: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
 )
-def change_own_password(
+def change_own_password(  # noqa: PLR0917 (cuerpo y dependencias)
     body: Annotated[ChangePasswordRequest, Body()],
     user: PendingPasswordUser,
     session: UserSessionDep,
     db: SessionDep,
     settings: SettingsDep,
+    audit: AuditDep,
 ) -> None:
     change_password(
         db,
@@ -139,4 +167,5 @@ def change_own_password(
         body.new_password,
         keep_token_hash=session.token_hash,
     )
+    audit(AuditAction.PASSWORD_CHANGE, user)
     log.info("password_cambiada", username=user.username)
