@@ -92,6 +92,8 @@ class DatasetSnapshot(IdMixin, Base):
     sql_hash: Mapped[str | None] = mapped_column(String(64))
     """SHA-256 del SQL y los valores de los parámetros con que se obtuvo."""
     parameters: Mapped[dict[str, Any] | None] = mapped_column(PortableJSON())
+    query_version: Mapped[int | None] = mapped_column(Integer)
+    """Versión de la consulta con que se obtuvo (``SavedQueryVersion.version``)."""
     columns: Mapped[list[dict[str, Any]] | None] = mapped_column(PortableJSON())
     """Columnas del Parquet: nombre, tipo lógico y tipo de origen."""
     trigger_type: Mapped[str] = mapped_column(String(16), default="manual")

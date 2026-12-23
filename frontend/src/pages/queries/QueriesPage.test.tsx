@@ -44,6 +44,7 @@ const detail: QueryDetail = {
   columns: [{ name: 'importe', label: 'Importe', format: 'currency:EUR' }],
   on_demand: false,
   on_demand_interval: 300,
+  version: 1,
   dataset_id: null,
 }
 

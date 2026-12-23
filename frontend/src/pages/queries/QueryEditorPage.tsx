@@ -48,6 +48,7 @@ import { RunQueryButton } from './RunQuery'
 import { SchedulePanel } from './SchedulePanel'
 import { SecurityPanel } from './SecurityPanel'
 import { SqlAssistant } from './SqlAssistant'
+import { VersionsPanel } from './VersionsPanel'
 import { useLlmStatus } from '../../api/llm'
 
 /** Crear (``/consultas/nueva``) o editar (``/consultas/:id``) una consulta. */
@@ -162,6 +163,26 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
     )
   }
 
+  /** Tras restaurar una versión, el formulario pasa a su definición. */
+  const loadDefinition = (detail: QueryDetail) => {
+    setName(detail.name)
+    setDescription(detail.description ?? '')
+    setConnectionId(detail.connection.id)
+    setSql(detail.sql)
+    setParameters(detail.parameters)
+    setColumns(detail.columns)
+    validate.reset()
+  }
+
+  const dirty =
+    initial !== undefined &&
+    (name !== initial.name ||
+      description !== (initial.description ?? '') ||
+      connectionId !== initial.connection.id ||
+      sql !== initial.sql ||
+      JSON.stringify(parameters) !== JSON.stringify(initial.parameters) ||
+      JSON.stringify(columns) !== JSON.stringify(initial.columns))
+
   // «Ejecutar» lanza la versión guardada: se avisa si el SQL o los parámetros han cambiado.
   const unsaved =
     initial !== undefined &&
@@ -258,6 +279,7 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
           {initial && <Tabs.Tab value="schedule">{t('queries.tabs.schedule')}</Tabs.Tab>}
           {initial && <Tabs.Tab value="data">{t('queries.tabs.data')}</Tabs.Tab>}
           {initial && canEdit && <Tabs.Tab value="security">{t('queries.tabs.security')}</Tabs.Tab>}
+          {initial && <Tabs.Tab value="history">{t('queries.tabs.history')}</Tabs.Tab>}
         </Tabs.List>
 
         <Tabs.Panel value="sql" pt="sm">
@@ -374,6 +396,16 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
         {initial && canEdit && (
           <Tabs.Panel value="security" pt="sm">
             <SecurityPanel query={initial} />
+          </Tabs.Panel>
+        )}
+        {initial && (
+          <Tabs.Panel value="history" pt="sm">
+            <VersionsPanel
+              query={initial}
+              canEdit={canEdit}
+              dirty={dirty}
+              onRestored={loadDefinition}
+            />
           </Tabs.Panel>
         )}
       </Tabs>

@@ -97,6 +97,8 @@ class SnapshotOut(BaseModel):
     truncated: bool
     sql_hash: str | None
     parameters: dict[str, Any] | None
+    query_version: int | None
+    """Versión de la consulta con que se obtuvo."""
     trigger: str
     triggered_by: str | None
     attempt: int
@@ -115,6 +117,7 @@ class SnapshotOut(BaseModel):
             truncated=s.truncated,
             sql_hash=s.sql_hash,
             parameters=s.parameters,
+            query_version=s.query_version,
             trigger=s.trigger_type,
             triggered_by=s.triggered_by,
             attempt=s.attempt,

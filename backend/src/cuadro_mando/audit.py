@@ -56,6 +56,8 @@ class AuditAction(StrEnum):
     QUERY_CREATE = "query.create"
     QUERY_UPDATE = "query.update"
     QUERY_DELETE = "query.delete"
+    QUERY_RESTORE = "query.restore"
+    """Restauración de una versión anterior de la definición."""
     QUERY_PREVIEW = "query.preview"
     QUERY_RUN = "query.run"
     DATASET_DOWNLOAD = "dataset.download"

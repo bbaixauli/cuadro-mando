@@ -248,8 +248,18 @@ objeto.
   el servidor (`sql_select_limit`). Exige `queries.create`, o `edit` sobre la consulta, y entonces
   solo contra su conexión. Se audita (`query.preview`), también cuando falla. Las cifras decimales
   viajan como texto para no perder precisión.
+- **Versiones** (`cuadro_mando/queries/versions.py`): crear la consulta guarda la versión 1, y
+  cada `PATCH` que cambia nombre, descripción, conexión, SQL, parámetros o columnas guarda otra
+  (`saved_query_version`, copia completa; `saved_query.version` es la actual). Cambiar solo la
+  ejecución bajo demanda no crea versión. `GET /queries/{id}/versions` las lista con los campos que
+  cambian respecto a la anterior, `GET …/versions/{n}` da una completa y `POST
+  …/versions/{n}/restore` (permiso `edit`) crea una versión nueva con su definición, validando de
+  nuevo el SQL y los parámetros. Si la conexión de esa versión ya no existe responde 409
+  `connection_missing` (las versiones guardan la conexión por id y nombre, sin clave ajena, para
+  no impedir borrarla). Se audita como `query.restore`. Cada snapshot guarda la versión con que se
+  obtuvo (`query_version`).
 - No se borra una conexión que use alguna consulta (409 `in_use`). Al borrar una consulta se
-  borran sus permisos.
+  borran sus permisos y sus versiones.
 
 ## Datasets
 

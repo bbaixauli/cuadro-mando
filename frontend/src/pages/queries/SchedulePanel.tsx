@@ -353,6 +353,7 @@ function RunHistory({ query, canEdit }: HistoryProps) {
                 <Table.Th>{t('schedule.columns.duration')}</Table.Th>
                 <Table.Th>{t('schedule.columns.rows')}</Table.Th>
                 {query.parameters.length > 0 && <Table.Th>{t('schedule.columns.values')}</Table.Th>}
+                <Table.Th>{t('schedule.columns.version')}</Table.Th>
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
@@ -397,6 +398,7 @@ function RunHistory({ query, canEdit }: HistoryProps) {
                       </Text>
                     </Table.Td>
                   )}
+                  <Table.Td>{s.query_version === null ? '—' : `v${s.query_version}`}</Table.Td>
                   <Table.Td>
                     {canCancel(s) && (
                       <Button

@@ -314,12 +314,32 @@ test.beforeAll(async ({ baseURL }) => {
       },
     }),
   )
+  // Primera versión sin pedidos ni orden; la segunda (abajo) los añade, para el historial.
   const consulta = await ok(
     await api.post('/api/v1/queries', {
       data: {
         name: 'Facturación mensual',
-        description: 'Facturación de los últimos meses',
+        description: 'Facturación por mes',
         connection_id: conexion.id,
+        sql: [
+          'SELECT',
+          "  date_trunc('month', current_date) - (n - 1) * interval '1 month' AS mes,",
+          '  round((52000 + 1800 * sin(n) + 950 * n)::numeric, 2) AS facturacion',
+          'FROM generate_series(1, :meses) AS n',
+        ].join('\n'),
+        parameters: [{ name: 'meses', label: 'Meses', type: 'integer', default: 12 }],
+        columns: [
+          { name: 'mes', label: 'Mes', format: 'date' },
+          { name: 'facturacion', label: 'Facturación', format: 'currency:EUR' },
+          { name: 'pedidos', label: 'Pedidos', format: 'number:0' },
+        ],
+      },
+    }),
+  )
+  await ok(
+    await api.patch(`/api/v1/queries/${consulta.id}`, {
+      data: {
+        description: 'Facturación de los últimos meses',
         sql: [
           'SELECT',
           "  date_trunc('month', current_date) - (n - 1) * interval '1 month' AS mes,",
@@ -328,12 +348,6 @@ test.beforeAll(async ({ baseURL }) => {
           'FROM generate_series(1, :meses) AS n',
           'ORDER BY mes',
         ].join('\n'),
-        parameters: [{ name: 'meses', label: 'Meses', type: 'integer', default: 12 }],
-        columns: [
-          { name: 'mes', label: 'Mes', format: 'date' },
-          { name: 'facturacion', label: 'Facturación', format: 'currency:EUR' },
-          { name: 'pedidos', label: 'Pedidos', format: 'number:0' },
-        ],
       },
     }),
   )
@@ -404,6 +418,10 @@ test('consultas', async ({ page }) => {
   await page.getByRole('tab', { name: 'Datos' }).click()
   await page.waitForLoadState('networkidle')
   await captura(page, 'datos')
+
+  await page.getByRole('tab', { name: 'Historial' }).click()
+  await expect(page.getByLabel('Línea añadida').first()).toBeVisible()
+  await captura(page, 'historial', true)
 })
 
 test('tablas internas y seguridad', async ({ page }) => {

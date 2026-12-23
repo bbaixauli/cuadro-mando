@@ -7,7 +7,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
 
+from cuadro_mando.db.models import AuditEvent
 from tests.integration.api.conftest import USER_PASSWORD, login
 from tests.integration.api.test_connections import _connection
 from tests.integration.connectors.test_query import _params, _run
@@ -308,3 +311,74 @@ def test_permisos_por_objeto_y_compartir(
 def test_compartir_tipos_de_objeto_no_validos(autor: TestClient) -> None:
     assert autor.get("/api/v1/sharing/otro/1").status_code == 422
     assert autor.get("/api/v1/sharing/query/1").status_code == 404
+
+
+def test_versiones_diferencias_y_restaurar(
+    autor: TestClient,
+    conexion: dict[str, Any],
+    migrated_engine: Engine,
+) -> None:
+    consulta = _crear(autor, conexion["id"])
+    url = f"/api/v1/queries/{consulta['id']}"
+    assert consulta["version"] == 1
+
+    # Solo la ejecución bajo demanda: no es parte de la definición.
+    assert autor.patch(url, json={"on_demand": True}).json()["version"] == 1
+    # Guardar sin cambios tampoco crea versión.
+    assert autor.patch(url, json={"sql": SQL, "parameters": PARAMETROS}).json()["version"] == 1
+
+    nuevo_sql = SQL.replace(">=", ">")
+    cambio = autor.patch(url, json={"sql": nuevo_sql, "description": "Solo mayores"})
+    assert cambio.json()["version"] == 2
+
+    versiones = autor.get(f"{url}/versions").json()
+    assert [(v["version"], v["changes"], v["current"]) for v in versiones] == [
+        (2, ["description", "sql"], True),
+        (1, [], False),
+    ]
+    assert versiones[0]["created_by"] == "autor"
+
+    v1 = autor.get(f"{url}/versions/1").json()
+    assert (v1["sql"], v1["description"]) == (SQL, None)
+    assert v1["connection"] == {"id": conexion["id"], "name": conexion["name"], "exists": True}
+    assert v1["parameters"][0]["name"] == "minimo"
+    assert autor.get(f"{url}/versions/9").status_code == 404
+
+    restaurada = autor.post(f"{url}/versions/1/restore")
+    assert restaurada.status_code == 200, restaurada.text
+    assert (restaurada.json()["version"], restaurada.json()["sql"]) == (3, SQL)
+    assert restaurada.json()["description"] is None
+    ultima = autor.get(f"{url}/versions").json()[0]
+    assert (ultima["version"], ultima["restored_from"], ultima["changes"]) == (
+        3,
+        1,
+        ["description", "sql"],
+    )
+    # Restaurar la definición actual no crea otra versión.
+    assert autor.post(f"{url}/versions/3/restore").json()["version"] == 3
+
+    with Session(migrated_engine) as db:
+        acciones = db.scalars(
+            select(AuditEvent.action)
+            .where(AuditEvent.object_id == str(consulta["id"]))
+            .order_by(AuditEvent.id)
+        ).all()
+    assert "query.restore" in acciones
+
+
+def test_versiones_permisos(
+    autor: TestClient, conexion: dict[str, Any], add_user: AddUser, add_role: AddRole
+) -> None:
+    consulta = _crear(autor, conexion["id"])
+    url = f"/api/v1/queries/{consulta['id']}"
+    autor.patch(url, json={"description": "otra"})
+    lector = add_user("lector")
+    rol = add_role("Lectores", [], users=[lector])
+    compartir = autor.put(
+        f"/api/v1/sharing/query/{consulta['id']}/roles/{rol}", json={"permissions": ["view"]}
+    )
+    assert compartir.status_code == 200, compartir.text
+    login(autor, "lector", USER_PASSWORD)
+    assert len(autor.get(f"{url}/versions").json()) == 2
+    assert autor.get(f"{url}/versions/1").status_code == 200
+    assert autor.post(f"{url}/versions/1/restore").status_code == 403
