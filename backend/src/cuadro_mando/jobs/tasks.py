@@ -1,0 +1,243 @@
+"""Ejecución de consultas en workers (Dramatiq sobre Redis).
+
+- ``Jobs`` crea el broker y los actores sin estado global, así la API, el planificador, los
+  workers y las pruebas configuran cada uno el suyo.
+- ``run_query`` materializa la consulta en un snapshot (``datasets.snapshots.materialize``). Si la
+  fuente falla, se reintenta con espera creciente (``CM_WORKER__MIN/MAX_BACKOFF_SECONDS``) hasta
+  los reintentos de la planificación; cada intento queda en el historial.
+- La concurrencia por conexión se limita entre **todos** los workers con un semáforo en Redis
+  (``max_concurrency`` de la conexión). Si está llena, el mensaje se vuelve a encolar un poco
+  después, sin gastar reintentos.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import threading
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from typing import Any
+
+import dramatiq
+import redis
+import structlog
+from dramatiq.brokers.redis import RedisBroker
+from dramatiq.middleware import CurrentMessage
+from dramatiq.rate_limits import ConcurrentRateLimiter
+from dramatiq.rate_limits.backends import RedisBackend
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from cuadro_mando.config import Settings
+from cuadro_mando.connections import pool_for, query_limits
+from cuadro_mando.connectors.pool import PoolRegistry
+from cuadro_mando.crypto import SecretBox
+from cuadro_mando.datasets.snapshots import materialize
+from cuadro_mando.datasets.storage import Storage, storage_from_settings
+from cuadro_mando.db.engine import engine_from_settings, session_factory
+from cuadro_mando.db.models import DatasetSnapshot, QuerySchedule, SavedQuery, SnapshotStatus
+from cuadro_mando.db.types import utcnow
+
+log = structlog.get_logger(__name__)
+
+# Las consultas pueden tardar horas: el límite real es el tiempo máximo de la conexión.
+ACTOR_TIME_LIMIT_MS = 24 * 3600 * 1000
+
+
+class SourceFailedError(Exception):
+    """La ejecución ha fallado en la fuente: Dramatiq la reintenta con espera creciente."""
+
+
+@dataclass
+class WorkerContext:
+    """Recursos de un proceso worker, creados al primer uso."""
+
+    settings: Settings
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+    _engine: Engine | None = None
+    _sessions: sessionmaker[Session] | None = None
+    _storage: Storage | None = None
+    _pools: PoolRegistry | None = None
+    _box: SecretBox | None = None
+
+    def _init(self) -> None:
+        with self._lock:
+            if self._engine is not None:
+                return
+            self._engine = engine_from_settings(self.settings.database)
+            self._sessions = session_factory(self._engine)
+            self._storage = storage_from_settings(self.settings.storage)
+            self._pools = PoolRegistry(
+                acquire_timeout=self.settings.connections.pool_acquire_timeout_seconds,
+                idle_seconds=self.settings.connections.pool_idle_seconds,
+            )
+            self._box = SecretBox.from_settings(self.settings.secrets)
+
+    @contextlib.contextmanager
+    def session(self) -> Iterator[Session]:
+        self._init()
+        assert self._sessions is not None  # noqa: S101
+        with self._sessions() as db:
+            yield db
+
+    @property
+    def storage(self) -> Storage:
+        self._init()
+        assert self._storage is not None  # noqa: S101
+        return self._storage
+
+    @property
+    def pools(self) -> PoolRegistry:
+        self._init()
+        assert self._pools is not None  # noqa: S101
+        return self._pools
+
+    @property
+    def box(self) -> SecretBox:
+        self._init()
+        assert self._box is not None  # noqa: S101
+        return self._box
+
+    def close(self) -> None:
+        if self._pools is not None:
+            self._pools.close_all()
+        if self._engine is not None:
+            self._engine.dispose()
+
+
+class Jobs:
+    """Broker de Dramatiq y actores de la aplicación."""
+
+    def __init__(self, settings: Settings, *, context: WorkerContext | None = None) -> None:
+        self.settings = settings
+        url = settings.redis.url.get_secret_value()
+        self.redis = redis.Redis.from_url(url, socket_timeout=10, socket_connect_timeout=5)
+        self.broker = RedisBroker(client=self.redis)
+        self.broker.add_middleware(CurrentMessage())
+        self.limiter_backend = RedisBackend(client=self.redis)
+        self.context = context or WorkerContext(settings)
+        cfg = settings.worker
+        self.run_query = dramatiq.Actor(
+            self._run_query,
+            broker=self.broker,
+            actor_name="run_query",
+            queue_name=cfg.queue,
+            priority=0,
+            options={
+                "max_retries": cfg.max_retries,
+                "min_backoff": cfg.min_backoff_seconds * 1000,
+                "max_backoff": cfg.max_backoff_seconds * 1000,
+                "time_limit": ACTOR_TIME_LIMIT_MS,
+                # Solo se reintentan los fallos de la fuente, no los errores de programación.
+                "retry_when": self._should_retry,
+            },
+        )
+
+    # --- Encolar --------------------------------------------------------------------------------
+
+    def enqueue(
+        self,
+        query_id: int,
+        snapshot_id: int,
+        *,
+        max_retries: int | None = None,
+        values: dict[str, Any] | None = None,
+    ) -> None:
+        """Encola la ejecución del snapshot ``snapshot_id`` (ya creado «en cola»)."""
+        options: dict[str, Any] = {}
+        if max_retries is not None:
+            options["max_retries"] = max_retries
+        self.run_query.send_with_options(
+            args=(query_id, snapshot_id),
+            kwargs={"values": values},
+            **options,
+        )
+
+    # --- Actor ------------------------------------------------------------------------------------
+
+    def _should_retry(self, retries: int, exc: BaseException) -> bool:
+        message = CurrentMessage.get_current_message()
+        limit = message.options.get("max_retries") if message else None
+        if limit is None:
+            limit = self.settings.worker.max_retries
+        # ``retries``: reintentos ya hechos antes de este fallo (0 en el primero).
+        return isinstance(exc, SourceFailedError) and retries < limit
+
+    def _run_query(
+        self, query_id: int, snapshot_id: int | None, values: dict[str, Any] | None = None
+    ) -> None:
+        message = CurrentMessage.get_current_message()
+        attempt = 1 + int(message.options.get("retries", 0)) if message else 1
+        ctx = self.context
+        with ctx.session() as db:
+            query = db.get(SavedQuery, query_id)
+            snapshot = db.get(DatasetSnapshot, snapshot_id) if snapshot_id else None
+            if query is None:
+                log.info("consulta_borrada", consulta=query_id)
+                return
+            if snapshot is not None and snapshot.status != SnapshotStatus.QUEUED:
+                snapshot = None  # reintento: el intento anterior ya quedó en el historial
+            if values is None:
+                schedule = db.query(QuerySchedule).filter_by(query_id=query.id).one_or_none()
+                values = dict(schedule.param_values) if schedule else {}
+            connection = query.connection
+            if not connection.is_active:
+                self._fail(db, snapshot, "La conexión está desactivada")
+                return
+            cfg = self.settings.connections
+            limiter = ConcurrentRateLimiter(
+                self.limiter_backend,
+                f"cm:conexion:{connection.id}",
+                limit=connection.max_concurrency or cfg.pool_max_size,
+                ttl=((connection.query_timeout_seconds or cfg.query_timeout_seconds) + 120) * 1000,
+            )
+            with limiter.acquire(raise_on_failure=False) as acquired:
+                if not acquired:
+                    self._requeue(query_id, snapshot_id, values, message)
+                    return
+                pool = pool_for(ctx.pools, ctx.box, connection, cfg)
+                result = materialize(
+                    db,
+                    ctx.storage,
+                    pool,
+                    query,
+                    values,
+                    limits=query_limits(connection, cfg),
+                    settings=self.settings.datasets,
+                    trigger=snapshot.trigger_type if snapshot else "schedule",
+                    triggered_by=snapshot.triggered_by if snapshot else None,
+                    snapshot=snapshot,
+                    attempt=attempt,
+                )
+            if result.status == SnapshotStatus.FAILED:
+                raise SourceFailedError(result.error or "Error en la fuente")
+
+    def _requeue(
+        self,
+        query_id: int,
+        snapshot_id: int | None,
+        values: dict[str, Any] | None,
+        message: dramatiq.Message[Any] | None,
+    ) -> None:
+        log.info("conexion_ocupada", consulta=query_id)
+        options = dict(message.options) if message else {}
+        self.run_query.send_with_options(
+            args=(query_id, snapshot_id),
+            kwargs={"values": values},
+            delay=self.settings.worker.busy_retry_seconds * 1000,
+            max_retries=options.get("max_retries", self.settings.worker.max_retries),
+        )
+
+    @staticmethod
+    def _fail(db: Session, snapshot: DatasetSnapshot | None, error: str) -> None:
+        if snapshot is not None:
+            snapshot.status = SnapshotStatus.FAILED
+            snapshot.error = error
+            snapshot.finished_at = utcnow()
+            db.commit()
+        log.warning("ejecucion_cancelada", motivo=error)
+
+    def close(self) -> None:
+        self.broker.close()
+        self.context.close()
+        self.redis.close()

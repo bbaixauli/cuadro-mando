@@ -37,6 +37,7 @@ import { ShareModal } from '../../components/ShareModal'
 import { SqlEditor, type SqlEditorHandle } from '../../components/SqlEditor'
 import { ColumnsEditor, ParametersEditor, PreviewPanel } from './QueryParts'
 import { mergeColumns, toJson, type Values } from './queryValues'
+import { SchedulePanel } from './SchedulePanel'
 
 /** Crear (``/consultas/nueva``) o editar (``/consultas/:id``) una consulta. */
 export function QueryEditorPage() {
@@ -221,6 +222,7 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
           <Tabs.Tab value="columns">
             {t('queries.tabs.columns')} ({columns.length})
           </Tabs.Tab>
+          {initial && <Tabs.Tab value="schedule">{t('queries.tabs.schedule')}</Tabs.Tab>}
         </Tabs.List>
 
         <Tabs.Panel value="sql" pt="sm">
@@ -312,6 +314,11 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
         <Tabs.Panel value="columns" pt="sm">
           <ColumnsEditor columns={columns} onChange={setColumns} readOnly={readOnly} />
         </Tabs.Panel>
+        {initial && (
+          <Tabs.Panel value="schedule" pt="sm">
+            <SchedulePanel queryId={initial.id} parameters={initial.parameters} canEdit={canEdit} />
+          </Tabs.Panel>
+        )}
       </Tabs>
 
       {canEdit && (

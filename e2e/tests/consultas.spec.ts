@@ -1,34 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { ADMIN_STATE, ADMIN_USER, adminApi, unique } from './support'
+import { ADMIN_STATE, ADMIN_USER, adminApi, createStackConnection, unique } from './support'
 
 test('crea una consulta con parámetros, la previsualiza y la guarda', async ({ page, baseURL }) => {
-  // Conexión al PostgreSQL del propio stack (tabla app_user de la aplicación).
   const api = await adminApi(baseURL!, ADMIN_STATE)
-  const server = await (
-    await api.post('/api/v1/db-servers', {
-      data: {
-        name: unique('PG'),
-        engine: 'postgresql',
-        host: 'postgres',
-        database: 'cuadro_mando',
-      },
-    })
-  ).json()
-  const credential = await (
-    await api.post('/api/v1/db-credentials', {
-      data: { name: unique('Cred'), username: 'cuadro_mando', password: 'cuadro_mando' },
-    })
-  ).json()
-  const connection = unique('Consultas')
-  const created = await api.post('/api/v1/connections', {
-    data: {
-      name: connection,
-      server_id: server.id,
-      credential_id: credential.id,
-      default_schema: 'public',
-    },
-  })
-  expect(created.status(), await created.text()).toBe(201)
+  const { name: connection } = await createStackConnection(api)
   await api.dispose()
 
   await page.goto('/consultas')

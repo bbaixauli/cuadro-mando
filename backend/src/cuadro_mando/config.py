@@ -286,6 +286,36 @@ class DatasetsSettings(BaseModel):
     )
 
 
+class WorkerSettings(BaseModel):
+    """Planificador y workers que ejecutan las consultas (Dramatiq sobre Redis)."""
+
+    timezone: str = Field(
+        default="Europe/Madrid", description="Zona horaria por defecto de las planificaciones."
+    )
+    threads: int = Field(default=2, ge=1, le=64, description="Hilos por proceso worker.")
+    max_retries: int = Field(
+        default=3, ge=0, le=20, description="Reintentos por defecto si falla la fuente."
+    )
+    min_backoff_seconds: int = Field(
+        default=30, ge=1, description="Espera antes del 1.er reintento."
+    )
+    max_backoff_seconds: int = Field(
+        default=900, ge=1, description="Espera máxima entre reintentos."
+    )
+    busy_retry_seconds: int = Field(
+        default=15, ge=1, description="Espera si la conexión ya tiene el máximo de consultas."
+    )
+    sync_seconds: int = Field(
+        default=30,
+        ge=5,
+        description="Cada cuánto lee el planificador los cambios de planificación.",
+    )
+    lock_seconds: int = Field(
+        default=60, ge=10, description="Validez del cerrojo del planificador (instancia única)."
+    )
+    queue: str = Field(default="consultas", pattern=r"^[a-z0-9_-]+$")
+
+
 class ConnectionsSettings(BaseModel):
     """Conexiones a las fuentes de datos."""
 
@@ -343,6 +373,7 @@ class Settings(BaseSettings):
     connections: ConnectionsSettings = ConnectionsSettings()
     storage: StorageSettings = StorageSettings()
     datasets: DatasetsSettings = DatasetsSettings()
+    worker: WorkerSettings = WorkerSettings()
 
     @property
     def cookie_secure(self) -> bool:

@@ -1,0 +1,281 @@
+"""Planificación de consultas y ejecución manual (permiso ``edit`` sobre la consulta).
+
+La ejecución planificada es el modo por defecto: el planificador lanza la consulta según su cron
+con los valores guardados y los workers la materializan en un snapshot. La ejecución manual crea
+un snapshot «en cola» que un worker procesa; el progreso se sigue en el historial del dataset.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import zoneinfo
+from http import HTTPStatus
+from typing import Annotated, Any
+
+import structlog
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from cuadro_mando.api.deps import SessionDep, SettingsDep
+from cuadro_mando.api.errors import AppError, ConflictError, ErrorResponse
+from cuadro_mando.api.v1.datasets import SnapshotOut
+from cuadro_mando.api.v1.queries import InvalidParameterError, QueryEditor, QueryViewer
+from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
+from cuadro_mando.datasets.snapshots import dataset_for_query, queue_snapshot
+from cuadro_mando.db.models import (
+    Dataset,
+    DatasetSnapshot,
+    QuerySchedule,
+    SavedQuery,
+    ServerEngine,
+    SnapshotStatus,
+)
+from cuadro_mando.db.types import utcnow
+from cuadro_mando.jobs.scheduler import cron_trigger, next_run
+from cuadro_mando.jobs.tasks import Jobs
+from cuadro_mando.queries.params import ParameterBindingError, ParameterDef, resolve_values
+
+log = structlog.get_logger(__name__)
+router = APIRouter(
+    prefix="/queries/{query_id}",
+    tags=["planificación"],
+    responses={
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+    },
+)
+
+ACTIVE_RUN_GRACE = dt.timedelta(hours=1)
+"""Margen sobre el tiempo máximo de la consulta tras el que una ejecución colgada no bloquea."""
+
+
+class InvalidScheduleError(AppError):
+    status_code = HTTPStatus.UNPROCESSABLE_ENTITY
+    code = "invalid_schedule"
+
+
+class ScheduleIn(BaseModel):
+    cron: Annotated[str, Field(min_length=9, max_length=100)] = Field(
+        description="Cinco campos: minuto hora día mes día-de-la-semana (p. ej. «0 6 * * 1-5»)."
+    )
+    timezone: Annotated[str, Field(max_length=64)] | None = Field(
+        default=None, description="Zona horaria IANA; por defecto, la de la instalación."
+    )
+    values: dict[str, Any] = Field(default_factory=dict)
+    enabled: bool = True
+    max_retries: Annotated[int, Field(ge=0, le=20)] | None = None
+
+    @field_validator("cron")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
+class ScheduleOut(BaseModel):
+    cron: str
+    timezone: str
+    values: dict[str, Any]
+    enabled: bool
+    max_retries: int
+    next_run_at: dt.datetime | None
+    last_enqueued_at: dt.datetime | None
+    updated_at: dt.datetime
+
+    @classmethod
+    def of(cls, s: QuerySchedule) -> ScheduleOut:
+        return cls(
+            cron=s.cron,
+            timezone=s.timezone,
+            values=s.param_values,
+            enabled=s.enabled,
+            max_retries=s.max_retries,
+            next_run_at=next_run(s.cron, s.timezone) if s.enabled else None,
+            last_enqueued_at=s.last_enqueued_at,
+            updated_at=s.updated_at,
+        )
+
+
+class RunRequest(BaseModel):
+    values: dict[str, Any] | None = Field(
+        default=None, description="Valores de los parámetros; por defecto, los de la planificación."
+    )
+
+
+def _schedule(db: Session, query_id: int) -> QuerySchedule | None:
+    return db.scalar(select(QuerySchedule).where(QuerySchedule.query_id == query_id))
+
+
+def _check_values(query: SavedQuery, values: dict[str, Any]) -> None:
+    parameters = [ParameterDef.model_validate(p) for p in query.parameters]
+    try:
+        resolve_values(parameters, values, ServerEngine(query.connection.server.engine))
+    except ParameterBindingError as exc:
+        raise InvalidParameterError(str(exc), detail={"parameter": exc.name}) from exc
+
+
+@router.get(
+    "/schedule",
+    response_model=ScheduleOut | None,
+    summary="Planificación de una consulta",
+    description="`null` si la consulta no está planificada.",
+)
+def get_schedule(query_id: int, db: SessionDep, _: QueryViewer) -> ScheduleOut | None:
+    schedule = _schedule(db, query_id)
+    return ScheduleOut.of(schedule) if schedule else None
+
+
+@router.put(
+    "/schedule",
+    response_model=ScheduleOut,
+    summary="Planificar una consulta",
+    responses={422: {"model": ErrorResponse}},
+)
+def put_schedule(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
+    query_id: int,
+    body: ScheduleIn,
+    db: SessionDep,
+    settings: SettingsDep,
+    actor: QueryEditor,
+    audit: AuditDep,
+) -> ScheduleOut:
+    query = db.get_one(SavedQuery, query_id)
+    timezone = body.timezone or settings.worker.timezone
+    try:
+        zoneinfo.ZoneInfo(timezone)
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError) as exc:
+        raise InvalidScheduleError(f"Zona horaria desconocida: {timezone}") from exc
+    try:
+        cron_trigger(body.cron, timezone)
+    except ValueError as exc:
+        raise InvalidScheduleError(f"Expresión cron no válida: {exc}") from exc
+    _check_values(query, body.values)
+    schedule = _schedule(db, query_id) or QuerySchedule(query_id=query_id)
+    schedule.cron = body.cron
+    schedule.timezone = timezone
+    schedule.param_values = body.values
+    schedule.enabled = body.enabled
+    schedule.max_retries = (
+        body.max_retries if body.max_retries is not None else settings.worker.max_retries
+    )
+    db.add(schedule)
+    db.flush()
+    db.refresh(schedule)
+    audit(
+        AuditAction.QUERY_SCHEDULE,
+        actor.user,
+        object_type=AuditObjectType.QUERY,
+        object_id=query.id,
+        object_name=query.name,
+        detail={"cron": schedule.cron, "timezone": timezone, "enabled": schedule.enabled},
+    )
+    log.info("planificacion", consulta=query.name, cron=schedule.cron, por=actor.username)
+    return ScheduleOut.of(schedule)
+
+
+@router.delete("/schedule", status_code=HTTPStatus.NO_CONTENT, summary="Quitar la planificación")
+def delete_schedule(query_id: int, db: SessionDep, actor: QueryEditor, audit: AuditDep) -> None:
+    schedule = _schedule(db, query_id)
+    if schedule is None:
+        return
+    query = db.get_one(SavedQuery, query_id)
+    db.delete(schedule)
+    audit(
+        AuditAction.QUERY_SCHEDULE,
+        actor.user,
+        object_type=AuditObjectType.QUERY,
+        object_id=query.id,
+        object_name=query.name,
+        detail={"deleted": True},
+    )
+
+
+def active_run(db: Session, query: SavedQuery, timeout_seconds: int) -> DatasetSnapshot | None:
+    """Ejecución en cola o en curso de la consulta (las colgadas hace mucho no cuentan)."""
+    dataset = dataset_for_query(db, query)
+    limit = utcnow() - dt.timedelta(seconds=timeout_seconds) - ACTIVE_RUN_GRACE
+    return db.scalar(
+        select(DatasetSnapshot)
+        .where(
+            DatasetSnapshot.dataset_id == dataset.id,
+            DatasetSnapshot.status.in_([SnapshotStatus.QUEUED, SnapshotStatus.RUNNING]),
+            DatasetSnapshot.started_at >= limit,
+        )
+        .limit(1)
+    )
+
+
+@router.post(
+    "/run",
+    response_model=SnapshotOut,
+    status_code=HTTPStatus.ACCEPTED,
+    summary="Ejecutar ahora",
+    description="Encola la ejecución para los workers. El progreso se ve en los snapshots del "
+    "dataset. 409 `already_running` si ya hay una en cola o en curso.",
+    responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+)
+def run_now(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
+    request: Request,
+    query_id: int,
+    db: SessionDep,
+    settings: SettingsDep,
+    actor: QueryEditor,
+    audit: AuditDep,
+    body: RunRequest | None = None,
+) -> SnapshotOut:
+    query = db.get_one(SavedQuery, query_id)
+    connection = query.connection
+    if not connection.is_active:
+        raise ConflictError("La conexión está desactivada", code="connection_inactive")
+    timeout = connection.query_timeout_seconds or settings.connections.query_timeout_seconds
+    if active_run(db, query, timeout) is not None:
+        raise ConflictError("La consulta ya se está ejecutando", code="already_running")
+    schedule = _schedule(db, query_id)
+    values = body.values if body and body.values is not None else None
+    _check_values(
+        query, values if values is not None else (schedule.param_values if schedule else {})
+    )
+    snapshot = queue_snapshot(db, query, "manual", actor.username)
+    audit(
+        AuditAction.QUERY_RUN,
+        actor.user,
+        object_type=AuditObjectType.QUERY,
+        object_id=query.id,
+        object_name=query.name,
+        detail={"snapshot": snapshot.id},
+    )
+    db.commit()  # el worker debe ver el snapshot al recibir el mensaje
+    jobs: Jobs = request.app.state.jobs
+    jobs.enqueue(
+        query.id,
+        snapshot.id,
+        max_retries=schedule.max_retries if schedule else settings.worker.max_retries,
+        values=values,
+    )
+    log.info("ejecucion_manual", consulta=query.name, snapshot=snapshot.id, por=actor.username)
+    return SnapshotOut.of(snapshot)
+
+
+@router.get(
+    "/runs",
+    response_model=list[SnapshotOut],
+    summary="Historial de ejecuciones",
+    description="Snapshots del dataset de la consulta, los más recientes primero (también los "
+    "fallidos, en cola y en curso).",
+)
+def list_runs(
+    query_id: int,
+    db: SessionDep,
+    _: QueryViewer,
+    limit: Annotated[int, Query(ge=1, le=200)] = 20,
+) -> list[SnapshotOut]:
+    snapshots = db.scalars(
+        select(DatasetSnapshot)
+        .join(Dataset, Dataset.id == DatasetSnapshot.dataset_id)
+        .where(Dataset.query_id == query_id)
+        .order_by(DatasetSnapshot.started_at.desc(), DatasetSnapshot.id.desc())
+        .limit(limit)
+    )
+    return [SnapshotOut.of(s) for s in snapshots]

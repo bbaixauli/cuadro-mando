@@ -1,7 +1,11 @@
 # Override de pruebas E2E: configuración que no debe ir en el stack de demostración.
 #   docker compose -f compose.yaml -f deploy/tests/compose.e2e.yaml up -d --build --wait
+x-e2e-env: &e2e-env
+  # Clave fija SOLO para pruebas: en producción, una generada con «openssl rand -base64 32».
+  CM_SECRETS__MASTER_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+
 services:
   api:
-    environment:
-      # Clave fija SOLO para pruebas: en producción, una generada con «openssl rand -base64 32».
-      CM_SECRETS__MASTER_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+    environment: *e2e-env
+  worker:
+    environment: *e2e-env

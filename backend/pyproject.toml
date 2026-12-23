@@ -6,8 +6,10 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.20.1",
+    "apscheduler>=3.11,<4",
     "argon2-cffi>=25.1.0",
     "cryptography>=51.0.1",
+    "dramatiq[redis]>=2.2.1",
     "duckdb>=2.0.1",
     "fastapi>=0.168.4",
     "ldap3>=2.9.1",
@@ -28,6 +30,8 @@ dependencies = [
 cuadro-mando-api = "cuadro_mando.main:run"
 cuadro-mando-db = "cuadro_mando.db.migrate:main"
 cuadro-mando-openapi = "cuadro_mando.openapi:main"
+cuadro-mando-worker = "cuadro_mando.jobs.cli:worker"
+cuadro-mando-scheduler = "cuadro_mando.jobs.cli:scheduler"
 
 [dependency-groups]
 dev = [
@@ -109,5 +113,9 @@ mypy_path = "src"
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["pyarrow", "pyarrow.*"]  # sin tipos publicados
+module = ["pyarrow", "pyarrow.*", "apscheduler.*"]  # sin tipos publicados
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["cuadro_mando.jobs.*", "tests.integration.api.test_jobs"]  # dramatiq no anota todas sus funciones
+disallow_untyped_calls = false
