@@ -87,13 +87,20 @@ class Principal:
     user: User
     permissions: frozenset[Permission]
     role_ids: frozenset[int] = field(default_factory=frozenset)
+    token_scopes: frozenset[str] | None = None
+    """Ámbitos del token de API con el que se autentica; ``None`` con sesión web."""
 
     @classmethod
-    def of(cls, user: User) -> Principal:
+    def of(cls, user: User, *, token_scopes: frozenset[str] | None = None) -> Principal:
+        role_ids = frozenset(r.id for r in user.roles)
         if user.is_superuser:
-            return cls(user, ALL_PERMISSIONS, frozenset(r.id for r in user.roles))
+            return cls(user, ALL_PERMISSIONS, role_ids, token_scopes)
         perms = global_permissions(p for role in user.roles for p in role.permissions)
-        return cls(user, perms, frozenset(r.id for r in user.roles))
+        return cls(user, perms, role_ids, token_scopes)
+
+    @property
+    def via_token(self) -> bool:
+        return self.token_scopes is not None
 
     @property
     def is_superuser(self) -> bool:

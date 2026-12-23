@@ -4,6 +4,7 @@ import type { components } from './schema'
 
 export type UserCreate = components['schemas']['UserCreate']
 export type UserUpdate = components['schemas']['UserUpdate']
+export type ServiceAccountCreate = components['schemas']['ServiceAccountCreate']
 
 const usersKey = ['users'] as const
 
@@ -76,5 +77,15 @@ export function useUnlockUser() {
         await api.POST('/api/v1/users/{user_id}/unlock', { params: { path: { user_id: id } } }),
       ),
     onSuccess: invalidate,
+  })
+}
+
+export function useCreateServiceAccount() {
+  const invalidate = useInvalidateUsers()
+  return useMutation({
+    mutationFn: async (body: ServiceAccountCreate) =>
+      unwrap(await api.POST('/api/v1/users/service-accounts', { body })),
+    onSuccess: invalidate,
+    meta: { silent: true },
   })
 }

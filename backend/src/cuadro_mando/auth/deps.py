@@ -11,9 +11,16 @@ from fastapi import Depends, Request
 from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import ForbiddenError, NotFoundError
 from cuadro_mando.auth.authz import object_permissions
-from cuadro_mando.auth.errors import CsrfError, NotAuthenticatedError, PasswordChangeRequiredError
+from cuadro_mando.auth.errors import (
+    CsrfError,
+    InsufficientScopeError,
+    InvalidTokenError,
+    NotAuthenticatedError,
+    PasswordChangeRequiredError,
+)
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Permission, Principal
 from cuadro_mando.auth.service import resolve_session
+from cuadro_mando.auth.tokens import TokenScope, resolve_token
 from cuadro_mando.db.models import User, UserSession
 
 SESSION_COOKIE = "cm_session"
@@ -101,6 +108,47 @@ def require_object(object_type: ObjectType, wanted: ObjectPermission, param: str
             if not granted:
                 raise NotFoundError("El objeto no existe")
             raise ForbiddenError("No tienes permiso para esta operación")
+        return principal
+
+    return Depends(check)
+
+
+BEARER_PREFIX = "bearer "
+
+
+def get_api_principal(request: Request, db: SessionDep, settings: SettingsDep) -> Principal:
+    """Usuario de un token de API (``Authorization: Bearer cm_…``) o de la sesión web.
+
+    Solo lo usan los endpoints que aceptan tokens, a través de ``require_scope``.
+    """
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith(BEARER_PREFIX):
+        token = resolve_token(
+            db,
+            header[len(BEARER_PREFIX) :].strip(),
+            client_ip=request.client.host if request.client else None,
+        )
+        if token is None:
+            raise InvalidTokenError
+        structlog.contextvars.bind_contextvars(user=token.user.username, token=token.prefix)
+        request.state.api_token = token
+        return Principal.of(token.user, token_scopes=frozenset(token.scopes.split()))
+    user = get_user_session(request, db, settings).user
+    return Principal.of(get_current_user(user))
+
+
+ApiPrincipal = Annotated[Principal, Depends(get_api_principal)]
+
+
+def require_scope(scope: TokenScope) -> Any:
+    """Dependencia de los endpoints que aceptan tokens de API: exige ``scope`` al token.
+
+    Con sesión web no se exige ámbito (sí los permisos, que se comprueban aparte).
+    """
+
+    def check(principal: ApiPrincipal) -> Principal:
+        if principal.token_scopes is not None and scope not in principal.token_scopes:
+            raise InsufficientScopeError(scope)
         return principal
 
     return Depends(check)

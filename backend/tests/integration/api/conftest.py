@@ -47,19 +47,23 @@ def client(app: FastAPI) -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def new_client(app: FastAPI) -> Iterator[Callable[[], TestClient]]:
-    """Crea clientes adicionales (otro navegador) para la misma aplicación."""
+def new_client(app: FastAPI, client: TestClient) -> Iterator[Callable[[], TestClient]]:
+    """Crea clientes adicionales (otro navegador) para la misma aplicación.
+
+    Requiere ``client``: comparten su ciclo de vida (``lifespan``). Abrir cada cliente con
+    ``with`` volvería a ejecutarlo y, al cerrarse, dejaría ``app.state`` apuntando a un engine
+    ya liberado cuyas conexiones nuevas nunca se cerrarían.
+    """
     clients: list[TestClient] = []
 
     def factory() -> TestClient:
         c = TestClient(app)
-        c.__enter__()
         clients.append(c)
         return c
 
     yield factory
     for c in clients:
-        c.__exit__(None, None, None)
+        c.close()
 
 
 @pytest.fixture

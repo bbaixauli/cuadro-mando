@@ -86,6 +86,9 @@ def authenticate(
     user = get_user_by_username(db, username)
     if user is not None and user.auth_source == AuthSource.LOCAL:
         return _authenticate_local(settings, user, password, now)
+    if user is not None and user.auth_source == AuthSource.SERVICE:
+        verify_password(dummy_hash(), password)  # sin sesiones: solo tokens de API
+        raise InvalidCredentialsError
     if ldap is not None:
         return _authenticate_ldap(db, settings, ldap, user, username, password, now)
     verify_password(dummy_hash(), password)  # mismo tiempo de respuesta

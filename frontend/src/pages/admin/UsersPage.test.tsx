@@ -200,6 +200,38 @@ describe('administración de usuarios', () => {
     expect(body).not.toHaveProperty('email')
   })
 
+  it('crea una cuenta de servicio y gestiona sus tokens', async () => {
+    const robot = makeUser({ id: 9, username: 'etl', display_name: 'ETL', auth_source: 'service' })
+    const { handlers } = usersApi([admin, robot])
+    const requests = mockFetch({
+      ...handlers,
+      'POST /api/v1/users/service-accounts': () => jsonResponse(robot, 201),
+      'GET /api/v1/users/9/tokens': () => jsonResponse([]),
+    })
+    renderApp({ path: '/admin/usuarios' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Nueva cuenta de servicio' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Nueva cuenta de servicio' })
+    await userEvent.type(within(dialog).getByLabelText('Usuario'), 'etl')
+    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'ETL')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('Cuenta de servicio creada')).toBeInTheDocument()
+    const post = requests.find((r) => r.url.endsWith('/service-accounts'))
+    expect(await post?.json()).toEqual({
+      username: 'etl',
+      display_name: 'ETL',
+      email: null,
+      role_ids: [],
+    })
+
+    const fila = screen.getByText('etl').closest('tr')!
+    expect(within(fila).getByText('Cuenta de servicio')).toBeInTheDocument()
+    await userEvent.click(within(fila).getByRole('button', { name: 'Acciones: etl' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Tokens de API' }))
+    const tokens = await screen.findByRole('dialog', { name: 'Tokens de API: etl' })
+    expect(await within(tokens).findByText('No hay tokens.')).toBeInTheDocument()
+  })
+
   it('un usuario sin permisos no accede', async () => {
     mockFetch(sessionHandlers(makeUser()))
     const { router } = renderApp({ path: '/admin/usuarios' })
