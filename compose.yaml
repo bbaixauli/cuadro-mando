@@ -2,7 +2,7 @@
 #   docker compose up -d --build --wait      → http://localhost:8080
 # Con BBDD interna Oracle:
 #   docker compose -f compose.yaml -f compose.oracle.yaml up -d --build --wait
-# Variables: ver .env.example (proxy, CAs, puertos, imágenes).
+# Variables: ver .env.example (proxy, CAs, puertos, imágenes). Las CM_* del .env llegan al backend.
 name: cuadro-mando
 
 x-build-args: &build-args
@@ -17,6 +17,12 @@ x-backend: &backend
     context: .
     dockerfile: deploy/docker/backend.Dockerfile
     args: *build-args
+  # Todas las variables del .env (CM_LDAP__*, CM_LLM__*…) llegan al backend; sin esto compose solo
+  # usa el .env para interpolar. Lo que fija «environment» tiene prioridad. CM_ENV_FILE permite
+  # usar otro fichero.
+  env_file:
+    - path: ${CM_ENV_FILE:-.env}
+      required: false
   environment: &backend-env
     CM_ENVIRONMENT: ${CM_ENVIRONMENT:-development}
     CM_LOG_FORMAT: ${CM_LOG_FORMAT:-json}
