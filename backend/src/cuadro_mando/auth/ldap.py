@@ -153,7 +153,9 @@ class LdapAuthenticator:
         conn, ok = self._open(dn, password)
         try:
             if not ok:
-                if conn.result.get("result") != 49:  # noqa: PLR2004 (invalidCredentials)
+                if conn.result.get("result") == 49:  # noqa: PLR2004 (invalidCredentials)
+                    log.info("ldap_credenciales_invalidas", dn=dn)
+                else:
                     log.warning("ldap_bind_fallido", dn=dn, resultado=conn.result)
                 yield None
             else:
@@ -268,6 +270,13 @@ class LdapAuthenticator:
         with self._service() as service:
             found = self._find_user(service, username)
             if found is None:
+                s = self.settings
+                log.warning(
+                    "ldap_usuario_no_encontrado",
+                    username=username,
+                    base=s.user_search_base,
+                    filtro=s.user_search_filter.format(username=escape_filter_chars(username)),
+                )
                 return None
             dn, attrs = found
             with self._bind(dn, password) as conn:

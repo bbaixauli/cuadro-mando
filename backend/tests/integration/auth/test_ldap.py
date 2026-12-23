@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import socket
+from typing import Any
 
 import pytest
 
+from cuadro_mando.auth import ldap as ldap_module
 from cuadro_mando.auth.ldap import LdapAuthenticator, LdapUnavailableError
 from cuadro_mando.config import LdapSettings
 from tests.support.containers import LdapParams
@@ -159,3 +161,37 @@ def test_cuenta_de_servicio_rechazada(ldap_server: LdapParams) -> None:
         LdapAuthenticator(_settings(ldap_server, bind_password="mala")).authenticate(
             "ana", "ana-pass"
         )
+
+
+class _Logs:
+    """Sustituye al logger del módulo: el de structlog se cachea en el primer uso y
+    ``capture_logs`` no lo ve si otra prueba ya lo ha usado."""
+
+    def __init__(self) -> None:
+        self.events: list[dict[str, Any]] = []
+
+    def _log(self, event: str, **values: Any) -> None:
+        self.events.append({"event": event, **values})
+
+    info = warning = error = _log
+
+
+def test_los_logs_distinguen_usuario_no_encontrado_de_contrasena(
+    ldap_server: LdapParams, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Para diagnosticar un login fallido: filtro o base de búsqueda mal frente a contraseña."""
+    logs = _Logs()
+    monkeypatch.setattr(ldap_module, "log", logs)
+    authenticator = LdapAuthenticator(_settings(ldap_server))
+    assert authenticator.authenticate("nadie", "ana-pass") is None
+    assert authenticator.authenticate("ana", "incorrecta") is None
+    eventos = [e for e in logs.events if e["event"].startswith("ldap_")]
+    assert [e["event"] for e in eventos] == [
+        "ldap_usuario_no_encontrado",
+        "ldap_credenciales_invalidas",
+    ]
+    assert eventos[0]["filtro"] == "(uid=nadie)"
+    assert eventos[0]["base"] == f"ou=usuarios,{ldap_server.base_dn}"
+    assert eventos[1]["dn"] == f"uid=ana,ou=usuarios,{ldap_server.base_dn}"
+    assert "ana-pass" not in str(logs.events)
+    assert "incorrecta" not in str(logs.events)
