@@ -20,8 +20,8 @@ import { IconAlertTriangle, IconPlugConnected } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import {
   type Connection,
-  type ConnectionTestResult,
   type Credential,
+  type DiagnosisStep,
   type CredentialCreate,
   DEFAULT_PORTS,
   type DeletableKind,
@@ -37,7 +37,9 @@ import {
   useSaveServer,
   useServers,
   useTestConnection,
+  useTestServer,
 } from '../../api/connections'
+import { DiagnosisSteps } from '../../components/DiagnosisSteps'
 import { FormActions, FormError } from '../../components/FormParts'
 
 /** Modal de alta (``item`` = 'new') o edición; cerrado con ``null``. */
@@ -48,18 +50,49 @@ function useSavedNotice() {
   return () => notifications.show({ color: 'green', message: t('connections.saved') })
 }
 
-/** Resultado de «probar conexión». */
-export function TestResultAlert({ result }: { result: ConnectionTestResult | undefined }) {
+/** Resultado de «probar conexión» o «probar servidor»: resumen y, debajo, los pasos. */
+export interface TestOutcome {
+  ok: boolean
+  duration_ms: number
+  server_version?: string | null
+  error?: string | null
+  hint?: string | null
+  steps?: DiagnosisStep[]
+}
+
+export function TestResultAlert({
+  result,
+  subject = 'connection',
+}: {
+  result: TestOutcome | undefined
+  subject?: 'connection' | 'server'
+}) {
   const { t } = useTranslation()
   if (!result) return null
-  return result.ok ? (
-    <Alert color="green" title={t('connections.testOk', { ms: result.duration_ms })}>
-      {result.server_version}
-    </Alert>
-  ) : (
-    <Alert color="red" title={t('connections.testFailed')} role="alert">
-      {result.error}
-    </Alert>
+  const steps = result.steps ?? []
+  const warned = steps.some((s) => s.status === 'warning')
+  const keys = subject === 'server' ? 'connections.server' : 'connections'
+  return (
+    <Stack gap="sm">
+      {result.ok ? (
+        <Alert
+          color={warned ? 'orange' : 'green'}
+          title={t(warned ? `${keys}.testWarnings` : `${keys}.testOk`, { ms: result.duration_ms })}
+        >
+          {result.server_version}
+        </Alert>
+      ) : (
+        <Alert color="red" title={t(`${keys}.testFailed`)} role="alert">
+          {result.error && <Text size="sm">{result.error}</Text>}
+          {result.hint && (
+            <Text size="sm" mt={4} style={{ whiteSpace: 'pre-line' }}>
+              {result.hint}
+            </Text>
+          )}
+        </Alert>
+      )}
+      <DiagnosisSteps steps={steps} />
+    </Stack>
   )
 }
 
@@ -96,6 +129,7 @@ export function ServerModal({ server, onClose }: { server: Editing<Server>; onCl
 function ServerForm({ server, onClose }: { server: Server | null; onClose: () => void }) {
   const { t } = useTranslation()
   const save = useSaveServer()
+  const test = useTestServer()
   const saved = useSavedNotice()
   const required = (v: string) => (v.trim() ? null : t('auth.required'))
   const form = useForm<ServerValues>({
@@ -111,8 +145,18 @@ function ServerForm({ server, onClose }: { server: Server | null; onClose: () =>
       ca_cert: server?.ca_cert ?? '',
     },
     validate: { name: required, host: required, database: required },
+    onValuesChange: () => test.reset(),
   })
   const engine = form.values.engine
+  const target = (v: ServerValues) => ({
+    engine: v.engine,
+    host: v.host.trim(),
+    port: typeof v.port === 'number' ? v.port : DEFAULT_PORTS[v.engine],
+    database: v.database.trim(),
+    use_sid: v.engine === 'oracle' && v.oracle_target === 'sid',
+    tls_mode: v.tls_mode,
+    ca_cert: v.ca_cert.trim() || null,
+  })
 
   return (
     <form
@@ -123,13 +167,7 @@ function ServerForm({ server, onClose }: { server: Server | null; onClose: () =>
             body: {
               name: v.name.trim(),
               description: v.description.trim() || null,
-              engine: v.engine,
-              host: v.host.trim(),
-              port: typeof v.port === 'number' ? v.port : DEFAULT_PORTS[v.engine],
-              database: v.database.trim(),
-              use_sid: v.engine === 'oracle' && v.oracle_target === 'sid',
-              tls_mode: v.tls_mode,
-              ca_cert: v.ca_cert.trim() || null,
+              ...target(v),
             },
           },
           {
@@ -142,7 +180,7 @@ function ServerForm({ server, onClose }: { server: Server | null; onClose: () =>
       )}
     >
       <Stack>
-        <FormError error={save.error} />
+        <FormError error={save.error ?? test.error} />
         <TextInput label={t('connections.name')} {...form.getInputProps('name')} />
         <Textarea
           label={t('connections.description')}
@@ -223,7 +261,19 @@ function ServerForm({ server, onClose }: { server: Server | null; onClose: () =>
             {...form.getInputProps('ca_cert')}
           />
         )}
-        <FormActions onCancel={onClose} loading={save.isPending} />
+        <TestResultAlert result={test.data} subject="server" />
+        <Group justify="space-between">
+          <Button
+            variant="light"
+            leftSection={<IconPlugConnected size={16} />}
+            disabled={!form.values.host.trim() || !form.values.database.trim()}
+            loading={test.isPending}
+            onClick={() => test.mutate(target(form.values))}
+          >
+            {t('connections.server.test')}
+          </Button>
+          <FormActions onCancel={onClose} loading={save.isPending} />
+        </Group>
       </Stack>
     </form>
   )

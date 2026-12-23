@@ -386,5 +386,52 @@ def test_oracle_inalcanzable_muestra_la_causa(admin: TestClient) -> None:
     resultado = admin.post(f"/api/v1/connections/{conexion['id']}/test").json()
 
     assert resultado["ok"] is False
-    assert resultado["error"].startswith("DPY-6005: cannot connect to database")
-    assert "Connection refused" in resultado["error"]
+    # El paso TCP lo detecta antes que el driver, con un mensaje más claro.
+    assert resultado["error"] == (
+        f"Conexión rechazada en 127.0.0.1:{puerto}: no hay nada escuchando en ese puerto."
+    )
+    assert "host.docker.internal" in resultado["hint"]
+
+
+def test_probar_servidor_por_pasos(admin: TestClient, postgres_db: DbParams) -> None:
+    datos = {
+        "engine": "postgresql",
+        "host": postgres_db.host,
+        "port": postgres_db.port,
+        "database": postgres_db.database,
+    }
+    sin_guardar = admin.post("/api/v1/db-servers/test", json=datos).json()
+    assert sin_guardar["ok"] is True
+    # «localhost» en las pruebas: el paso DNS avisa de que es el propio contenedor.
+    assert [(p["key"], p["status"]) for p in sin_guardar["steps"]][1:] == [
+        ("tcp", "ok"),
+        ("protocol", "ok"),
+        ("tls", "skipped"),
+    ]
+
+    como_mysql = admin.post("/api/v1/db-servers/test", json={**datos, "engine": "mysql"}).json()
+    assert como_mysql["ok"] is False
+    protocolo = como_mysql["steps"][2]
+    assert protocolo["status"] == "failed"
+    assert "parece haber un servidor PostgreSQL" in protocolo["message"]
+    assert protocolo["hint"]
+
+    servidor = _server(admin, postgres_db)
+    guardado = admin.post(f"/api/v1/db-servers/{servidor['id']}/test").json()
+    assert guardado["ok"] is True
+
+
+def test_probar_conexion_por_pasos_con_pista(admin: TestClient, postgres_db: DbParams) -> None:
+    conexion = _connection(admin, postgres_db)
+    admin.patch(
+        f"/api/v1/db-credentials/{conexion['credential']['id']}", json={"password": "incorrecta"}
+    )
+
+    resultado = admin.post(f"/api/v1/connections/{conexion['id']}/test").json()
+
+    assert resultado["ok"] is False
+    assert resultado["hint"] == "Revisa la credencial."
+    pasos = {p["key"]: p for p in resultado["steps"]}
+    assert pasos["protocol"]["status"] == "ok"
+    assert (pasos["auth"]["status"], pasos["auth"]["code"]) == ("failed", "28P01")
+    assert pasos["read"]["status"] == "skipped"

@@ -201,9 +201,23 @@ Quien tiene `queries.create` ve las conexiones activas en `GET /api/v1/connectio
   cifrado nativo de Oracle (usa TCPS) ni verificadores de contraseña 10G.
 - **TLS**: `disable`, `verify` (CA y nombre del servidor; CA propia en PEM o las del sistema) o
   `require` (cifrado sin verificar: solo para pruebas, se marca como inseguro y queda auditado).
+- **Probar servidor**: `POST /api/v1/db-servers/{id}/test`, o `POST /api/v1/db-servers/test` con
+  los datos del formulario sin guardar. No necesita credencial: comprueba por pasos que el host se
+  resuelve, que el puerto acepta conexiones, que quien responde es **el motor elegido** (y no otro
+  servicio o motor) y el TLS (certificado, CA, caducidad, nombre). En Oracle comprueba además que el
+  servicio o SID existe y, si no, si el valor sirve con la otra opción de «Conectar por». Para eso
+  hace un intento de login con el usuario inexistente `cm_diagnostico`, que puede aparecer en el
+  registro de auditoría de la BBDD de origen.
 - **Probar conexión**: `POST /api/v1/connections/{id}/test`, o `POST /api/v1/connections/test` con
-  servidor y credencial sin guardar. Responde 200 con `ok` y la versión del servidor o el error del
-  driver. Tiempo máximo: `CM_CONNECTIONS__TEST_TIMEOUT_SECONDS` (10 s).
+  servidor y credencial sin guardar. Repite los pasos del servidor y añade autenticación, esquema
+  por defecto y lectura del catálogo (tablas visibles). Responde 200 con `ok`, la versión, el error,
+  una **pista** (causa probable y qué revisar) y los pasos (`steps`: `key`, `status` `ok` /
+  `warning` / `failed` / `skipped`, `message`, `hint`, `code`). Tiempo máximo:
+  `CM_CONNECTIONS__TEST_TIMEOUT_SECONDS` (10 s).
+- **Errores reconocidos**: `diagnostics/catalog.py` traduce los errores habituales de cada motor
+  (ORA-01017, ORA-28000, DPY-6001/6003, `pg_hba.conf`, 28P01, MySQL 1045/1130…), de red y de TLS a
+  una causa y una pista en castellano. Un host `localhost` o `127.0.0.1` es el propio contenedor de
+  la aplicación, no el equipo anfitrión: se avisa en el paso DNS.
 - No se borra un servidor ni una credencial que use alguna conexión (409 `in_use`).
 
 ### Conectores, límites y pools

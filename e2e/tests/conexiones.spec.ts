@@ -23,6 +23,13 @@ test('alta de servidor, credencial y conexión, y prueba contra PostgreSQL', asy
   await dialogoServidor.getByLabel('Nombre').fill(servidor)
   await dialogoServidor.getByLabel('Host').fill('postgres')
   await dialogoServidor.getByLabel('Base de datos').fill('cuadro_mando')
+  // Antes de guardar se comprueba que el host responde y que es un PostgreSQL.
+  await dialogoServidor.getByRole('button', { name: 'Probar servidor' }).click()
+  await expect(dialogoServidor.getByText(/El servidor responde/)).toBeVisible()
+  await expect(dialogoServidor.locator('li[data-step="protocol"]')).toHaveAttribute(
+    'data-status',
+    'ok',
+  )
   await dialogoServidor.getByRole('button', { name: 'Guardar' }).click()
   await expect(page.getByRole('row', { name: new RegExp(servidor) })).toContainText(
     'postgres:5432/cuadro_mando',
@@ -67,5 +74,29 @@ test('alta de servidor, credencial y conexión, y prueba contra PostgreSQL', asy
   await page.getByRole('tab', { name: 'Conexiones' }).click()
   await fila.getByRole('button', { name: `Acciones: ${conexion}` }).click()
   await page.getByRole('menuitem', { name: 'Probar conexión' }).click()
-  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('No se puede conectar')
+  const prueba = page.getByRole('dialog')
+  await expect(prueba.getByRole('alert')).toContainText('No se puede conectar')
+  // El paso que falla es la autenticación, no la red, y trae su pista.
+  await expect(prueba.locator('li[data-step="tcp"]')).toHaveAttribute('data-status', 'ok')
+  await expect(prueba.locator('li[data-step="auth"]')).toHaveAttribute('data-status', 'failed')
+})
+
+test('probar un servidor sin servicio en el puerto explica la causa', async ({ page }) => {
+  await page.goto('/admin/conexiones')
+  await page.getByRole('tab', { name: 'Servidores' }).click()
+  await page.getByRole('button', { name: 'Nuevo servidor' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Nuevo servidor' })
+  await dialogo.getByLabel('Host').fill('postgres')
+  await dialogo.getByLabel('Puerto').fill('5433')
+  await dialogo.getByLabel('Base de datos').fill('cuadro_mando')
+  await dialogo.getByRole('button', { name: 'Probar servidor' }).click()
+
+  await expect(dialogo.getByRole('alert')).toContainText('El servidor no responde como se espera')
+  const tcp = dialogo.locator('li[data-step="tcp"]')
+  await expect(tcp).toHaveAttribute('data-status', 'failed')
+  await expect(tcp).toContainText('Conexión rechazada')
+  await expect(dialogo.locator('li[data-step="protocol"]')).toHaveAttribute(
+    'data-status',
+    'skipped',
+  )
 })

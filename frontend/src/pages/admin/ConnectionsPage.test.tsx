@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { Connection, Credential, Server } from '../../api/connections'
+import type { Connection, Credential, DiagnosisStep, Server } from '../../api/connections'
 import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../../test/render'
 import { llmData } from '../../test/llm'
 
@@ -51,6 +51,17 @@ const connection: Connection = {
   query_timeout_seconds: 120,
   max_rows: null,
   updated_at: '2026-12-01T10:00:00Z',
+}
+
+function step(
+  key: string,
+  title: string,
+  status: DiagnosisStep['status'],
+  message: string,
+  code: string | null = null,
+  hint: string | null = null,
+): DiagnosisStep {
+  return { key, title, status, message, code, hint, duration_ms: 3, detail: {} }
 }
 
 function connectionsApi(extra: Record<string, (r: Request) => Response | Promise<Response>> = {}) {
@@ -243,6 +254,119 @@ describe('conexiones', () => {
     expect(await within(dialog).findByText('PostgreSQL 17.2')).toBeInTheDocument()
     const test = requests.find((r) => r.url.endsWith('/connections/test'))
     expect(await test?.json()).toEqual({ server_id: 1, credential_id: 2, default_schema: null })
+  })
+
+  it('muestra los pasos y la pista al probar una conexión', async () => {
+    mockFetch(
+      connectionsApi({
+        'POST /api/v1/connections/3/test': () =>
+          jsonResponse({
+            ok: false,
+            duration_ms: 30,
+            server_version: null,
+            error: 'ORA-01017: invalid username/password',
+            hint: 'Revisa el usuario y la contraseña de la credencial.',
+            steps: [
+              step('dns', 'Resolución DNS', 'ok', 'pg.example.org → 10.0.0.5'),
+              step('auth', 'Autenticación', 'failed', 'ORA-01017', 'ORA-01017'),
+              step('schema', 'Esquema por defecto', 'skipped', 'No se ha probado.'),
+            ],
+          }),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Acciones: Ventas' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Probar conexión' }))
+
+    const alerta = await screen.findByRole('alert')
+    expect(alerta).toHaveTextContent('Revisa el usuario y la contraseña de la credencial.')
+    const dialog = screen.getByRole('dialog')
+    const pasos = within(dialog).getAllByRole('listitem')
+    expect(pasos.map((p) => p.dataset.status)).toEqual(['ok', 'failed', 'skipped'])
+    expect(pasos[1]).toHaveTextContent('Autenticación')
+    expect(pasos[1]).toHaveTextContent('Error')
+    expect(pasos[2]).toHaveTextContent('No se ha probado')
+  })
+
+  it('prueba un servidor guardado desde la lista', async () => {
+    mockFetch(
+      connectionsApi({
+        'POST /api/v1/db-servers/1/test': () =>
+          jsonResponse({
+            ok: false,
+            duration_ms: 15,
+            steps: [
+              step('dns', 'Resolución DNS', 'ok', 'pg.example.org → 10.0.0.5'),
+              step(
+                'tcp',
+                'Conexión TCP',
+                'failed',
+                'Conexión rechazada en 10.0.0.5:5432',
+                'TCP-rechazada',
+                'Comprueba el puerto.',
+              ),
+            ],
+          }),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'Servidores' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Acciones: Ventas PG' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Probar servidor' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Probar servidor: Ventas PG' })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'El servidor no responde como se espera',
+    )
+    const tcp = within(dialog).getAllByRole('listitem')[1]
+    expect(tcp).toHaveTextContent('Conexión rechazada en 10.0.0.5:5432')
+    expect(tcp).toHaveTextContent('TCP-rechazada')
+    expect(tcp).toHaveTextContent('Comprueba el puerto.')
+  })
+
+  it('prueba los datos del servidor antes de guardarlo', async () => {
+    const requests = mockFetch(
+      connectionsApi({
+        'POST /api/v1/db-servers/test': () =>
+          jsonResponse({
+            ok: true,
+            duration_ms: 9,
+            steps: [
+              step('dns', 'Resolución DNS', 'warning', 'localhost es el propio contenedor'),
+              step('protocol', 'Servidor Oracle', 'ok', 'Responde como Oracle'),
+            ],
+          }),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'Servidores' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo servidor' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Nuevo servidor' })
+    const probar = within(dialog).getByRole('button', { name: 'Probar servidor' })
+    expect(probar).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Motor' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Oracle' }))
+    await userEvent.type(within(dialog).getByLabelText('Host'), 'localhost')
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'SID' }))
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'SID' }), 'ORCL')
+    await userEvent.click(probar)
+
+    expect(
+      await within(dialog).findByText('El servidor responde, con avisos (9 ms)'),
+    ).toBeInTheDocument()
+    const test = requests.find((r) => r.url.endsWith('/db-servers/test'))
+    expect(await test?.json()).toEqual({
+      engine: 'oracle',
+      host: 'localhost',
+      port: 1521,
+      database: 'ORCL',
+      use_sid: true,
+      tls_mode: 'disable',
+      ca_cert: null,
+    })
   })
 
   it('edita los límites de una conexión', async () => {

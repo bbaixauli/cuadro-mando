@@ -521,6 +521,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/db-servers/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probar un servidor sin guardarlo
+         * @description Sin credencial: resolución del nombre, conexión TCP, TLS (con el certificado) y que al otro lado haya el motor indicado. En Oracle se comprueba si el valor existe como nombre de servicio o como SID (con un acceso de un usuario inexistente) y se sugiere el otro si procede. Responde 200 aunque falle: el resultado está en `steps`.
+         */
+        post: operations["test_unsaved_server_api_v1_db_servers_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/db-servers/{server_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probar un servidor
+         * @description Sin credencial: resolución del nombre, conexión TCP, TLS (con el certificado) y que al otro lado haya el motor indicado. En Oracle se comprueba si el valor existe como nombre de servicio o como SID (con un acceso de un usuario inexistente) y se sugiere el otro si procede. Responde 200 aunque falle: el resultado está en `steps`.
+         */
+        post: operations["test_saved_server_api_v1_db_servers__server_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/db-servers/{server_id}": {
         parameters: {
             query?: never;
@@ -661,7 +701,7 @@ export interface paths {
         put?: never;
         /**
          * Probar una conexión
-         * @description Conecta y ejecuta una consulta trivial. El error del driver se devuelve en `error` (la respuesta es 200 aunque falle la conexión).
+         * @description Prueba por pasos: los del servidor, autenticación, esquema por defecto y permisos de lectura. El primer error y su pista van en `error` y `hint`, y el detalle en `steps` (la respuesta es 200 aunque falle la conexión).
          */
         post: operations["test_saved_connection_api_v1_connections__connection_id__test_post"];
         delete?: never;
@@ -1704,7 +1744,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request";
+        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request";
         /** AuditCatalog */
         AuditCatalog: {
             /** Actions */
@@ -2080,6 +2120,17 @@ export interface components {
             server_version: string | null;
             /** Error */
             error: string | null;
+            /**
+             * Hint
+             * @description Pista del primer paso que falla.
+             */
+            hint?: string | null;
+            /**
+             * Steps
+             * @description Pasos de la prueba, en orden.
+             * @default []
+             */
+            steps: components["schemas"]["StepOut"][];
         };
         /** ConnectionUpdate */
         ConnectionUpdate: {
@@ -3529,6 +3580,37 @@ export interface components {
             database: string;
             tls_mode: components["schemas"]["TlsMode"];
         };
+        /**
+         * ServerTest
+         * @description Datos de un servidor para probarlo sin guardarlo.
+         */
+        ServerTest: {
+            engine: components["schemas"]["ServerEngine"];
+            /** Host */
+            host: string;
+            /** Port */
+            port?: number | null;
+            /** Database */
+            database: string;
+            /**
+             * Use Sid
+             * @default false
+             */
+            use_sid: boolean;
+            /** @default disable */
+            tls_mode: components["schemas"]["TlsMode"];
+            /** Ca Cert */
+            ca_cert?: string | null;
+        };
+        /** ServerTestResult */
+        ServerTestResult: {
+            /** Ok */
+            ok: boolean;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Steps */
+            steps: components["schemas"]["StepOut"][];
+        };
         /** ServerUpdate */
         ServerUpdate: {
             /** Name */
@@ -3686,6 +3768,43 @@ export interface components {
             /** Column */
             column: number | null;
         };
+        /**
+         * StepOut
+         * @description Paso de un diagnóstico (DNS, TCP, TLS, servidor, autenticación…).
+         */
+        StepOut: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            status: components["schemas"]["StepStatus"];
+            /** Message */
+            message: string;
+            /**
+             * Hint
+             * @description Causa probable y qué revisar, si se reconoce.
+             */
+            hint: string | null;
+            /**
+             * Code
+             * @description Error reconocido (p. ej. ORA-01017, TLS-CA).
+             */
+            code: string | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /**
+             * Detail
+             * @description Datos del paso (p. ej. el certificado TLS).
+             */
+            detail: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * StepStatus
+         * @enum {string}
+         */
+        StepStatus: "ok" | "warning" | "failed" | "skipped";
         /** TableColumn */
         TableColumn: {
             /** Name */
@@ -6429,6 +6548,142 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_unsaved_server_api_v1_db_servers_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerTest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerTestResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_saved_server_api_v1_db_servers__server_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerTestResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

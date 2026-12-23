@@ -12,9 +12,10 @@ from dataclasses import replace
 import pyarrow as pa
 import pytest
 
-from cuadro_mando.connectors import ConnectionParams, connect, probe_connection
+from cuadro_mando.connectors import ConnectionParams, connect
 from cuadro_mando.connectors.query import QueryLimits, execute
 from cuadro_mando.db.models import ServerEngine, TlsMode
+from cuadro_mando.diagnostics.databases import probe_connection
 from tests.support.containers import DbParams, TlsDbParams
 from tests.support.tls import create_server_cert
 

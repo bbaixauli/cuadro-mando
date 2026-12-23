@@ -196,6 +196,7 @@ export const es = {
       'token.revoke': 'Revocación de token',
       'db_server.create': 'Alta de servidor',
       'db_server.update': 'Modificación de servidor',
+      'db_server.test': 'Prueba de servidor',
       'db_server.delete': 'Borrado de servidor',
       'db_credential.create': 'Alta de credencial',
       'db_credential.update': 'Modificación de credencial',
@@ -930,6 +931,9 @@ export const es = {
     testDetail: 'Modelo {{model}} · {{ms}} ms · {{tokens}} tokens',
     testFailed: 'El LLM no responde',
   },
+  diagnosis: {
+    status: { ok: 'Correcto', warning: 'Aviso', failed: 'Error', skipped: 'No se ha probado' },
+  },
   connections: {
     title: 'Conexiones',
     tabs: { connections: 'Conexiones', servers: 'Servidores', credentials: 'Credenciales' },
@@ -944,6 +948,7 @@ export const es = {
     test: 'Probar conexión',
     testing: 'Probando…',
     testOk: 'Conexión correcta ({{ms}} ms)',
+    testWarnings: 'Conexión correcta, con avisos ({{ms}} ms)',
     testFailed: 'No se puede conectar',
     usedBy_one: '{{count}} conexión',
     usedBy_other: '{{count}} conexiones',
@@ -995,6 +1000,10 @@ export const es = {
       caCertHelp:
         'Certificado de la autoridad que firma el del servidor. Vacío: las CA del sistema.',
       hasCa: 'CA propia',
+      test: 'Probar servidor',
+      testOk: 'El servidor responde ({{ms}} ms)',
+      testWarnings: 'El servidor responde, con avisos ({{ms}} ms)',
+      testFailed: 'El servidor no responde como se espera',
     },
     credential: {
       create: 'Nueva credencial',

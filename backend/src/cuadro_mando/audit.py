@@ -44,6 +44,7 @@ class AuditAction(StrEnum):
     TOKEN_REVOKE = "token.revoke"
     DB_SERVER_CREATE = "db_server.create"
     DB_SERVER_UPDATE = "db_server.update"
+    DB_SERVER_TEST = "db_server.test"
     DB_SERVER_DELETE = "db_server.delete"
     DB_CREDENTIAL_CREATE = "db_credential.create"
     DB_CREDENTIAL_UPDATE = "db_credential.update"

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import ssl
 
-from cuadro_mando.connectors import ConnectionParams, probe_connection, ssl_context
+from cuadro_mando.connectors import ConnectionParams, ssl_context
 from cuadro_mando.db.models import ServerEngine, TlsMode
+from cuadro_mando.diagnostics.databases import probe_connection
 
 
 def test_sin_tls_no_hay_contexto() -> None:
