@@ -51,6 +51,9 @@ RUN groupadd --system --gid 10001 app \
  && install -d -o 10001 -g 10001 /data/datasets
 COPY --from=builder /app/.venv /app/.venv
 COPY --chmod=0755 deploy/docker/backend-entrypoint.sh /usr/local/bin/entrypoint
+# Sin \r: un clon de Windows con core.autocrlf=true lo deja en CRLF y el shebang «#!/bin/sh\r»
+# no existe («exec /usr/local/bin/entrypoint: no such file or directory»).
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
