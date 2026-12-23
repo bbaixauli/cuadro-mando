@@ -70,6 +70,56 @@ async function ultimos(requests: Request[], componente: string) {
 }
 
 describe('visor de cuadros de mando: filtros globales', () => {
+  it('analiza el cuadro con el LLM con los filtros actuales', async () => {
+    const requests = mockFetch({
+      ...sessionHandlers(),
+      'GET /api/v1/dashboards/5': () => jsonResponse(cuadro),
+      'GET /api/v1/llm/status': () =>
+        jsonResponse({
+          enabled: true,
+          use_cases: { sql: false, dashboard: false, analysis: true },
+        }),
+      'POST /api/v1/dashboards/5/components/total/data': () => jsonResponse(resultado),
+      'POST /api/v1/dashboards/5/components/otro/data': () => jsonResponse(resultado),
+      'GET /api/v1/dashboards/5/filters/zona/values': () =>
+        jsonResponse({ options: [], value_type: 'string', truncated: false }),
+      'POST /api/v1/assistant/analysis/dashboards/5': () =>
+        jsonResponse({
+          analysis: '## Resumen\n\nEl **Sur** concentra las ventas.',
+          model: 'analista',
+          truncated: false,
+          sent: {
+            rows: 2,
+            columns: ['Total'],
+            masked: ['importe'],
+            sample_rows: 0,
+            notes: [],
+            skipped: ['Otro'],
+          },
+        }),
+    })
+    renderApp({ path: '/cuadros/5?f.zona=%5B%22Sur%22%5D' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Analizar con LLM' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Análisis con LLM: Comercial' })
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: 'Pregunta (opcional)' }),
+      '¿Qué destaca?',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Analizar' }))
+
+    expect(await within(dialog).findByRole('heading', { name: 'Resumen' })).toBeInTheDocument()
+    expect(within(dialog).getByText('Sur')).toBeInTheDocument()
+    expect(within(dialog).getByText('Columnas enmascaradas, no enviadas: importe')).toBeVisible()
+    expect(within(dialog).getByText('Componentes no incluidos: Otro')).toBeVisible()
+    const post = requests.find((r) => r.url.includes('/assistant/analysis/dashboards/5'))!
+    expect(post.url).toContain('draft=false')
+    expect(await post.json()).toEqual({
+      question: '¿Qué destaca?',
+      values: { periodo: { preset: 'this_year' }, zona: ['Sur'], importe: null },
+    })
+  })
+
   it('aplica los valores iniciales y los cambios solo a los componentes enlazados', async () => {
     const requests = mockFetch({
       ...sessionHandlers(),

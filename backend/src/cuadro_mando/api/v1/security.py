@@ -117,6 +117,17 @@ class SecurityIn(BaseModel):
     aggregation_rules: Annotated[list[AggRuleIn], Field(max_length=MAX_RULES)] = []
 
 
+class LlmAccessIn(BaseModel):
+    allowed: bool = Field(description="Permitir enviar al LLM agregados o una muestra acotada.")
+    masked_columns: Annotated[list[ColumnRef], Field(max_length=500)] = Field(
+        default=[], description="Columnas cuyos valores nunca se envían."
+    )
+
+
+class LlmAccessOut(LlmAccessIn):
+    pass
+
+
 class SecurityOut(BaseModel):
     row_security: bool
     exempt_role_ids: list[int]
@@ -128,6 +139,7 @@ class SecurityOut(BaseModel):
     """Atributos de usuario conocidos: los de serie, los LDAP configurados y los que ya tienen
     los usuarios."""
     tables: list[TableRef]
+    llm: LlmAccessOut
     """Tablas internas que el usuario puede ver (para las reglas de tabla de mapeo)."""
 
 
@@ -187,6 +199,9 @@ def _out(
         columns=_columns(dataset, _current(db, dataset)),
         attributes=_attributes(db, settings),
         tables=_tables(db, principal),
+        llm=LlmAccessOut(
+            allowed=dataset.llm_allowed, masked_columns=dataset.llm_masked_columns or []
+        ),
     )
 
 
@@ -295,4 +310,40 @@ def put_security(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
         },
     )
     log.info("seguridad_de_datos", dataset=dataset.name, reglas=len(body.rules))
+    return _out(db, settings, principal, dataset_id)
+
+
+@router.put(
+    "/llm",
+    response_model=SecurityOut,
+    summary="Configurar el envío al LLM",
+    description="Si los datos del dataset se pueden analizar con el LLM y qué columnas se "
+    "enmascaran (sus valores nunca se envían).",
+    responses={422: {"model": ErrorResponse}},
+)
+def put_llm_access(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
+    dataset_id: int,
+    body: LlmAccessIn,
+    db: SessionDep,
+    settings: SettingsDep,
+    principal: CurrentPrincipal,
+    audit: AuditDep,
+) -> SecurityOut:
+    dataset, _ = _get(db, principal, dataset_id, ObjectPermission.EDIT)
+    masked = list(dict.fromkeys(body.masked_columns))
+    columns = {c.name for c in _columns(dataset, _current(db, dataset))}
+    if columns and (unknown := set(masked) - columns):
+        raise InvalidSecurityError(f"Columnas desconocidas: {', '.join(sorted(unknown))}")
+    dataset.llm_allowed = body.allowed
+    dataset.llm_masked_columns = masked or None
+    db.flush()
+    audit(
+        AuditAction.DATASET_SECURITY,
+        principal.user,
+        object_type=AuditObjectType.DATASET,
+        object_id=dataset.id,
+        object_name=dataset.name,
+        detail={"llm_allowed": body.allowed, "llm_masked_columns": masked},
+    )
+    log.info("envio_llm", dataset=dataset.name, permitido=body.allowed, enmascaradas=len(masked))
     return _out(db, settings, principal, dataset_id)

@@ -55,6 +55,10 @@ class Dataset(IdMixin, TimestampMixin, Base):
     """Clave de un objeto del sistema (``audit``): lo ven quienes tienen ``audit.view``."""
     row_security: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     """Si se aplican las reglas de fila (``DatasetRowRule``). Sin regla que aplique: nada."""
+    llm_allowed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    """Si sus datos (agregados o una muestra acotada) se pueden enviar al LLM para analizarlos."""
+    llm_masked_columns: Mapped[list[str] | None] = mapped_column(PortableJSON())
+    """Columnas cuyos valores nunca se envían al LLM."""
 
     query: Mapped[SavedQuery | None] = relationship()
     table: Mapped[InternalTable | None] = relationship()

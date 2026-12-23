@@ -5,6 +5,8 @@ Responde a ``POST /v1/chat/completions`` de forma determinista según el caso de
 
 - ``sql``: cuenta las filas de la primera tabla del esquema que recibe como contexto.
 - ``dashboard``: un KPI con el número de filas y una tabla con las columnas del primer dataset.
+- ``analysis``: un resumen con las filas visibles; «FUGA» si recibe algo marcado como SECRETO
+  (las pruebas lo ponen en columnas enmascaradas).
 - ``test`` y el resto: «OK».
 
 ``GET /health`` sirve para el healthcheck del contenedor.
@@ -73,11 +75,25 @@ def _dashboard_reply(messages: list[dict[str, Any]]) -> str:
     )
 
 
+VISIBLE_ROWS = re.compile(r"Filas visibles para el usuario: (\S+)\.")
+
+
+def _analysis_reply(messages: list[dict[str, Any]]) -> str:
+    context = messages[-1]["content"] if messages else ""
+    if "SECRETO" in context:
+        return "FUGA: han llegado datos enmascarados."
+    match = VISIBLE_ROWS.search(context)
+    rows = match.group(1) if match else "?"
+    return f"## Resumen\n\nEl dataset tiene **{rows} filas** visibles.\n\n- Sin datos enmascarados."
+
+
 def _content(use_case: str, body: dict[str, Any]) -> str:
     if use_case == "sql":
         return _sql_reply(body.get("messages", []))
     if use_case == "dashboard":
         return _dashboard_reply(body.get("messages", []))
+    if use_case == "analysis":
+        return _analysis_reply(body.get("messages", []))
     return "OK"
 
 

@@ -13,3 +13,17 @@ export function useDatasets(enabled = true) {
     enabled,
   })
 }
+
+/** Un dataset (con su política de datos para el usuario). */
+export function useDataset(datasetId: number | null, enabled = true) {
+  return useQuery({
+    queryKey: ['datasets', 'detail', datasetId],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/datasets/{dataset_id}', {
+          params: { path: { dataset_id: datasetId! } },
+        }),
+      ),
+    enabled: enabled && datasetId !== null,
+  })
+}
