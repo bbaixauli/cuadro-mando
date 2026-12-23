@@ -30,6 +30,7 @@ const detail: QueryDetail = {
   columns: [],
   on_demand: false,
   on_demand_interval: 300,
+  version: 1,
   dataset_id: null,
 }
 
@@ -44,6 +45,7 @@ const snapshot = (over: Partial<Snapshot>): Snapshot => ({
   truncated: false,
   sql_hash: null,
   parameters: null,
+  query_version: 1,
   trigger: 'schedule',
   triggered_by: null,
   attempt: 1,

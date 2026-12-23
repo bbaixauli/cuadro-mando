@@ -109,12 +109,14 @@ def test_snapshot_y_consultas_sobre_el_dataset(
     assert snapshot.row_count == 281
     assert snapshot.parameters == {"minimo": "30"}
     assert len(snapshot.sql_hash or "") == 64
+    assert snapshot.query_version == 1
 
     dataset_id = _dataset_id(autor, consulta["id"])
     dataset = autor.get(f"/api/v1/datasets/{dataset_id}").json()
     assert dataset["kind"] == "query"
     assert dataset["current_snapshot"]["row_count"] == 281
     assert dataset["current_snapshot"]["triggered_by"] == "pruebas"
+    assert dataset["current_snapshot"]["query_version"] == 1
     assert dataset["columns"][2] == {
         "name": "importe",
         "type": "decimal",

@@ -255,6 +255,7 @@ def materialize(
         resolved = resolve_values(parameters, values, engine)
         stored = {k: json_value(v) for k, v in resolved.items()}
         snapshot.parameters = stored
+        snapshot.query_version = query.version
         snapshot.sql_hash = sql_hash(query.sql_text, stored)
         bound = bind(query.sql_text, engine, resolved)
         path = snapshot_path(dataset.id, snapshot.id)

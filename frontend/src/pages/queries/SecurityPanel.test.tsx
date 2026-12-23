@@ -24,6 +24,7 @@ const detail: QueryDetail = {
   columns: [],
   on_demand: false,
   on_demand_interval: 300,
+  version: 1,
   dataset_id: 11,
 }
 
