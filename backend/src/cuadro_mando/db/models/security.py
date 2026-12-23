@@ -43,6 +43,27 @@ class DatasetRowRule(IdMixin, Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class DatasetAggRule(IdMixin, Base):
+    """Agregación obligatoria para los usuarios de un rol (o de todos) en un dataset.
+
+    Quien está sujeto a alguna solo puede consultar datos agregados, agrupando y filtrando por las
+    columnas permitidas (la unión de las de sus reglas) y, si se indica, sin grupos de menos de
+    ``min_group_size`` filas (el menor de sus reglas).
+    """
+
+    __tablename__ = "dataset_agg_rule"
+
+    dataset_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("dataset.id", ondelete="CASCADE"), index=True
+    )
+    role_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("app_role.id", ondelete="CASCADE"), index=True
+    )
+    group_by: Mapped[list[str]] = mapped_column(PortableJSON())
+    """Columnas por las que se permite agrupar (y filtrar)."""
+    min_group_size: Mapped[int | None] = mapped_column(Integer)
+
+
 dataset_row_exempt = Table(
     "dataset_row_exempt",
     Base.metadata,
@@ -52,4 +73,4 @@ dataset_row_exempt = Table(
     Column("role_id", BigInteger, ForeignKey("app_role.id", ondelete="CASCADE"), primary_key=True),
     Index(None, "role_id"),
 )
-"""Roles exentos de la seguridad de fila de un dataset (ven todas las filas)."""
+"""Roles exentos de la seguridad de datos de un dataset (filas y agregación)."""

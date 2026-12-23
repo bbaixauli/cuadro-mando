@@ -24,6 +24,11 @@ export function DataPanel({ query }: { query: QueryDetail }) {
     return <Text c="dimmed">{t('downloads.noData')}</Text>
   }
   if (rows.isPending) return <Loader size="sm" aria-label={t('schedule.loading')} />
+  if (rows.error instanceof ApiError && rows.error.code === 'data_policy') {
+    return (
+      <Alert color="blue">{t('downloads.aggregatedOnly', { columns: rows.error.message })}</Alert>
+    )
+  }
   if (rows.error) return <Alert color="red">{errorMessage(rows.error, t)}</Alert>
   const data = rows.data
   const number = new Intl.NumberFormat(i18n.language)

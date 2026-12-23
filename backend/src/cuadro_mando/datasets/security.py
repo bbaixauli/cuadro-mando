@@ -9,6 +9,11 @@ Con ``Dataset.row_security`` activa:
 - sin ninguna regla que le aplique, el usuario **no ve ninguna fila** (*deny by default*). Una
   regla de atributo sin valores para el usuario tampoco deja ver nada de su grupo.
 
+**Reglas de agregación** (``DatasetAggRule``, por rol o para todos): quien está sujeto a alguna
+solo consulta datos agregados, agrupando y filtrando por la unión de las columnas permitidas en sus
+reglas y, si se indica, sin grupos de menos filas que el menor ``min_group_size``. No dependen de
+``row_security`` y tienen las mismas exenciones.
+
 La política resultante (``DataPolicy``) la aplica ``datasets.query`` en todas las vías: consultas
 del visor, descargas (también las asíncronas, que guardan la política al pedirse) y la API.
 """
@@ -25,6 +30,7 @@ from cuadro_mando.auth.permissions import ObjectPermission, Principal
 from cuadro_mando.datasets.query import DataPolicy, Filter, FilterOp
 from cuadro_mando.db.models import (
     Dataset,
+    DatasetAggRule,
     DatasetRowRule,
     RowRuleSource,
     User,
@@ -73,17 +79,46 @@ def _rule_values(rule: DatasetRowRule, user: User) -> list[Any]:
     return list(rule.fixed_values or [])
 
 
-def row_policy(
+def agg_rules(db: Session, dataset_id: int) -> list[DatasetAggRule]:
+    return list(
+        db.scalars(
+            select(DatasetAggRule)
+            .where(DatasetAggRule.dataset_id == dataset_id)
+            .order_by(DatasetAggRule.id)
+        )
+    )
+
+
+def data_policy(
     db: Session,
     principal: Principal,
     dataset: Dataset,
     granted: frozenset[ObjectPermission],
 ) -> DataPolicy:
     """Política de datos de ``principal`` sobre ``dataset`` (con sus permisos ``granted``)."""
-    if not dataset.row_security or principal.is_superuser or ObjectPermission.EDIT in granted:
+    if principal.is_superuser or ObjectPermission.EDIT in granted:
         return DataPolicy()
     if principal.role_ids & exempt_role_ids(db, dataset.id):
         return DataPolicy()
+    applicable = [
+        r for r in agg_rules(db, dataset.id) if r.role_id is None or r.role_id in principal.role_ids
+    ]
+    aggregation: dict[str, Any] = {}
+    if applicable:
+        # Lo más permisivo de sus reglas: unión de columnas y el menor mínimo (ninguno si
+        # alguna regla no lo tiene).
+        sizes = [r.min_group_size for r in applicable]
+        aggregation = {
+            "require_aggregation": True,
+            "allowed_group_by": frozenset(c for r in applicable for c in r.group_by),
+            "min_group_size": None if None in sizes else min(s for s in sizes if s),
+        }
+    if not dataset.row_security:
+        return DataPolicy(**aggregation)
+    return DataPolicy(row_filter=_row_filter(db, principal, dataset), **aggregation)
+
+
+def _row_filter(db: Session, principal: Principal, dataset: Dataset) -> list[list[Filter]]:
     groups: dict[int | None, list[DatasetRowRule]] = defaultdict(list)
     for rule in rules(db, dataset.id):
         if rule.role_id is None or rule.role_id in principal.role_ids:
@@ -98,4 +133,4 @@ def row_policy(
             filters.append(Filter(column=rule.column_name, op=FilterOp.IN, values=values))
         else:
             row_filter.append(filters)
-    return DataPolicy(row_filter=row_filter)
+    return row_filter

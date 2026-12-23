@@ -147,6 +147,26 @@ describe('datos y descargas', () => {
     expect(screen.queryByRole('button', { name: 'Descargar' })).not.toBeInTheDocument()
   })
 
+  it('con agregación obligatoria explica que solo puede ver datos agregados', async () => {
+    mockFetch(
+      api({
+        'POST /api/v1/datasets/11/query': () =>
+          jsonResponse(
+            {
+              error: {
+                code: 'data_policy',
+                message: 'Solo puedes consultar datos agregados (por: provincia)',
+              },
+            },
+            403,
+          ),
+      }),
+    )
+    renderApp({ path: '/consultas/7' })
+    await openTab()
+    expect(await screen.findByText(/Solo puedes ver estos datos agregados/)).toBeInTheDocument()
+  })
+
   it('sin datos todavía', async () => {
     mockFetch(api({ 'GET /api/v1/queries/7': () => jsonResponse({ ...detail, dataset_id: null }) }))
     renderApp({ path: '/consultas/7' })

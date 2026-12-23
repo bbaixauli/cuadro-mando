@@ -169,6 +169,7 @@ def test_combinaciones_de_roles_sin_regla_y_exentos(
     assert evento.detail == {
         "row_security": True,
         "rules": 2,
+        "aggregation_rules": 0,
         "exempt_roles": [escenario.roles["Dirección"]],
     }
 
@@ -289,3 +290,75 @@ def test_atributos_de_usuarios_locales(client: TestClient, add_user: AddUser) ->
     assert cambio["attributes"] == {"centro": ["C1", "C2"]}
     malo = client.patch(f"/api/v1/users/{creado['id']}", json={"attributes": {"1x": ["a"]}})
     assert malo.status_code == 422
+
+
+# --- Reglas de agregación (#22) ------------------------------------------------------------------
+
+
+def test_agregacion_obligatoria_por_rol(escenario: Escenario, migrated_engine: Engine) -> None:
+    e = escenario
+    _configurar(
+        e,
+        row_security=False,
+        rules=[],
+        aggregation_rules=[
+            {"role_id": e.roles["Comerciales"], "group_by": ["provincia"]},
+            {"role_id": e.roles["Valencia"], "group_by": ["fecha"], "min_group_size": 11},
+        ],
+    )
+    luis, ana, eva = e.clients["luis"], e.clients["ana"], e.clients["eva"]
+    url = f"/api/v1/datasets/{e.dataset}"
+
+    detalle = luis.post(f"{url}/query", json={})
+    assert detalle.status_code == 403
+    assert detalle.json()["error"]["code"] == "data_policy"
+    assert luis.post(f"{url}/query", json={"group_by": ["fecha"]}).status_code == 403
+    filtro = luis.post(
+        f"{url}/query",
+        json={
+            "group_by": ["provincia"],
+            "filters": [{"column": "importe", "op": "gt", "value": 1}],
+        },
+    )
+    assert filtro.status_code == 403
+    assert _provincias(luis, e.dataset) == {"Valencia": 100, "Alicante": 100, "Castellón": 100}
+    # Descargas: la misma política.
+    assert luis.post(f"{url}/export", json={"format": "csv"}).status_code == 403
+    agregada = luis.post(
+        f"{url}/export",
+        json={"format": "json", "group_by": ["provincia"], "aggregates": [{"func": "count"}]},
+    )
+    assert agregada.status_code == 200
+    assert len(agregada.json()) == 3
+
+    # Tamaño mínimo: 30 fechas con 10 filas cada una -> con mínimo 11 no queda ningún grupo.
+    por_fecha = ana.post(
+        f"{url}/query", json={"group_by": ["fecha"], "aggregates": [{"func": "count"}]}
+    )
+    assert por_fecha.json()["rows"] == []
+    # Con dos roles sujetos: unión de columnas y el menor tamaño mínimo (ninguno).
+    assert eva.post(f"{url}/query", json={"group_by": ["fecha"]}).json()["rows"]
+    assert eva.post(f"{url}/query", json={"group_by": ["provincia"]}).status_code == 200
+
+    politica = luis.get(url).json()["policy"]
+    assert politica == {
+        "row_filter": False,
+        "aggregation_required": True,
+        "allowed_group_by": ["provincia"],
+        "min_group_size": None,
+    }
+    # Sin reglas que le apliquen, exento o editor: sin restricción.
+    assert e.clients["marta"].post(f"{url}/query", json={}).status_code == 200
+    assert e.clients["jefe"].post(f"{url}/query", json={}).status_code == 200
+    assert e.autor.post(f"{url}/query", json={}).status_code == 200
+
+    config = e.autor.get(f"{url}/security").json()
+    assert [a["group_by"] for a in config["aggregation_rules"]] == [["provincia"], ["fecha"]]
+
+
+def test_agregacion_con_columna_desconocida(escenario: Escenario) -> None:
+    respuesta = escenario.autor.put(
+        f"/api/v1/datasets/{escenario.dataset}/security",
+        json={"row_security": False, "aggregation_rules": [{"group_by": ["nope"]}]},
+    )
+    assert respuesta.status_code == 422

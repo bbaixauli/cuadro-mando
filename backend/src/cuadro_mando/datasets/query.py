@@ -127,6 +127,10 @@ class DatasetQueryError(ValueError):
     """La especificación no encaja con el esquema del dataset (columna desconocida, tipo…)."""
 
 
+class DataPolicyError(DatasetQueryError):
+    """La consulta no respeta la seguridad de datos del usuario (p. ej. pide detalle)."""
+
+
 @dataclass(frozen=True, slots=True)
 class DataPolicy:
     """Restricciones que impone el servidor (seguridad de datos, M3)."""
@@ -137,6 +141,10 @@ class DataPolicy:
     row_filter: Sequence[Sequence[Filter]] | None = None
     """Seguridad de fila en forma normal disyuntiva: se ven las filas que cumplen todos los
     filtros de **alguno** de los grupos. ``None``: sin seguridad de fila; vacío: ninguna fila."""
+    require_aggregation: bool = False
+    """Solo datos agregados: agrupando y filtrando por ``allowed_group_by``."""
+    min_group_size: int | None = None
+    """Grupos con menos filas se omiten (``HAVING count(*) >= n``)."""
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -147,6 +155,8 @@ class DataPolicy:
             "row_filter": [[f.model_dump(mode="json") for f in g] for g in self.row_filter]
             if self.row_filter is not None
             else None,
+            "require_aggregation": self.require_aggregation,
+            "min_group_size": self.min_group_size,
         }
 
     @classmethod
@@ -163,6 +173,8 @@ class DataPolicy:
             row_filter=[[Filter.model_validate(f) for f in g] for g in rows]
             if rows is not None
             else None,
+            require_aggregation=bool(data.get("require_aggregation")),
+            min_group_size=data.get("min_group_size"),
         )
 
 
@@ -260,7 +272,14 @@ def build(
     if policy.allowed_group_by is not None:
         denied = [c for c in spec.group_by if c not in policy.allowed_group_by]
         if denied:
-            raise DatasetQueryError(f"No se permite agrupar por: {', '.join(denied)}")
+            raise DataPolicyError(f"No se permite agrupar por: {', '.join(denied)}")
+    if policy.require_aggregation:
+        allowed = ", ".join(sorted(policy.allowed_group_by or ())) or "ninguna columna"
+        if not grouped:
+            raise DataPolicyError(f"Solo puedes consultar datos agregados (por: {allowed})")
+        filtered = [f.column for f in spec.filters]
+        if denied := sorted(set(filtered) - set(policy.allowed_group_by or ())):
+            raise DataPolicyError(f"No se permite filtrar por: {', '.join(denied)}")
     if grouped:
         select = [b.column(c) for c in spec.group_by] + [b.aggregate(a) for a in spec.aggregates]
         outputs = [*spec.group_by, *(a.name for a in spec.aggregates)]
@@ -278,7 +297,12 @@ def build(
         conditions.insert(0, " OR ".join(f"({g})" for g in groups) if groups else "FALSE")
     where = f" WHERE {' AND '.join(f'({c})' for c in conditions)}" if conditions else ""
     group = f" GROUP BY {', '.join(b.column(c) for c in spec.group_by)}" if spec.group_by else ""
-    base = f"SELECT {', '.join(select)} FROM src{where}{group}"
+    having = (
+        f" HAVING count(*) >= {int(policy.min_group_size)}"
+        if policy.min_group_size and grouped
+        else ""
+    )
+    base = f"SELECT {', '.join(select)} FROM src{where}{group}{having}"
     for o in spec.order_by:
         if o.column not in outputs:
             raise DatasetQueryError(

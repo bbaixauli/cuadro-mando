@@ -11,7 +11,10 @@ import pytest
 
 from cuadro_mando.config import DatasetsSettings
 from cuadro_mando.datasets.query import (
+    Aggregate,
+    AggregateFunc,
     DataPolicy,
+    DataPolicyError,
     DatasetQuery,
     DatasetQueryError,
     Filter,
@@ -240,3 +243,50 @@ def test_la_politica_se_serializa_para_las_exportaciones_asincronas() -> None:
     )
     assert DataPolicy.from_json(politica.to_json()) == politica
     assert DataPolicy.from_json(None) == DataPolicy()
+
+
+# --- Agregación obligatoria (#22) ----------------------------------------------------------------
+
+AGREGADA = DataPolicy(
+    require_aggregation=True, allowed_group_by=frozenset({"provincia"}), min_group_size=2
+)
+
+
+def test_agregacion_obligatoria_rechaza_el_detalle_y_columnas_no_permitidas() -> None:
+    tabla = pads.dataset(
+        pa.table({"id": [1, 2, 3], "provincia": ["V", "V", "A"], "importe": [10, 20, 5]})
+    )
+    with pytest.raises(DataPolicyError, match="Solo puedes consultar datos agregados"):
+        run(tabla, DatasetQuery(), DatasetsSettings(), AGREGADA)
+    with pytest.raises(DataPolicyError, match="agrupar por: id"):
+        run(tabla, DatasetQuery(group_by=["id"]), DatasetsSettings(), AGREGADA)
+    with pytest.raises(DataPolicyError, match="filtrar por: importe"):
+        run(
+            tabla,
+            DatasetQuery(
+                group_by=["provincia"],
+                filters=[Filter(column="importe", op=FilterOp.GT, value=1)],
+            ),
+            DatasetsSettings(),
+            AGREGADA,
+        )
+
+    total = run(
+        tabla,
+        DatasetQuery(
+            group_by=["provincia"],
+            aggregates=[Aggregate(func=AggregateFunc.SUM, column="importe", alias="total")],
+            filters=[Filter(column="provincia", op=FilterOp.IN, values=["V", "A"])],
+        ),
+        DatasetsSettings(),
+        AGREGADA,
+    )
+    # El grupo «A» (una fila) no llega al tamaño mínimo.
+    assert total.rows == [["V", "30"]]  # suma de enteros: HUGEINT, viaja como texto
+    gran_total = run(
+        tabla,
+        DatasetQuery(aggregates=[Aggregate(func=AggregateFunc.COUNT, alias="n")]),
+        DatasetsSettings(),
+        AGREGADA,
+    )
+    assert gran_total.rows == [[3]]

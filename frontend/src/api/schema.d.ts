@@ -1005,6 +1005,46 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AggRuleIn */
+        AggRuleIn: {
+            /**
+             * Role Id
+             * @description Rol; `null`: todos los usuarios.
+             */
+            role_id?: number | null;
+            /**
+             * Group By
+             * @description Columnas por las que se permite agrupar y filtrar.
+             * @default []
+             */
+            group_by: string[];
+            /**
+             * Min Group Size
+             * @description Se omiten los grupos con menos filas.
+             */
+            min_group_size?: number | null;
+        };
+        /** AggRuleOut */
+        AggRuleOut: {
+            /**
+             * Role Id
+             * @description Rol; `null`: todos los usuarios.
+             */
+            role_id?: number | null;
+            /**
+             * Group By
+             * @description Columnas por las que se permite agrupar y filtrar.
+             * @default []
+             */
+            group_by: string[];
+            /**
+             * Min Group Size
+             * @description Se omiten los grupos con menos filas.
+             */
+            min_group_size?: number | null;
+            /** Id */
+            id: number;
+        };
         /** Aggregate */
         Aggregate: {
             func: components["schemas"]["AggregateFunc"];
@@ -1350,6 +1390,7 @@ export interface components {
             columns: components["schemas"]["DatasetColumn"][];
             /** Permissions */
             permissions: components["schemas"]["ObjectPermission"][];
+            policy?: components["schemas"]["PolicyOut"] | null;
         };
         /** DatasetQuery */
         DatasetQuery: {
@@ -1679,6 +1720,20 @@ export interface components {
          * @enum {string}
          */
         Permission: "users.manage" | "roles.manage" | "connections.manage" | "queries.create" | "dashboards.create" | "tables.manage" | "audit.view";
+        /**
+         * PolicyOut
+         * @description Seguridad de datos que se aplica al usuario actual.
+         */
+        PolicyOut: {
+            /** Row Filter */
+            row_filter: boolean;
+            /** Aggregation Required */
+            aggregation_required: boolean;
+            /** Allowed Group By */
+            allowed_group_by: string[] | null;
+            /** Min Group Size */
+            min_group_size: number | null;
+        };
         /** PreviewRequest */
         PreviewRequest: {
             /** Connection Id */
@@ -2057,6 +2112,11 @@ export interface components {
              * @default []
              */
             rules: components["schemas"]["RowRuleIn"][];
+            /**
+             * Aggregation Rules
+             * @default []
+             */
+            aggregation_rules: components["schemas"]["AggRuleIn"][];
         };
         /** SecurityOut */
         SecurityOut: {
@@ -2066,6 +2126,8 @@ export interface components {
             exempt_role_ids: number[];
             /** Rules */
             rules: components["schemas"]["RowRuleOut"][];
+            /** Aggregation Rules */
+            aggregation_rules: components["schemas"]["AggRuleOut"][];
             /** Columns */
             columns: components["schemas"]["DatasetColumn"][];
             /** Attributes */
