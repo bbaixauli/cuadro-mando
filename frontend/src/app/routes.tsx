@@ -5,6 +5,7 @@ import { HomePage } from '../pages/HomePage'
 import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { TokensPage } from '../pages/TokensPage'
+import { ExportsPage } from '../pages/exports/ExportsPage'
 import { AuditPage } from '../pages/admin/AuditPage'
 import { ConnectionsPage } from '../pages/admin/ConnectionsPage'
 import { RolesPage } from '../pages/admin/RolesPage'
@@ -35,6 +36,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'tokens', element: <TokensPage /> },
+      { path: 'exportaciones', element: <ExportsPage /> },
       { path: 'consultas', element: <QueriesPage /> },
       {
         path: 'consultas/nueva',

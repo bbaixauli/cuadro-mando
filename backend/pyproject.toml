@@ -24,6 +24,7 @@ dependencies = [
     "sqlglot>=30.41.0",
     "structlog>=26.1.0",
     "uvicorn[standard]>=0.58.0",
+    "xlsxwriter>=3.2",
 ]
 
 [project.scripts]
@@ -39,6 +40,7 @@ dev = [
     "faker>=40.83.0",
     "httpx2>=2.18.1",
     "mypy>=2.5",
+    "openpyxl>=3.1.5",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17",
@@ -113,7 +115,7 @@ mypy_path = "src"
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["pyarrow", "pyarrow.*", "apscheduler.*"]  # sin tipos publicados
+module = ["pyarrow", "pyarrow.*", "apscheduler.*", "xlsxwriter", "xlsxwriter.*", "openpyxl", "openpyxl.*"]  # sin tipos publicados
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

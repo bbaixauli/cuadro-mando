@@ -34,7 +34,7 @@ from cuadro_mando.auth.permissions import (
 from cuadro_mando.connections import pool_for
 from cuadro_mando.connectors.errors import ConnectionInactiveError, SourceError
 from cuadro_mando.datasets.snapshots import delete_files
-from cuadro_mando.db.models import DbConnection, SavedQuery, ServerEngine
+from cuadro_mando.db.models import Dataset, DbConnection, SavedQuery, ServerEngine
 from cuadro_mando.queries.params import (
     ColumnMeta,
     Columns,
@@ -155,6 +155,8 @@ class QueryDetail(QuerySummary):
     columns: list[ColumnMeta]
     on_demand: bool
     on_demand_interval: int
+    dataset_id: int | None
+    """Dataset con los snapshots de la consulta (``None`` si aún no se ha ejecutado)."""
 
 
 class SqlIssueOut(BaseModel):
@@ -271,6 +273,7 @@ def _detail(db: Session, principal: Principal, query: SavedQuery) -> QueryDetail
         columns=[ColumnMeta.model_validate(c) for c in query.columns],
         on_demand=query.on_demand,
         on_demand_interval=query.on_demand_interval,
+        dataset_id=db.scalar(select(Dataset.id).where(Dataset.query_id == query.id)),
     )
 
 

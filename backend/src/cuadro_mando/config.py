@@ -284,6 +284,17 @@ class DatasetsSettings(BaseModel):
     write_row_group_size: int = Field(
         default=100_000, ge=1000, description="Filas por grupo en los ficheros Parquet."
     )
+    export_max_rows: int = Field(
+        default=1_000_000, ge=1, le=50_000_000, description="Filas como máximo por exportación."
+    )
+    export_sync_max_rows: int = Field(
+        default=100_000,
+        ge=0,
+        description="Por encima de estas filas, la exportación la prepara un worker y se avisa.",
+    )
+    export_ttl_hours: int = Field(
+        default=24, ge=1, le=24 * 30, description="Horas que se conservan las exportaciones."
+    )
 
 
 class WorkerSettings(BaseModel):

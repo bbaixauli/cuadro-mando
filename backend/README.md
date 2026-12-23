@@ -300,6 +300,28 @@ por la API llegarán en M3. Un dataset de consulta tiene los permisos de la cons
   y `/datasets/{id}/snapshots`.
 - Al borrar una consulta se borran su dataset, sus snapshots y sus ficheros.
 
+## Descargas
+
+`POST /api/v1/datasets/{id}/export` (permiso `download`) exporta el resultado de una consulta
+sobre el último snapshot: los mismos filtros, agrupación y orden que `…/query`, sin paginar y hasta
+`CM_DATASETS__EXPORT_MAX_ROWS` filas (`cuadro_mando/datasets/export.py` y `exporting.py`).
+
+- **CSV** (separador `,`, `;` o tabulador, UTF-8 con BOM para Excel) y **JSON** (lista de
+  objetos; los decimales, como texto) se generan lote a lote desde DuckDB y se envían en
+  *streaming*.
+- **Excel**: xlsxwriter en modo `constant_memory`, con tipos reales (números, fechas, booleanos),
+  la etiqueta de cada columna como cabecera y su formato (`number:2` → `#,##0.00`,
+  `currency:EUR`, `percent:1`, `date`…), cabecera fija y autofiltro. Se corta en el máximo de
+  filas de una hoja.
+- En CSV, los textos que empiezan por `=`, `+`, `-` o `@` llevan delante `'` para que la hoja de
+  cálculo no los ejecute (*CSV injection*).
+- **Exportaciones grandes**: por encima de `CM_DATASETS__EXPORT_SYNC_MAX_ROWS` filas la respuesta
+  es 202. Un worker prepara el fichero en el almacenamiento (`exports/`) y el usuario lo descarga
+  desde `GET /api/v1/exports/{id}/file`. La UI avisa cuando está lista y lo lista en «Mis
+  exportaciones». Caducan a las `CM_DATASETS__EXPORT_TTL_HOURS` horas. Al descargarla se vuelve a
+  comprobar el permiso.
+- Se audita `dataset.download` (formato y filas) y `dataset.export` (exportación pedida).
+
 ## Ejecución planificada
 
 Las consultas se ejecutan **en segundo plano**, fuera de la API, con dos procesos más
