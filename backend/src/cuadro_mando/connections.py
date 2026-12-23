@@ -40,6 +40,7 @@ def params_for(
         schema=schema,
         timeout_seconds=timeout_seconds,
         query_timeout_seconds=query_timeout_seconds,
+        use_sid=server.use_sid and server.engine == ServerEngine.ORACLE,
     )
 
 

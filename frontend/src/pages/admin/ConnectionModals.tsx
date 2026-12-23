@@ -6,6 +6,7 @@ import {
   Modal,
   NumberInput,
   PasswordInput,
+  Radio,
   Select,
   Stack,
   Switch,
@@ -71,6 +72,7 @@ interface ServerValues {
   host: string
   port: number | string
   database: string
+  oracle_target: 'service' | 'sid'
   tls_mode: TlsMode
   ca_cert: string
 }
@@ -104,6 +106,7 @@ function ServerForm({ server, onClose }: { server: Server | null; onClose: () =>
       host: server?.host ?? '',
       port: server?.port ?? DEFAULT_PORTS.postgresql,
       database: server?.database ?? '',
+      oracle_target: server?.use_sid ? 'sid' : 'service',
       tls_mode: server?.tls_mode ?? 'disable',
       ca_cert: server?.ca_cert ?? '',
     },
@@ -124,6 +127,7 @@ function ServerForm({ server, onClose }: { server: Server | null; onClose: () =>
               host: v.host.trim(),
               port: typeof v.port === 'number' ? v.port : DEFAULT_PORTS[v.engine],
               database: v.database.trim(),
+              use_sid: v.engine === 'oracle' && v.oracle_target === 'sid',
               tls_mode: v.tls_mode,
               ca_cert: v.ca_cert.trim() || null,
             },
@@ -170,11 +174,29 @@ function ServerForm({ server, onClose }: { server: Server | null; onClose: () =>
             {...form.getInputProps('port')}
           />
         </Group>
+        {engine === 'oracle' && (
+          <Radio.Group
+            label={t('connections.server.oracleTarget')}
+            {...form.getInputProps('oracle_target')}
+          >
+            <Group mt="xs">
+              <Radio value="service" label={t('connections.server.serviceName')} />
+              <Radio value="sid" label={t('connections.server.sid')} />
+            </Group>
+          </Radio.Group>
+        )}
         <TextInput
           label={
+            engine !== 'oracle'
+              ? t('connections.server.database')
+              : form.values.oracle_target === 'sid'
+                ? t('connections.server.sid')
+                : t('connections.server.serviceName')
+          }
+          description={
             engine === 'oracle'
-              ? t('connections.server.serviceName')
-              : t('connections.server.database')
+              ? t(`connections.server.${form.values.oracle_target}Help`)
+              : undefined
           }
           {...form.getInputProps('database')}
         />

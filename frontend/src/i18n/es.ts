@@ -978,6 +978,10 @@ export const es = {
       port: 'Puerto',
       database: 'Base de datos',
       serviceName: 'Nombre de servicio',
+      sid: 'SID',
+      oracleTarget: 'Conectar por',
+      serviceHelp: 'SERVICE_NAME del tnsnames.ora, p. ej. ORCLPDB1 o ventas.empresa.local.',
+      sidHelp: 'SID de la instancia, p. ej. ORCL (SID= en el tnsnames.ora).',
       tls: 'TLS',
       tlsModes: {
         disable: 'Sin TLS',

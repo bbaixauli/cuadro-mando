@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import decimal
+import gc
+import os
 from collections.abc import Iterator
 from dataclasses import replace
 
@@ -334,6 +336,24 @@ def test_oracle_tipos(ora: ConnectionParams) -> None:
 
 
 @pytest.mark.slow
+@pytest.mark.skipif(
+    bool(os.environ.get("TEST_ORACLE_URL")), reason="usa SYSTEM y el SID del contenedor"
+)
+# python-oracledb no cierra el socket cuando el listener rechaza el SID.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+def test_oracle_por_sid(oracle_db: DbParams) -> None:
+    """Oracle Free: SID «FREE» (la CDB, donde está SYSTEM); «FREEPDB1» solo es servicio."""
+    system = _params(oracle_db, username="system", database="FREE", use_sid=True)
+    resultado = probe_connection(system)
+    assert resultado.ok, resultado.error
+    assert resultado.server_version
+
+    # «FREEPDB1» es un servicio, no un SID: el listener lo rechaza.
+    assert not probe_connection(replace(system, database="FREEPDB1")).ok
+    assert probe_connection(replace(system, database="FREEPDB1", use_sid=False)).ok
+    gc.collect()  # el socket que deja abierto, dentro de esta prueba
+
+
 def test_oracle_lotes_limite_y_parametros(ora: ConnectionParams) -> None:
     conn = connect(ora)
     try:

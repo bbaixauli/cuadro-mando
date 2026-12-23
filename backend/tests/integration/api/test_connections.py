@@ -338,6 +338,26 @@ def test_limites_por_conexion_y_pool(
     assert pool.idle == 0
 
 
+def test_sid_solo_en_servidores_oracle(admin: TestClient, postgres_db: DbParams) -> None:
+    oracle = _post(
+        admin,
+        "/api/v1/db-servers",
+        name="Oracle por SID",
+        engine="oracle",
+        host="oracle.empresa.local",
+        database="ORCL",
+        use_sid=True,
+    )
+    assert (oracle["use_sid"], oracle["port"]) == (True, 1521)
+    servicio = admin.patch(f"/api/v1/db-servers/{oracle['id']}", json={"use_sid": False}).json()
+    assert servicio["use_sid"] is False
+
+    # En otros motores no tiene sentido: se ignora.
+    postgres = _server(admin, postgres_db)
+    cambio = admin.patch(f"/api/v1/db-servers/{postgres['id']}", json={"use_sid": True}).json()
+    assert cambio["use_sid"] is False
+
+
 def test_oracle_inalcanzable_muestra_la_causa(admin: TestClient) -> None:
     """python-oracledb pone la causa en la segunda línea de DPY-6005: no se puede perder."""
     with socket.socket() as libre:
