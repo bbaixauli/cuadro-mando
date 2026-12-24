@@ -427,6 +427,8 @@ test.beforeAll(async ({ baseURL }) => {
       data: { name: 'Informe semanal en Excel', scopes: ['read'], expires_in_days: 180 },
     }),
   )
+  // El cuadro, como favorito: la estrella de la cabecera sale marcada.
+  expect((await api.put(`/api/v1/favorites/dashboard/${cuadro.id}`)).status()).toBe(204)
   await api.dispose()
   datos = { ventas, cuadro: cuadro.id, consulta: consulta.id, combinado: combinado.id }
 })

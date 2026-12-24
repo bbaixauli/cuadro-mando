@@ -111,6 +111,7 @@ export function sessionHandlers(
         : jsonResponse({ error: { code: 'not_authenticated', message: 'Inicia sesión' } }, 401),
     '/api/v1/info': () =>
       jsonResponse({ name: 'cuadro-mando', version: '1.2.3', environment: 'test' }),
+    'GET /api/v1/favorites': () => jsonResponse([]),
     '/health/ready': () =>
       jsonResponse({
         status: 'ok',

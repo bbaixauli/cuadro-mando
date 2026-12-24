@@ -20,6 +20,8 @@ import { useCan } from '../../api/auth'
 import { type QuerySummary, useDeleteQuery, useSavedQueries } from '../../api/savedQueries'
 import { ShareModal } from '../../components/ShareModal'
 import { PageTitle } from '../../components/PageTitle'
+import { FavoriteButton, FavoritesSwitch, FavoriteTh } from '../../components/Favorites'
+import { useFavoriteFilter } from '../../api/favorites'
 
 export function QueriesPage() {
   const { t, i18n } = useTranslation()
@@ -28,6 +30,7 @@ export function QueriesPage() {
   const remove = useDeleteQuery()
   const [sharing, setSharing] = useState<QuerySummary | null>(null)
   const [deleting, setDeleting] = useState<QuerySummary | null>(null)
+  const favorites = useFavoriteFilter('query', queries.data)
   const dateFormat = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'short',
     timeStyle: 'short',
@@ -53,9 +56,17 @@ export function QueriesPage() {
         </Text>
       )}
       {queries.data && queries.data.length > 0 && (
+        <FavoritesSwitch
+          only={favorites.only}
+          setOnly={favorites.setOnly}
+          empty={favorites.shown?.length === 0}
+        />
+      )}
+      {favorites.shown && favorites.shown.length > 0 && (
         <Table striped highlightOnHover>
           <Table.Thead>
             <Table.Tr>
+              <FavoriteTh />
               <Table.Th>{t('queries.name')}</Table.Th>
               <Table.Th>{t('queries.connection')}</Table.Th>
               <Table.Th>{t('queries.owner')}</Table.Th>
@@ -64,8 +75,11 @@ export function QueriesPage() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {queries.data.map((q) => (
+            {favorites.shown.map((q) => (
               <Table.Tr key={q.id}>
+                <Table.Td>
+                  <FavoriteButton type="query" id={q.id} name={q.name} />
+                </Table.Td>
                 <Table.Td>
                   <Anchor component={Link} to={`/consultas/${q.id}`}>
                     {q.name}

@@ -22,6 +22,8 @@ import { errorMessage } from '../../app/errorMessage'
 import { ShareModal } from '../../components/ShareModal'
 import { TableDefinitionForm } from './TableDefinitionForm'
 import { PageTitle } from '../../components/PageTitle'
+import { FavoriteButton, FavoritesSwitch, FavoriteTh } from '../../components/Favorites'
+import { useFavoriteFilter } from '../../api/favorites'
 
 export function TablesPage() {
   const { t, i18n } = useTranslation()
@@ -32,6 +34,7 @@ export function TablesPage() {
   const [creating, createModal] = useDisclosure()
   const [sharing, setSharing] = useState<TableSummary | null>(null)
   const [deleting, setDeleting] = useState<TableSummary | null>(null)
+  const favorites = useFavoriteFilter('table', tables.data)
   const dateFormat = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'short',
     timeStyle: 'short',
@@ -64,9 +67,17 @@ export function TablesPage() {
         </Text>
       )}
       {tables.data && tables.data.length > 0 && (
+        <FavoritesSwitch
+          only={favorites.only}
+          setOnly={favorites.setOnly}
+          empty={favorites.shown?.length === 0}
+        />
+      )}
+      {favorites.shown && favorites.shown.length > 0 && (
         <Table striped highlightOnHover>
           <Table.Thead>
             <Table.Tr>
+              <FavoriteTh />
               <Table.Th>{t('tables.name')}</Table.Th>
               <Table.Th>{t('tables.rows')}</Table.Th>
               <Table.Th>{t('tables.owner')}</Table.Th>
@@ -75,8 +86,11 @@ export function TablesPage() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {tables.data.map((table) => (
+            {favorites.shown.map((table) => (
               <Table.Tr key={table.id}>
+                <Table.Td>
+                  <FavoriteButton type="table" id={table.id} name={table.name} />
+                </Table.Td>
                 <Table.Td>
                   <Anchor component={Link} to={`/tablas/${table.id}`}>
                     {table.name}

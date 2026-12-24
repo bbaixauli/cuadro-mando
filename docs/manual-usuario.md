@@ -27,6 +27,15 @@ siempre. Al pulsar *Tab* al entrar, el primer elemento es **Saltar al contenido 
 sigue en modo claro u oscuro según la configuración del sistema. Los campos obligatorios llevan
 «(obligatorio)» en la etiqueta.
 
+### Favoritos
+
+Marca con la **estrella** los cuadros de mando, consultas, tablas y datos combinados que más uses:
+está junto al nombre en cada listado y en la cabecera de cada uno. Vuelve a pulsarla para quitarlo.
+Cada persona tiene sus propios favoritos. En los listados, **Solo favoritos** deja solo los
+marcados.
+
+Si dejas de tener acceso a un favorito, deja de aparecer; si lo recuperas, vuelve a estar marcado.
+
 ## Cuadros de mando
 
 *Cuadros de mando* lista los que puedes ver. Un cuadro reúne indicadores, gráficos y tablas sobre

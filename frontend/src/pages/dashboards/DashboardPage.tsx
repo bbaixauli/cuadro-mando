@@ -60,6 +60,7 @@ import {
   valuesToParams,
 } from './filters/values'
 import { PageTitle } from '../../components/PageTitle'
+import { FavoriteButton } from '../../components/Favorites'
 
 /** Parámetro de la URL con el intervalo de actualización automática, en minutos. */
 const REFRESH_PARAM = 'actualizar'
@@ -166,6 +167,7 @@ function DashboardView({
         <div>
           <Group gap="xs">
             <PageTitle>{dashboard.name}</PageTitle>
+            <FavoriteButton type="dashboard" id={dashboard.id} name={dashboard.name} />
             {dashboard.draft && <Badge variant="light">{t('dashboards.draft')}</Badge>}
           </Group>
           {dashboard.description && (

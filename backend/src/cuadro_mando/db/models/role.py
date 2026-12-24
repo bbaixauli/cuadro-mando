@@ -90,7 +90,8 @@ class ObjectGrant(Base):
     """Permiso de un rol sobre un objeto concreto (consulta, dataset, cuadro de mando…).
 
     Sin clave foránea al objeto porque apunta a tablas distintas según ``object_type``: al borrar un
-    objeto hay que borrar sus permisos con ``cuadro_mando.auth.authz.delete_object_grants``.
+    objeto hay que borrar sus permisos (y sus favoritos) con
+    ``cuadro_mando.auth.authz.delete_object_grants``.
     """
 
     __tablename__ = "object_grant"
