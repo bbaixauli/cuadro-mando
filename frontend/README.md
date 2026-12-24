@@ -50,6 +50,19 @@ src/
   entradas del menú se filtran por `permission` en `src/app/nav.tsx`. Ocultar algo en la interfaz
   no protege nada: el backend comprueba siempre los permisos. El cliente añade solo la cabecera CSRF, y un 401 en
   cualquier consulta lleva al login.
+- **Accesibilidad (WCAG 2.1 AA)**: ver [plan de apariencia](../docs/plan-estilos.md).
+  - Cada página tiene un único `<h1>`: usa `<PageTitle>` (`src/components/PageTitle.tsx`), que
+    además pone el título de la pestaña («Página – Cuadro de mando»). Las secciones van en `<h2>`
+    y `<h3>`, sin saltar niveles.
+  - No escribas colores literales. Usa los del tema (`c="dimmed"`, `color="red"`…). `src/app/theme.ts`
+    ajusta los de Mantine para que todos lleguen a 4,5:1: texto de rellenos, variantes `light` y
+    `outline`, error, texto secundario y bordes de controles. Lo calcula con
+    `src/app/contrast.ts`.
+  - Las reglas globales (foco, altura de botones, «(obligatorio)», menú activo, enlace para saltar
+    al contenido) están en `src/app/global.css`.
+  - Un icono sin texto lleva `aria-label`. Un contenedor con desplazamiento sin elementos
+    enfocables dentro lleva `tabIndex={0}`. Los elementos que se pulsan son `<button>` o `<a>` con
+    `href`.
 - **Pruebas**: `renderApp({ path })` monta la aplicación en memoria con todos los proveedores y
   `mockFetch({ '/ruta': () => jsonResponse(...) })` simula la API; `sessionHandlers(user, permisos)`
   simula la sesión. Usa localizadores accesibles (`getByRole`, `getByLabelText`).

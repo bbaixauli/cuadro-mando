@@ -99,7 +99,9 @@ function LlmAccessCard({ datasetId, initial }: { datasetId: number; initial: Sec
   return (
     <Card withBorder>
       <Stack>
-        <Title order={5}>{t('security.llm.title')}</Title>
+        <Title order={3} size="h4">
+          {t('security.llm.title')}
+        </Title>
         <Text size="sm" c="dimmed">
           {t('security.llm.intro', { rows: llm.data.data.sample_rows })}
         </Text>
@@ -193,7 +195,9 @@ function SecurityForm({ datasetId, initial, roles }: FormProps) {
   return (
     <Card withBorder>
       <Stack>
-        <Title order={4}>{t('security.title')}</Title>
+        <Title order={2} size="h3">
+          {t('security.title')}
+        </Title>
         <Text size="sm" c="dimmed">
           {t('security.help')}
         </Text>
@@ -308,7 +312,7 @@ function SecurityForm({ datasetId, initial, roles }: FormProps) {
           {t('security.addRule')}
         </Button>
 
-        <Title order={5} mt="md">
+        <Title order={3} size="h4" mt="md">
           {t('security.aggregation.title')}
         </Title>
         <Text size="sm" c="dimmed">

@@ -113,7 +113,7 @@ describe('tokens de API', () => {
     })
     const { router } = renderApp()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Menú de usuario' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Menú de usuario/ }))
     expect(screen.queryByRole('menuitem', { name: 'Cambiar contraseña' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('menuitem', { name: 'Tokens de API' }))
 

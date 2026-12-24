@@ -1,4 +1,4 @@
-import { Avatar, Group, Menu, Text, UnstyledButton } from '@mantine/core'
+import { Avatar, Group, Menu, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { IconApi, IconDownload, IconKey, IconLogout } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
@@ -15,14 +15,18 @@ export function UserMenu() {
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
-        <UnstyledButton aria-label={t('auth.userMenu')}>
+        {/* El nombre accesible sale del contenido («Menú de usuario: Nombre») y así contiene el
+            texto visible (WCAG 2.5.3). */}
+        <UnstyledButton>
+          <VisuallyHidden>{t('auth.userMenuOf')}</VisuallyHidden>
           <Group gap="xs">
-            <Avatar size="sm" radius="xl" color="blue">
+            <Avatar size="sm" radius="xl" color="blue" aria-hidden>
               {user.display_name.slice(0, 1).toUpperCase()}
             </Avatar>
             <Text size="sm" visibleFrom="sm">
               {user.display_name}
             </Text>
+            <VisuallyHidden hiddenFrom="sm">{user.display_name}</VisuallyHidden>
           </Group>
         </UnstyledButton>
       </Menu.Target>

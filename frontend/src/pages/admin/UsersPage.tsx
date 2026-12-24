@@ -9,7 +9,6 @@ import {
   Table,
   Text,
   TextInput,
-  Title,
 } from '@mantine/core'
 import { useDebouncedValue, useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
@@ -40,6 +39,7 @@ import {
   SetPasswordModal,
   UserTokensModal,
 } from './UserModals'
+import { PageTitle } from '../../components/PageTitle'
 
 const PAGE_SIZE = 25
 
@@ -75,7 +75,7 @@ export function UsersPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>{t('users.title')}</Title>
+        <PageTitle>{t('users.title')}</PageTitle>
         <Group gap="xs">
           <LdapTestButton />
           <Button

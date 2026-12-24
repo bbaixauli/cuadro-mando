@@ -134,7 +134,9 @@ function TableNode({
 }) {
   const { t } = useTranslation()
   return (
+    // Botones, no enlaces sin destino: así se alcanzan con el teclado y admiten aria-expanded.
     <NavLink
+      component="button"
       label={table.name}
       description={table.comment ?? undefined}
       leftSection={table.kind === 'view' ? <IconEye size={14} /> : <IconTable size={14} />}
@@ -151,6 +153,7 @@ function TableNode({
     >
       {table.columns.map((column) => (
         <NavLink
+          component="button"
           key={column.name}
           label={column.name}
           description={`${column.type}${column.nullable ? '' : ' · NOT NULL'}`}

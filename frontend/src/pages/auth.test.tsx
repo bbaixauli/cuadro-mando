@@ -140,7 +140,7 @@ describe('autenticación', () => {
     })
     const { router } = renderApp()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Menú de usuario' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Menú de usuario/ }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Cerrar sesión' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))

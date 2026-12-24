@@ -1,12 +1,13 @@
-import { Stack, Text, Title } from '@mantine/core'
+import { Stack, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { TokensPanel } from '../components/TokensPanel'
+import { PageTitle } from '../components/PageTitle'
 
 export function TokensPage() {
   const { t } = useTranslation()
   return (
     <Stack>
-      <Title order={2}>{t('tokens.title')}</Title>
+      <PageTitle>{t('tokens.title')}</PageTitle>
       <Text c="dimmed">{t('tokens.intro')}</Text>
       <TokensPanel owner="me" />
     </Stack>

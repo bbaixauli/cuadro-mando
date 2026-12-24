@@ -7,14 +7,23 @@ describe('AppLayout', () => {
     mockFetch(sessionHandlers())
     renderApp()
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Cuadro de mando' }),
-    ).toBeInTheDocument()
+    // El único <h1> es el de la página, que también da nombre a la pestaña.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Inicio' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    await waitFor(() => expect(document.title).toBe('Inicio – Cuadro de mando'))
+    expect(screen.getByRole('link', { name: 'Saltar al contenido principal' })).toHaveAttribute(
+      'href',
+      '#contenido',
+    )
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'contenido')
+    expect(await screen.findByRole('contentinfo')).toHaveTextContent(
+      'Cuadro de mando · versión 1.2.3',
+    )
     const menu = screen.getByRole('navigation', { name: 'Menú principal' })
     expect(menu).toHaveTextContent('Inicio')
     expect(menu).not.toHaveTextContent('Usuarios')
     expect(screen.getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('button', { name: 'Menú de usuario' })).toHaveTextContent('Ana García')
+    expect(screen.getByRole('button', { name: /^Menú de usuario/ })).toHaveTextContent('Ana García')
   })
 
   it('muestra la administración de usuarios a quien tiene el permiso', async () => {

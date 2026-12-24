@@ -4,6 +4,7 @@ import { useComputedColorScheme } from '@mantine/core'
 import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror'
 import { type Ref, useImperativeHandle, useMemo, useRef } from 'react'
 import type { ServerEngine } from '../api/connections'
+import { darkEditorTheme } from './editorTheme'
 
 const DIALECTS = { postgresql: PostgreSQL, oracle: PLSQL, mysql: MySQL }
 
@@ -67,7 +68,7 @@ export function SqlEditor({
       readOnly={readOnly}
       editable={!readOnly}
       height={height}
-      theme={scheme === 'dark' ? 'dark' : 'light'}
+      theme={scheme === 'dark' ? darkEditorTheme : 'light'}
       basicSetup={{ foldGutter: false, highlightActiveLine: !readOnly }}
       style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 4 }}
     />

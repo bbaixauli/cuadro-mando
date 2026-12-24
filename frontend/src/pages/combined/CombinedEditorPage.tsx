@@ -14,7 +14,6 @@ import {
   Text,
   Textarea,
   TextInput,
-  Title,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconEye, IconPlus, IconShare, IconTrash, IconX } from '@tabler/icons-react'
@@ -48,6 +47,7 @@ import {
   toDefinition,
   updateSource,
 } from './combinedForm'
+import { PageTitle } from '../../components/PageTitle'
 
 /** Alta (`/combinados/nuevo`) o detalle de un dataset combinado. */
 export function CombinedEditorPage() {
@@ -108,7 +108,7 @@ function Editor({ dataset, datasets }: { dataset: Dataset | null; datasets: Data
     <Stack>
       <Group justify="space-between" align="flex-start">
         <div>
-          <Title order={2}>{dataset?.name ?? t('combined.new')}</Title>
+          <PageTitle>{dataset?.name ?? t('combined.new')}</PageTitle>
           {dataset?.description && (
             <Text size="sm" c="dimmed">
               {dataset.description}

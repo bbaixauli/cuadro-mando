@@ -1,4 +1,4 @@
-import { Alert, Button, Center, Paper, PasswordInput, Stack, Title } from '@mantine/core'
+import { Alert, Button, Center, Paper, PasswordInput, Stack } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { useTranslation } from 'react-i18next'
@@ -7,6 +7,7 @@ import { useChangePassword, useMe } from '../api/auth'
 import { ApiError } from '../api/errors'
 import { errorMessage } from '../app/errorMessage'
 import { NewPasswordFields, PolicyProblems } from '../components/PasswordFields'
+import { PageTitle } from '../components/PageTitle'
 
 export function ChangePasswordPage() {
   const { t } = useTranslation()
@@ -24,7 +25,7 @@ export function ChangePasswordPage() {
   const forced = me.data?.user.must_change_password
 
   return (
-    <Center mih={forced ? '100vh' : undefined} p="md">
+    <Center component={forced ? 'main' : 'div'} mih={forced ? '100vh' : undefined} p="md">
       <Paper withBorder shadow="sm" p="xl" w={420}>
         <form
           onSubmit={form.onSubmit(({ current_password, new_password }) =>
@@ -40,9 +41,7 @@ export function ChangePasswordPage() {
           )}
         >
           <Stack>
-            <Title order={2} size="h3">
-              {t('auth.changePasswordTitle')}
-            </Title>
+            <PageTitle size="h3">{t('auth.changePasswordTitle')}</PageTitle>
             {forced && <Alert color="yellow">{t('auth.mustChange')}</Alert>}
             {change.error &&
               !(change.error instanceof ApiError && change.error.code === 'password_policy') && (

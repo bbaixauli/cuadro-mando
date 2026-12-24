@@ -107,7 +107,7 @@ export function VersionsPanel({
     <Grid>
       <Grid.Col span={{ base: 12, lg: 5 }}>
         <Card withBorder>
-          <Title order={4} mb="xs">
+          <Title order={2} size="h3" mb="xs">
             {t('queries.versions.title')}
           </Title>
           <Text size="sm" c="dimmed" mb="sm">
@@ -175,7 +175,7 @@ export function VersionsPanel({
         <Card withBorder>
           <Group justify="space-between" align="end" mb="sm">
             <Group align="end" gap="xs">
-              <Title order={4}>
+              <Title order={2} size="h3">
                 {t('queries.versions.compareTitle', { version: current ?? '—' })}
               </Title>
               {items.length > 1 && (

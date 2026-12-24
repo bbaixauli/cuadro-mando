@@ -12,7 +12,6 @@ import {
   Table,
   Text,
   TextInput,
-  Title,
 } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
@@ -37,6 +36,7 @@ import {
 } from '../../api/audit'
 import type { ExportFormat } from '../../api/exports'
 import { errorMessage } from '../../app/errorMessage'
+import { PageTitle } from '../../components/PageTitle'
 
 const PAGE_SIZE = 50
 
@@ -101,7 +101,7 @@ export function AuditPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>{t('audit.title')}</Title>
+        <PageTitle>{t('audit.title')}</PageTitle>
         <Group gap="sm">
           <Text c="dimmed" size="sm">
             {t('audit.total', { count: total })}

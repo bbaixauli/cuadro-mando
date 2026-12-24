@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Group, Menu, Stack, Table, Text, Title } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Menu, Stack, Table, Text } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { IconDots, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { LdapTestButton } from './LdapTest'
 import { type Role, useRoles } from '../../api/roles'
 import { CreateRoleModal, DeleteRoleModal, EditRoleModal } from './RoleModals'
+import { PageTitle } from '../../components/PageTitle'
 
 export function RolesPage() {
   const { t } = useTranslation()
@@ -17,7 +18,7 @@ export function RolesPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>{t('roles.title')}</Title>
+        <PageTitle>{t('roles.title')}</PageTitle>
         <Group gap="xs">
           <LdapTestButton />
           <Button leftSection={<IconPlus size={16} />} onClick={createModal.open}>

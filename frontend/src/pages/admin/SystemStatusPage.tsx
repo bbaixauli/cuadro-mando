@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 import { type SystemSection, useSystemStatus } from '../../api/system'
 import { errorMessage } from '../../app/errorMessage'
 import { DiagnosisSteps } from '../../components/DiagnosisSteps'
+import { PageTitle } from '../../components/PageTitle'
 
 const LOOK: Record<SystemSection['status'], { color: string; icon: Icon }> = {
   ok: { color: 'green', icon: IconCheck },
@@ -52,7 +53,7 @@ export function SystemStatusPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>{t('system.title')}</Title>
+        <PageTitle>{t('system.title')}</PageTitle>
         <Button
           variant="default"
           leftSection={<IconRefresh size={16} />}
@@ -98,7 +99,9 @@ export function SystemStatusPage() {
             if (sections.length === 0 && group !== 'sources') return null
             return (
               <Stack key={group} gap="xs">
-                <Title order={4}>{t(`system.groups.${group}`)}</Title>
+                <Title order={2} size="h3">
+                  {t(`system.groups.${group}`)}
+                </Title>
                 {sections.length === 0 ? (
                   <Text c="dimmed" size="sm">
                     {t('system.noSources')}

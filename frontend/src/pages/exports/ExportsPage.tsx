@@ -1,8 +1,9 @@
-import { ActionIcon, Alert, Anchor, Badge, Loader, Stack, Table, Text, Title } from '@mantine/core'
+import { ActionIcon, Alert, Anchor, Badge, Loader, Stack, Table, Text } from '@mantine/core'
 import { IconTrash } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { exportFileUrl, useDeleteExport, useExports } from '../../api/exports'
 import { errorMessage } from '../../app/errorMessage'
+import { PageTitle } from '../../components/PageTitle'
 
 const COLORS = {
   queued: 'gray',
@@ -22,7 +23,7 @@ export function ExportsPage() {
 
   return (
     <Stack>
-      <Title order={2}>{t('downloads.title')}</Title>
+      <PageTitle>{t('downloads.title')}</PageTitle>
       <Text c="dimmed">{t('downloads.intro')}</Text>
       {exports.isPending ? (
         <Loader aria-label={t('schedule.loading')} />

@@ -22,6 +22,11 @@ El **menú lateral** muestra solo lo que puedes usar: *Cuadros de mando*, *Consu
 si administras, *Administración*. En el menú de usuario están también *Mis exportaciones* y
 *Tokens de API*.
 
+La aplicación se puede usar solo con el teclado. *Tab* recorre los elementos y el foco se ve
+siempre. Al pulsar *Tab* al entrar, el primer elemento es **Saltar al contenido principal**. Se
+sigue en modo claro u oscuro según la configuración del sistema. Los campos obligatorios llevan
+«(obligatorio)» en la etiqueta.
+
 ## Cuadros de mando
 
 *Cuadros de mando* lista los que puedes ver. Un cuadro reúne indicadores, gráficos y tablas sobre

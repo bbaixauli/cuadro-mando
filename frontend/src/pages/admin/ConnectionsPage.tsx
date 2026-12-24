@@ -10,7 +10,6 @@ import {
   Table,
   Tabs,
   Text,
-  Title,
   Tooltip,
 } from '@mantine/core'
 import {
@@ -47,6 +46,7 @@ import {
   ServerModal,
   TestResultAlert,
 } from './ConnectionModals'
+import { PageTitle } from '../../components/PageTitle'
 
 type Editing<T> = T | 'new' | null
 
@@ -112,7 +112,7 @@ export function ConnectionsPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>{t('connections.title')}</Title>
+        <PageTitle>{t('connections.title')}</PageTitle>
         <Group gap="xs">
           <LlmTestButton />
           <Button leftSection={<IconPlus size={16} />} onClick={create}>

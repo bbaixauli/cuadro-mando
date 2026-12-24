@@ -3,6 +3,15 @@ export const es = {
     title: 'Cuadro de mando',
     subtitle: 'Cuadros de mando y explotación de información',
   },
+  pagination: {
+    first: 'Primera página',
+    previous: 'Página anterior',
+    next: 'Página siguiente',
+    last: 'Última página',
+  },
+  footer: {
+    version: '{{app}} · versión {{version}}',
+  },
   common: {
     cancel: 'Cancelar',
     save: 'Guardar',
@@ -15,6 +24,7 @@ export const es = {
     started: 'Ahora ves la aplicación como {{name}}',
   },
   nav: {
+    skip: 'Saltar al contenido principal',
     home: 'Inicio',
     dashboards: 'Cuadros de mando',
     tables: 'Tablas',
@@ -36,6 +46,7 @@ export const es = {
     login: 'Entrar',
     logout: 'Cerrar sesión',
     userMenu: 'Menú de usuario',
+    userMenuOf: 'Menú de usuario: ',
     changePassword: 'Cambiar contraseña',
     changePasswordTitle: 'Cambiar contraseña',
     mustChange: 'Debes establecer una contraseña nueva antes de continuar.',

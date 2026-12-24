@@ -462,7 +462,7 @@ export function ResultTable({ result }: { result: PreviewResult }) {
       {result.row_count === 0 ? (
         <Text size="sm">{t('queries.preview.empty')}</Text>
       ) : (
-        <ScrollArea type="auto" mah={420}>
+        <ScrollArea type="auto" mah={420} viewportProps={{ tabIndex: 0 }}>
           <Table striped withTableBorder stickyHeader aria-label={t('queries.preview.title')}>
             <Table.Thead>
               <Table.Tr>
