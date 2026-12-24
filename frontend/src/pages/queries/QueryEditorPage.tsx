@@ -50,6 +50,7 @@ import { SecurityPanel } from './SecurityPanel'
 import { SqlAssistant } from './SqlAssistant'
 import { VersionsPanel } from './VersionsPanel'
 import { useLlmStatus } from '../../api/llm'
+import { REST_TEMPLATE, RestHelp } from './RestHelp'
 
 /** Crear (``/consultas/nueva``) o editar (``/consultas/:id``) una consulta. */
 export function QueryEditorPage() {
@@ -90,14 +91,16 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
 
   const canEdit = initial ? initial.permissions.includes('edit') : can('queries.create')
   const readOnly = !canEdit
+  const engine: ServerEngine | undefined =
+    connections.data?.find((c) => c.id === connectionId)?.engine ?? initial?.connection.engine
+  const rest = engine === 'rest'
   // El asistente lee el esquema de la conexión: quien crea consultas o gestiona conexiones.
   const canAssist =
     canEdit &&
     connectionId !== null &&
+    engine !== 'rest' &&
     (can('queries.create') || can('connections.manage')) &&
     llm.data?.use_cases.sql === true
-  const engine: ServerEngine | undefined =
-    connections.data?.find((c) => c.id === connectionId)?.engine ?? initial?.connection.engine
   const connectionOptions = (connections.data ?? []).map((c) => ({
     value: String(c.id),
     label: c.name,
@@ -247,7 +250,13 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
             label={t('queries.connection')}
             data={connectionOptions}
             value={connectionId === null ? null : String(connectionId)}
-            onChange={(v) => setConnectionId(v === null ? null : Number(v))}
+            onChange={(v) => {
+              const next = v === null ? null : Number(v)
+              setConnectionId(next)
+              // Una consulta nueva sobre una fuente REST parte de una petición de ejemplo.
+              const chosen = connections.data?.find((c) => c.id === next)
+              if (chosen?.engine === 'rest' && !sql.trim()) setSql(REST_TEMPLATE)
+            }}
             readOnly={readOnly || (initial !== undefined && !can('queries.create'))}
             required
             searchable
@@ -269,7 +278,9 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
 
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
         <Tabs.List>
-          <Tabs.Tab value="sql">{t('queries.tabs.sql')}</Tabs.Tab>
+          <Tabs.Tab value="sql">
+            {rest ? t('queries.tabs.request') : t('queries.tabs.sql')}
+          </Tabs.Tab>
           <Tabs.Tab value="parameters">
             {t('queries.tabs.parameters')} ({parameters.length})
           </Tabs.Tab>
@@ -288,7 +299,7 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
               <Stack gap="xs">
                 <SqlEditor
                   ref={editor}
-                  label={t('queries.sql')}
+                  label={rest ? t('queries.rest.request') : t('queries.sql')}
                   value={sql}
                   onChange={setSql}
                   engine={engine}
@@ -296,7 +307,7 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
                 />
                 <Group justify="space-between" align="start">
                   <Text size="xs" c="dimmed">
-                    {t('queries.sqlHelp')}
+                    {rest ? t('queries.rest.help') : t('queries.sqlHelp')}
                   </Text>
                   <Group gap="xs">
                     {canAssist && (
@@ -328,7 +339,9 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
                     p="xs"
                   >
                     <Stack gap={4}>
-                      {validation.valid && !validation.undeclared.length && t('queries.valid')}
+                      {validation.valid &&
+                        !validation.undeclared.length &&
+                        t(rest ? 'queries.rest.valid' : 'queries.valid')}
                       {validation.errors.map((e, i) => (
                         <Text key={i} size="sm">
                           {e.line ? `[${e.line}:${e.column}] ` : ''}
@@ -358,22 +371,32 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
               </Stack>
             </Grid.Col>
             <Grid.Col span={{ base: 12, lg: 4 }}>
-              <Card withBorder padding="xs">
-                <Text size="sm" fw={500} mb="xs">
-                  {t('queries.explorer')}
-                </Text>
-                {connectionId === null ? (
-                  <Text size="sm" c="dimmed">
-                    {t('queries.chooseConnection')}
+              {rest ? (
+                <RestHelp
+                  readOnly={readOnly}
+                  onTemplate={() => {
+                    setSql(REST_TEMPLATE)
+                    validate.reset()
+                  }}
+                />
+              ) : (
+                <Card withBorder padding="xs">
+                  <Text size="sm" fw={500} mb="xs">
+                    {t('queries.explorer')}
                   </Text>
-                ) : (
-                  <SchemaExplorer
-                    connectionId={connectionId}
-                    height={320}
-                    onPick={readOnly ? undefined : (text) => editor.current?.insert(text)}
-                  />
-                )}
-              </Card>
+                  {connectionId === null ? (
+                    <Text size="sm" c="dimmed">
+                      {t('queries.chooseConnection')}
+                    </Text>
+                  ) : (
+                    <SchemaExplorer
+                      connectionId={connectionId}
+                      height={320}
+                      onPick={readOnly ? undefined : (text) => editor.current?.insert(text)}
+                    />
+                  )}
+                </Card>
+              )}
             </Grid.Col>
           </Grid>
         </Tabs.Panel>

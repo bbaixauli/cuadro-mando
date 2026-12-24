@@ -10,6 +10,8 @@ cuadros de mando con filtros, descargas y una API.
 
 - **Consultas SQL de solo lectura** con parámetros, vista previa, explorador de esquemas y
   ejecución planificada o bajo demanda. El resultado se guarda y los cuadros no cargan la fuente.
+- **Fuentes REST** (JSON, CSV o Excel) con autenticación, paginación, proxy y CA propios, como una
+  conexión más.
 - **Cuadros de mando** con indicadores, gráficos, tablas dinámicas y filtros comunes, editados en
   una rejilla, con borrador y publicación.
 - **Tablas internas** mantenidas desde la aplicación o cargadas por API (catálogos, objetivos,
