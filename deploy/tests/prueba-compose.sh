@@ -9,6 +9,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 export HTTP_PORT="${HTTP_PORT:-18080}" API_PORT="${API_PORT:-127.0.0.1:18000}"
+export MAILPIT_PORT="${MAILPIT_PORT:-18025}"
 files=(-f compose.yaml)
 if [ "${1:-}" = "oracle" ]; then
     files+=(-f compose.oracle.yaml)
@@ -62,7 +63,8 @@ curl -fsS "$base/ruta/de/la/spa" | grep -q "<title>Cuadro de mando</title>"
 echo "ok"
 
 echo "==> migrate copia a la BBDD la configuración editable del entorno (la primera vez)"
-compose logs migrate | grep "Configuración «llm» copiada del entorno" | grep -q CM_LLM__BASE_URL ||
+compose logs migrate | grep "Configuración «llm» copiada del entorno" | grep -q CM_LLM__BASE_URL &&
+    compose logs migrate | grep "Configuración «mail» copiada del entorno" | grep -q CM_MAIL__HOST ||
     { echo "FALLO: migrate no copia la configuración del entorno" >&2; exit 1; }
 echo "ok"
 
@@ -72,4 +74,4 @@ compose run --rm --no-deps -T api diag --only database storage secrets settings 
 
 echo "==> Pruebas E2E contra $base"
 # shellcheck disable=SC2086 # E2E_ARGS son argumentos de Playwright separados por espacios
-(cd e2e && E2E_BASE_URL="$base" npm test -- ${E2E_ARGS:-})
+(cd e2e && E2E_BASE_URL="$base" E2E_MAILPIT_URL="http://localhost:$MAILPIT_PORT" npm test -- ${E2E_ARGS:-})

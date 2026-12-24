@@ -40,6 +40,7 @@ cuadro-mando-diag = "cuadro_mando.diagnostics.cli:run"
 
 [dependency-groups]
 dev = [
+    "aiosmtpd>=1.4.6",
     "factory-boy>=3.3.3",
     "faker>=40.83.0",
     "mypy>=2.5",
@@ -96,6 +97,8 @@ filterwarnings = [
     "error",
     "ignore::DeprecationWarning:testcontainers.*",
     "ignore::DeprecationWarning:ldap3.*",
+    # aiosmtpd (servidor SMTP de las pruebas) avisa de un atributo suyo al iniciar sesión.
+    "ignore:Session.login_data is deprecated:DeprecationWarning",
     # El cliente Docker interno de testcontainers no cierra su socket Unix (family=1).
     # Las fugas de sockets TCP de la aplicación siguen haciendo fallar las pruebas.
     'ignore:Exception ignored in. <socket.socket fd=\d+, family=1,:pytest.PytestUnraisableExceptionWarning',

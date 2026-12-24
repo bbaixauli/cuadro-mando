@@ -10,11 +10,13 @@ from cuadro_mando.api.v1 import (
     connections,
     dashboards,
     datasets,
+    deliveries,
     explorer,
     exports,
     info,
     ldap,
     llm,
+    public,
     queries,
     roles,
     schedules,
@@ -45,8 +47,10 @@ router.include_router(datasets.router)
 router.include_router(exports.router)
 router.include_router(security.router)
 router.include_router(schedules.router)
+router.include_router(deliveries.router)
 router.include_router(tables.router)
 router.include_router(dashboards.router)
 router.include_router(llm.router)
 router.include_router(assistant.router)
 router.include_router(system.router)
+router.include_router(public.router)

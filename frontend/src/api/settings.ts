@@ -74,6 +74,15 @@ export function useTestLlmDraft() {
   })
 }
 
+/** «Probar con estos valores» del correo; con `to`, envía un correo de prueba. */
+export function useTestMailDraft() {
+  return useMutation({
+    mutationFn: async (body: components['schemas']['MailDraftTest']) =>
+      unwrap(await api.POST('/api/v1/settings/mail/test', { body })),
+    meta: { silent: true },
+  })
+}
+
 /** Modelos del servidor LLM con los valores del formulario (la clave no pasa por el navegador). */
 export function useServerModels() {
   return useMutation({

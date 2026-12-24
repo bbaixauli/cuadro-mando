@@ -76,7 +76,8 @@ Los permisos se dan a **roles** y los roles a usuarios. Hay dos clases de permis
 | Gestionar tablas internas | Crear tablas internas y modificar su estructura |
 | Ver auditoría | Consultar la auditoría y el cuadro de uso |
 | Configurar la apariencia | Colores, logos, tipografía, pie y aviso de la pantalla de acceso |
-| Configurar la aplicación | Políticas de contraseñas y sesiones, LDAP, LLM, límites, retenciones, planificador y auditoría, sin reiniciar. En la práctica es casi como ser superusuario: dalo solo a quien administra la aplicación |
+| Configurar la aplicación | Políticas de contraseñas y sesiones, LDAP, LLM, correo, límites, retenciones, planificador y auditoría, sin reiniciar. En la práctica es casi como ser superusuario: dalo solo a quien administra la aplicación |
+| Programar envíos | Enviar por correo el resultado de las consultas planificadas que puede editar (ver [Envíos de resultados](#envíos-de-resultados)). Saca datos de la aplicación: dalo a pocos |
 
 **Sobre cada objeto** (consultas, datasets, tablas internas y cuadros de mando), desde el diálogo
 *Compartir* del propio objeto:
@@ -335,6 +336,29 @@ Las consultas se ejecutan en segundo plano, en los **workers**, y su resultado s
 - **Historial de versiones** de cada consulta (pestaña *Historial*): quién cambió qué y cuándo,
   con restauración. Ver [Versiones](manual-usuario.md#versiones).
 
+### Envíos de resultados
+
+El resultado de las ejecuciones planificadas se puede enviar por **correo** (ver
+[Envíos por correo](manual-usuario.md#envíos-por-correo)). Es la única vía por la que los datos
+salen de la aplicación sin que un usuario los descargue, así que tiene controles propios:
+
+- **Permiso**: además de poder editar la consulta, hace falta *Programar envíos*. Quien edita una
+  consulta ya ve todos sus datos: el envío no aplica seguridad de fila.
+- **Servidor de correo**: uno para toda la aplicación, en *Configuración → Correo*.
+- **Dominios permitidos**: si hay lista, solo se envía a esos dominios (y sus subdominios); se
+  comprueba al guardar el envío y al enviar.
+- **Ficheros grandes**: por encima del tamaño máximo de los adjuntos, el fichero se guarda en la
+  aplicación y el correo lleva un enlace público `…/api/v1/public/files/<token>` que descarga sin
+  iniciar sesión hasta que caduca. Solo se guarda la huella del token. Cada descarga queda en la
+  auditoría con la IP, y el enlace se puede revocar desde el historial de entregas. Hace falta la
+  *URL pública* de la aplicación; sin ella, esas entregas fallan.
+- **Reintentos**: un fallo pasajero del servidor de correo (sin conexión, código 4xx) se reintenta
+  como las ejecuciones (`CM_WORKER__*`). Una dirección rechazada o un dominio no permitido, no.
+- **Auditoría**: `delivery.create`, `delivery.update` y `delivery.delete` (la configuración del
+  envío), `delivery.send` (cada entrega: direcciones, fichero, filas, bytes y resultado, nunca los
+  datos), `delivery.download` y `delivery.link_revoke`. El cuadro de uso muestra las entregas como
+  «Envío».
+
 ### Retención de resultados
 
 Cada consulta conserva sus resultados correctos según una política **Abuelo-Padre-Hijo**:
@@ -463,7 +487,7 @@ Los valores del Ayuntamiento de Valladolid, con su JSON listo para importar, est
 
 *Administración → Configuración* (permiso *Configurar la aplicación*) cambia sin reiniciar las
 políticas y los límites de la aplicación. Hay una pestaña por grupo: autenticación y sesiones,
-LDAP, LLM, conexiones, datasets y descargas, tablas internas, planificador y auditoría.
+LDAP, LLM, conexiones, datasets y descargas, tablas internas, planificador, auditoría y correo.
 
 ![Configuración](img/configuracion.png)
 
@@ -483,13 +507,20 @@ Los cambios se validan antes de guardar: un valor fuera de rango, un cron o una 
 existen se marcan en el campo. Todos los procesos los aplican en 10 segundos como mucho, y quedan en
 la auditoría con el valor anterior y el nuevo.
 
-**Contraseñas y claves.** La contraseña de la cuenta de servicio de LDAP y la clave del LLM se
+**Contraseñas y claves.** La contraseña de la cuenta de servicio de LDAP, la del servidor de correo y la clave del LLM se
 guardan cifradas y no se vuelven a mostrar: el campo dice si están configuradas. Escribe otra para
 cambiarla o pulsa *Borrar* para quitarla. Hace falta la clave maestra (`CM_SECRETS__MASTER_KEY`).
 
-**Probar con estos valores.** En las pestañas de LDAP y LLM prueba la configuración del formulario
-antes de guardarla, con los mismos pasos que *Probar LDAP* y *Probar LLM*. En LDAP se puede indicar
-además un usuario y su contraseña.
+**Probar con estos valores.** En las pestañas de LDAP, LLM y correo prueba la configuración del
+formulario antes de guardarla, con los mismos pasos que *Probar LDAP* y *Probar LLM*. En LDAP se
+puede indicar además un usuario y su contraseña.
+
+**Correo.** El servidor SMTP de los envíos: servidor, puerto, seguridad (*starttls* en el 587,
+*tls* en el 465 o *none*, sin cifrar, solo para servidores internos), usuario y contraseña,
+remitente, CA propia, tamaño máximo de los adjuntos, dominios permitidos, URL pública para los
+enlaces de descarga y su validez. *Probar con estos valores* comprueba DNS, TCP, TLS y el inicio
+de sesión y, con una dirección, envía un correo de prueba. Los errores reconocidos están en
+[Errores reconocidos](errores-conocidos.md).
 
 **Modelos del LLM.** *Cargar modelos del servidor* pide al servidor la lista de modelos que permite
 la clave (con sus límites, si es LiteLLM). Los campos de modelo los ofrecen al escribir, aunque

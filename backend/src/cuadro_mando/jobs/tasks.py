@@ -13,6 +13,9 @@
   (``cm:cancelar:<consulta>``, con la hora de la petición). Se cancelan las ejecuciones encoladas
   antes de esa hora, también sus reintentos pendientes. Una consulta que aún no ha devuelto el
   primer lote termina al llegar este o al agotar su tiempo máximo.
+- **Envíos** (#100): tras una ejecución planificada correcta, ``deliver`` hace cada entrega de los
+  envíos de la consulta (con sus propios reintentos). Si la ejecución planificada falla del todo,
+  se avisa por correo a quien lo haya pedido en sus envíos.
 """
 
 from __future__ import annotations
@@ -58,6 +61,13 @@ from cuadro_mando.db.models import (
     SnapshotStatus,
 )
 from cuadro_mando.db.types import utcnow
+from cuadro_mando.deliveries import links
+from cuadro_mando.deliveries.service import (
+    DeliveryError,
+    notify_failure,
+    queue_runs,
+    run_delivery,
+)
 from cuadro_mando.runtime_settings import SettingsProvider
 
 log = structlog.get_logger(__name__)
@@ -194,6 +204,21 @@ class Jobs:
             options={"max_retries": 0, "time_limit": ACTOR_TIME_LIMIT_MS},
         )
 
+        self.deliver = dramatiq.Actor(
+            self._deliver,
+            broker=self.broker,
+            actor_name="deliver",
+            queue_name=cfg.queue,
+            priority=5,
+            options={
+                "max_retries": cfg.max_retries,
+                "min_backoff": cfg.min_backoff_seconds * 1000,
+                "max_backoff": cfg.max_backoff_seconds * 1000,
+                "time_limit": ACTOR_TIME_LIMIT_MS,
+                "retry_when": self._should_retry,
+            },
+        )
+
     @property
     def settings(self) -> Settings:
         """Configuración efectiva (entorno + administración), al día."""
@@ -216,6 +241,12 @@ class Jobs:
     def enqueue_export(self, export_id: int) -> None:
         """Encola la preparación de una exportación grande (ya creada «en cola»)."""
         self.export_dataset.send(export_id)
+
+    def enqueue_deliveries(self, run_ids: list[int]) -> None:
+        """Encola las entregas (ya creadas «en cola»)."""
+        options = self._retry_options(None)
+        for run_id in run_ids:
+            self.deliver.send_with_options(args=(run_id,), **options)
 
     def enqueue(
         self,
@@ -266,13 +297,17 @@ class Jobs:
 
     # --- Actor ------------------------------------------------------------------------------------
 
-    def _should_retry(self, retries: int, exc: BaseException) -> bool:
-        message = CurrentMessage.get_current_message()
+    def _retry_limit(self, message: dramatiq.Message[Any] | None) -> int:
         limit = message.options.get("max_retries") if message else None
-        if limit is None:
-            limit = self.settings.worker.max_retries
+        return self.settings.worker.max_retries if limit is None else int(limit)
+
+    def _should_retry(self, retries: int, exc: BaseException) -> bool:
+        limit = self._retry_limit(CurrentMessage.get_current_message())
         # ``retries``: reintentos ya hechos antes de este fallo (0 en el primero).
-        return isinstance(exc, SourceFailedError) and retries < limit
+        retryable = isinstance(exc, SourceFailedError) or (
+            isinstance(exc, DeliveryError) and exc.retry
+        )
+        return retryable and retries < limit
 
     def _run_query(
         self, query_id: int, snapshot_id: int | None, values: dict[str, Any] | None = None
@@ -339,8 +374,34 @@ class Jobs:
                 )
                 self.redis.delete(progress_key(snapshot.id))
             self._audit_execution(db, query, result)
+            scheduled = result.trigger_type == "schedule"
             if result.status == SnapshotStatus.FAILED:
+                retries = int(message.options.get("retries", 0)) if message else 0
+                if scheduled and retries >= self._retry_limit(message):
+                    notify_failure(db, self.settings, query, result.error or "Error en la fuente")
                 raise SourceFailedError(result.error or "Error en la fuente")
+            if scheduled and result.status == SnapshotStatus.SUCCESS:
+                run_ids = queue_runs(db, result, query.id)
+                db.commit()
+                self.enqueue_deliveries(run_ids)
+
+    def _deliver(self, run_id: int) -> None:
+        message = CurrentMessage.get_current_message()
+        retries = int(message.options.get("retries", 0)) if message else 0
+        ctx = self.context
+        with ctx.session() as db:
+            try:
+                run_delivery(
+                    db,
+                    ctx.storage,
+                    self.settings,
+                    run_id,
+                    attempt=retries + 1,
+                    final=retries >= self._retry_limit(message),
+                )
+            finally:
+                if links.purge_expired(db, ctx.storage):
+                    db.commit()
 
     def _export_dataset(self, export_id: int) -> None:
         with self.context.session() as db:

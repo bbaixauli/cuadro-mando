@@ -7,7 +7,14 @@ x-e2e-env: &e2e-env
   CM_LLM__ENABLED: "true"
   CM_LLM__BASE_URL: http://fake-llm:4000
   CM_LLM__MODEL: e2e
-  NO_PROXY: ${NO_PROXY:-localhost},127.0.0.1,localhost,postgres,redis,oracle,ldap,api,frontend,fake-llm
+  # Correo de los envíos (#100) a Mailpit, que guarda los correos y los enseña por su API.
+  CM_MAIL__ENABLED: "true"
+  CM_MAIL__HOST: mailpit
+  CM_MAIL__PORT: "1025"
+  CM_MAIL__SECURITY: none
+  CM_MAIL__FROM_ADDRESS: cuadro@e2e.local
+  CM_MAIL__PUBLIC_URL: http://localhost:${HTTP_PORT:-8080}
+  NO_PROXY: ${NO_PROXY:-localhost},127.0.0.1,localhost,postgres,redis,oracle,ldap,api,frontend,fake-llm,mailpit
 
 services:
   # Todos los procesos del backend con el mismo entorno, como con el .env (migrate copia la
@@ -23,6 +30,18 @@ services:
         condition: service_healthy
   worker:
     environment: *e2e-env
+    depends_on:
+      mailpit:
+        condition: service_healthy
+  mailpit:
+    image: docker.io/axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-18025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
   fake-llm:
     # La misma imagen del backend (ya tiene Python): no hace falta descargar otra.
     image: ${IMAGE_PREFIX:-localhost/cuadro-mando}-backend:${TAG:-dev}

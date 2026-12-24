@@ -98,6 +98,14 @@ class AuditAction(StrEnum):
     SETTINGS_UPDATE = "settings.update"
     SETTINGS_RESET = "settings.reset"
     SETTINGS_SEED = "settings.seed"
+    SETTINGS_TEST = "settings.test"
+    DELIVERY_CREATE = "delivery.create"
+    DELIVERY_UPDATE = "delivery.update"
+    DELIVERY_DELETE = "delivery.delete"
+    DELIVERY_SEND = "delivery.send"
+    DELIVERY_RESEND = "delivery.resend"
+    DELIVERY_DOWNLOAD = "delivery.download"
+    DELIVERY_LINK_REVOKE = "delivery.link_revoke"
 
 
 class AuditResult(StrEnum):
@@ -119,6 +127,7 @@ class AuditObjectType(StrEnum):
     DATASET = "dataset"
     DASHBOARD = "dashboard"
     TABLE = "table"
+    DELIVERY = "delivery"
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,79 @@
+import { expect, request as playwrightRequest, test } from '@playwright/test'
+import { ADMIN_STATE, adminApi, createStackConnection, expectAccessible, unique } from './support'
+
+/** API de Mailpit, el servidor de correo del stack de pruebas (deploy/tests/compose.e2e.yaml). */
+const MAILPIT = process.env.E2E_MAILPIT_URL ?? 'http://localhost:18025'
+
+interface MailpitSummary {
+  ID: string
+  Subject: string
+  To: { Address: string }[]
+}
+
+test('envía por correo el resultado de la ejecución planificada', async ({ page, baseURL }) => {
+  // El planificador lanza la consulta en el minuto siguiente: hay que esperar hasta 2 minutos.
+  test.setTimeout(240_000)
+  const api = await adminApi(baseURL!, ADMIN_STATE)
+  const connection = await createStackConnection(api)
+  const name = unique('Envío')
+  const created = await api.post('/api/v1/queries', {
+    data: { name, connection_id: connection.id, sql: 'SELECT name FROM app_role ORDER BY name' },
+  })
+  expect(created.status(), await created.text()).toBe(201)
+  const query = await created.json()
+
+  await page.goto(`/consultas/${query.id}`)
+  await page.getByRole('tab', { name: 'Planificación' }).click()
+  await expect(page.getByText('La consulta no tiene envíos.')).toBeVisible()
+  await page.getByRole('button', { name: 'Nuevo envío por correo' }).click()
+
+  const dialog = page.getByRole('dialog', { name: 'Nuevo envío por correo' })
+  await dialog.getByRole('textbox', { name: 'Nombre del envío' }).fill('Roles a Ana')
+  await dialog.getByRole('combobox', { name: 'Para' }).fill('ana@e2e.local')
+  await dialog.getByRole('combobox', { name: 'Para' }).press('Enter')
+  await dialog.getByRole('textbox', { name: 'Asunto' }).fill(`${name}: {filas} roles`)
+  await dialog.getByRole('combobox', { name: 'Formato' }).click()
+  await page.getByRole('option', { name: 'CSV' }).click()
+  await dialog.getByRole('textbox', { name: /^Nombre del fichero/ }).fill('roles-{fecha:%Y%m%d}')
+  await expectAccessible(page, 'formulario de envío')
+  await dialog.getByRole('button', { name: 'Guardar el envío' }).click()
+  await expect(dialog).toBeHidden()
+
+  const envios = page.getByRole('table', { name: 'Envíos' })
+  await expect(envios.getByText('ana@e2e.local')).toBeVisible()
+  await expect(page.getByText(/no tiene una planificación activa/)).toBeVisible()
+
+  // Cada minuto: el planificador la lanza en cuanto lee la planificación.
+  const plan = await api.put(`/api/v1/queries/${query.id}/schedule`, {
+    data: { cron: '* * * * *' },
+  })
+  expect(plan.status(), await plan.text()).toBe(200)
+  try {
+    await page.reload()
+    await page.getByRole('tab', { name: 'Planificación' }).click()
+    const entregas = page.getByRole('table', { name: 'Entregas' })
+    await expect(entregas.getByText('Entregado').first()).toBeVisible({ timeout: 180_000 })
+    await expect(entregas.getByText('Adjunto').first()).toBeVisible()
+    await expectAccessible(page, 'envíos e historial de entregas')
+  } finally {
+    await api.delete(`/api/v1/queries/${query.id}/schedule`)
+  }
+
+  const mailpit = await playwrightRequest.newContext({ baseURL: MAILPIT })
+  const found = await mailpit.get('/api/v1/search', {
+    params: { query: `subject:"${name}"` },
+  })
+  expect(found.ok(), await found.text()).toBe(true)
+  const messages = ((await found.json()) as { messages: MailpitSummary[] }).messages
+  expect(messages.length).toBeGreaterThan(0)
+  const summary = messages[0]
+  expect(summary.To.map((t) => t.Address)).toEqual(['ana@e2e.local'])
+  expect(summary.Subject).toMatch(new RegExp(`^${name}: \\d+ roles$`))
+
+  const message = await (await mailpit.get(`/api/v1/message/${summary.ID}`)).json()
+  expect(message.Attachments).toHaveLength(1)
+  expect(message.Attachments[0].FileName).toMatch(/^roles-\d{8}\.csv$/)
+  expect(message.Text).toContain('Se adjunta el fichero')
+  await mailpit.dispose()
+  await api.dispose()
+})

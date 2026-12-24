@@ -59,9 +59,9 @@ Las políticas y los límites se cambian sin reiniciar (`cuadro_mando/runtime_se
 diseño en el [plan](../docs/plan-administracion.md)):
 
 - **Qué es editable**: `EDITABLE` lista los campos de cada grupo (`auth`, `connections`,
-  `datasets`, `tables`, `worker`, `audit`, `ldap` y `llm`). Lo demás se queda en el entorno (en
+  `datasets`, `tables`, `worker`, `audit`, `ldap`, `llm` y `mail`). Lo demás se queda en el entorno (en
   LDAP y LLM, `ca_file`: la CA en texto va en `ca_pem`, que se suma a la del fichero).
-- **Secretos** (`SECRETS`: `ldap.bind_password` y `llm.api_key`): en la fila van cifrados con la
+- **Secretos** (`SECRETS`: `ldap.bind_password`, `llm.api_key` y `mail.password`): en la fila van cifrados con la
   clave maestra (propósito `settings.<grupo>.<campo>`), la API nunca los devuelve (solo `is_set`) y
   la auditoría solo dice si cambian. Un `PUT` que no los incluye los conserva; con `null` se borran.
   Sin `CM_SECRETS__MASTER_KEY` no se pueden guardar, y la copia inicial deja en el entorno los
@@ -90,6 +90,9 @@ diseño en el [plan](../docs/plan-administracion.md)):
   - `DELETE /{grupo}`: todo el grupo al valor por defecto (no al del entorno);
   - `POST /ldap/test` y `POST /llm/test`: las mismas comprobaciones que *Probar LDAP* y *Probar
     LLM*, con los valores que quedarían al aplicar `values` y `reset`, sin guardarlos;
+  - `POST /mail/test`: DNS, TCP, TLS o STARTTLS, inicio de sesión SMTP y, con `to`, un correo de
+    prueba, con los valores sin guardar (`deliveries/mail.py`, `diagnose_mail`). Se audita como
+    `settings.test`;
   - `POST /llm/models`: los modelos que el servidor ofrece a la clave (`GET /v1/models`) con sus
     límites si es LiteLLM (`/model/info`), o `error` y `hint` si no se pueden obtener. La pantalla
     los muestra en un selector.
@@ -695,6 +698,43 @@ Las consultas se ejecutan **en segundo plano**, fuera de la API, con dos proceso
 - Ambos escriben un latido en `/tmp/cuadro-mando-<proceso>.heartbeat` que comprueba el
   healthcheck (`python -m cuadro_mando.healthcheck --heartbeat <fichero>`), y otro en Redis
   (`cuadro-mando:heartbeat:<proceso>:<host>:<pid>`, caduca a los 60 s) para verlos desde la API.
+
+### Envíos de resultados
+
+`cuadro_mando/deliveries/` envía el resultado de las ejecuciones **planificadas** a otros
+sistemas (#100; de momento, por correo). Tablas `query_delivery` (envíos de cada consulta),
+`delivery_run` (entregas) y `delivery_target` (destinos, para las carpetas de red, FTP y REST).
+
+- **API** (`/api/v1/queries/{id}/deliveries`): `GET` (permiso de edición, con la última entrega de
+  cada envío y lo que el formulario necesita del correo), `POST`, `PUT /{envío}` y
+  `DELETE /{envío}` (además, permiso global `deliveries.manage`), `GET /runs` (historial) y
+  `DELETE /runs/{entrega}/link` (revocar un enlace). Las opciones van en `options`: `to`, `cc`,
+  `bcc`, `subject` y `body` en el correo, y en todos `csv_delimiter`, `zip` y `failure_emails`. Se
+  validan al guardar (direcciones, dominios permitidos y plantillas): 422 `invalid_delivery` con
+  los problemas en `detail`.
+- **Plantillas** (`templates.py`): `{consulta}`, `{fecha}` o `{fecha:%Y%m%d}` (hora local de
+  `CM_WORKER__TIMEZONE`), `{filas}` y `{param.X}` (valores del snapshot). En los nombres de
+  fichero cada valor se limpia (sin separadores ni `..`) y en el asunto se quitan los saltos de
+  línea.
+- **Worker**: tras un `run_query` correcto con origen `schedule`, `queue_runs` crea una entrega
+  `queued` por envío activo y encola el actor `deliver`. Este genera el fichero desde el snapshot
+  con `export_columns` e `iter_bytes` (hasta `CM_DATASETS__EXPORT_MAX_ROWS` filas, sin seguridad
+  de fila) y lo envía. Un fallo pasajero (`DeliveryError` con `retry`: red o SMTP 4xx) se
+  reintenta con las opciones de `CM_WORKER__*`; mientras quedan intentos la entrega sigue `queued`
+  con el último error. Si la ejecución planificada falla del todo, `notify_failure` avisa a las
+  direcciones de `failure_emails` de sus envíos.
+- **Correo** (`mail.py`): `smtplib` con STARTTLS, TLS o sin cifrar y la CA de `CM_MAIL__CA_PEM`.
+  Los dominios permitidos se comprueban otra vez al enviar.
+- **Enlaces públicos** (`links.py`): si el fichero supera `CM_MAIL__MAX_ATTACHMENT_MB`, se guarda en
+  `deliveries/<entrega>/<fichero>` del almacenamiento y el correo lleva
+  `{CM_MAIL__PUBLIC_URL}/api/v1/public/files/<token>`. El token tiene 256 bits y solo se guarda su
+  SHA-256 (`link_hash`). `GET /api/v1/public/files/{token}` no pide sesión: 404 si no existe, 410
+  `link_expired` si ha caducado o se ha revocado. Cada intento se audita (`delivery.download`,
+  con la IP). El planificador borra cada hora los ficheros de los enlaces caducados
+  (`purga-enlaces`).
+- **Auditoría**: `delivery.create`, `delivery.update` (con los cambios), `delivery.delete`,
+  `delivery.send` (cada entrega y los avisos de fallo), `delivery.download` y
+  `delivery.link_revoke`.
 
 ### Estado del sistema
 

@@ -17,6 +17,7 @@ class Kind(StrEnum):
     MYSQL = "mysql"
     LDAP = "ldap"
     LLM = "llm"
+    MAIL = "mail"
     NETWORK = "network"
 
 
@@ -256,6 +257,22 @@ CATALOG: list[_Entry] = [
         "El servidor ha alcanzado el máximo de conexiones.",
         "Baja la concurrencia de las conexiones o pide que se aumente max_connections.",
     ),
+    # --- Correo ---------------------------------------------------------------------------
+    _entry(
+        {Kind.MAIL},
+        r"relay(ing)? (access )?(denied|not permitted)|not permitted to relay|5\.7\.1",
+        "CORREO-relay",
+        "El servidor SMTP no reenvía a esa dirección.",
+        "El servidor solo entrega a sus propios dominios si no se inicia sesión: indica usuario "
+        "y contraseña, o pide que permitan el reenvío desde la aplicación.",
+    ),
+    _entry(
+        {Kind.MAIL},
+        r"Connection unexpectedly closed|server not connected",
+        "CORREO-cerrada",
+        "El servidor SMTP cierra la conexión sin responder.",
+        "Suele ser la seguridad equivocada para el puerto: 465 usa «tls» y 587 «starttls».",
+    ),
     # --- LDAP -----------------------------------------------------------------------------
     _entry(
         _LDAP,
@@ -460,6 +477,12 @@ STEP_CODES: dict[str, str] = {
     "LLM-modelo": "El modelo no existe o la clave no puede usarlo.",
     "LLM-clave": "La clave virtual de LiteLLM está bloqueada o caducada.",
     "LLM-tiempo": "El LLM no responde a tiempo.",
+    "CORREO-config": "Configuración del correo incompleta (CM_MAIL__HOST o CM_MAIL__FROM_ADDRESS).",
+    "CORREO-dominio": "La dirección no está en los dominios permitidos (CM_MAIL__ALLOWED_DOMAINS).",
+    "CORREO-starttls": "El servidor SMTP no acepta STARTTLS en ese puerto.",
+    "CORREO-auth": "El servidor SMTP no acepta el usuario o la contraseña, o no admite AUTH.",
+    "CORREO-remitente": "El servidor SMTP no deja enviar en nombre del remitente.",
+    "CORREO-destinatario": "El servidor SMTP rechaza la dirección (p. ej. no permite el reenvío).",
     "PROXY-407": "El proxy HTTP pide usuario y contraseña.",
     "BBDD-migraciones": "La BBDD interna no tiene las migraciones al día.",
     "CLAVE-maestra": "Hay credenciales cifradas, pero no hay clave maestra.",
@@ -474,6 +497,7 @@ _KIND_TITLES = {
     Kind.MYSQL: "MySQL / MariaDB",
     Kind.LDAP: "LDAP / Active Directory",
     Kind.LLM: "LLM",
+    Kind.MAIL: "Correo (SMTP)",
     Kind.NETWORK: "Red y TLS (todas las integraciones)",
 }
 

@@ -136,12 +136,30 @@ EDITABLE: dict[str, tuple[str, ...]] = {
         "example_values",
         "context_chars",
     ),
+    "mail": (
+        "enabled",
+        "host",
+        "port",
+        "security",
+        "username",
+        "password",
+        "from_address",
+        "from_name",
+        "ca_pem",
+        "tls_verify",
+        "timeout_seconds",
+        "max_attachment_mb",
+        "allowed_domains",
+        "public_url",
+        "link_days",
+    ),
 }
 
 #: Campos secretos: se guardan cifrados con la clave maestra y la API nunca los devuelve.
 SECRETS: dict[str, frozenset[str]] = {
     "ldap": frozenset({"bind_password"}),
     "llm": frozenset({"api_key"}),
+    "mail": frozenset({"password"}),
 }
 
 
@@ -156,6 +174,7 @@ class SettingsGroup(StrEnum):
     AUDIT = "audit"
     LDAP = "ldap"
     LLM = "llm"
+    MAIL = "mail"
 
 
 Source = Literal["default", "env", "admin"]

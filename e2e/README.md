@@ -16,6 +16,10 @@ Para probar contra un entorno ya levantado (por ejemplo, el stack de `docker com
 E2E_BASE_URL=http://localhost:8080 npm test
 ```
 
+`tests/envios.spec.ts` comprueba los correos en [Mailpit](https://mailpit.axllent.org/), el
+servidor de correo del stack de pruebas (`deploy/tests/compose.e2e.yaml`); su API se indica con
+`E2E_MAILPIT_URL` (por defecto `http://localhost:18025`).
+
 Convenciones:
 
 - Un fichero `*.spec.ts` por flujo de usuario en `tests/`.

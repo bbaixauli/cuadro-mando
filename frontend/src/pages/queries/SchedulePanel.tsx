@@ -37,6 +37,7 @@ import {
 } from '../../api/schedules'
 import { errorMessage } from '../../app/errorMessage'
 import { ValueInput } from './QueryParts'
+import { DeliveriesPanel } from './DeliveriesPanel'
 import { canRunQuery, fromJson, toJson, type Values } from './queryValues'
 import { RunQueryButton } from './RunQuery'
 
@@ -96,6 +97,7 @@ export function SchedulePanel({ query }: Props) {
           />
         )}
       </Card>
+      {canEdit && <DeliveriesPanel query={query} />}
       <RetentionForm key={`retention-${query.updated_at}`} query={query} canEdit={canEdit} />
       <RunHistory query={query} canEdit={canEdit} />
     </Stack>

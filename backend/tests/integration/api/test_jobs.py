@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -20,7 +20,6 @@ from cuadro_mando.jobs.scheduler import Scheduler
 from cuadro_mando.jobs.tasks import Jobs
 from tests.integration.api.conftest import USER_PASSWORD, login
 from tests.integration.api.test_connections import _connection
-from tests.integration.connectors.test_query import _params, _run
 from tests.support.containers import DbParams
 
 AddUser = Callable[..., int]
@@ -43,35 +42,6 @@ def settings(settings: Settings) -> Settings:
     # Lotes pequeños: el progreso y la cancelación se comprueban tras cada lote.
     connections = settings.connections.model_copy(update={"fetch_batch_size": 100})
     return settings.model_copy(update={"worker": worker, "connections": connections})
-
-
-@pytest.fixture
-def fuente(postgres_db: DbParams) -> Iterator[DbParams]:
-    params = _params(postgres_db)
-    _run(
-        params,
-        "DROP SCHEMA IF EXISTS jobs_src CASCADE",
-        "CREATE SCHEMA jobs_src",
-        "CREATE TABLE jobs_src.numeros AS SELECT generate_series(1, 50) AS n",
-    )
-    yield postgres_db
-    _run(params, "DROP SCHEMA jobs_src CASCADE")
-
-
-@pytest.fixture
-def jobs(settings: Settings) -> Iterator[Jobs]:
-    """``Jobs`` de un worker (con su propio contexto: BBDD, almacenamiento y pools)."""
-    j = Jobs(settings)
-    yield j
-    j.close()
-
-
-@pytest.fixture
-def worker(jobs: Jobs, settings: Settings) -> Iterator[Worker]:
-    w = Worker(jobs.broker, queues={settings.worker.queue}, worker_threads=2, worker_timeout=100)
-    w.start()
-    yield w
-    w.stop(timeout=10_000)
 
 
 @pytest.fixture
