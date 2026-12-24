@@ -88,6 +88,42 @@ para crear consultas.
 - **Asistente** (si está el LLM): ver [Funciones con LLM](#funciones-con-llm).
 - **Guardar** y **Compartir** con los roles que deban verla, ejecutarla o descargarla.
 
+### Consultas sobre fuentes REST
+
+Si la conexión es un **servicio REST**, la consulta no es SQL sino la **petición** en JSON: qué ruta
+se pide y cómo se convierte la respuesta en una tabla. Al elegir la conexión el editor se rellena
+con una plantilla, y a la derecha hay una ayuda en lugar del explorador de esquema.
+
+![Consulta sobre una fuente REST](img/fuente-rest.png)
+
+```json
+{
+  "path": "ventas",
+  "query": { "anio": "{anio}" },
+  "records_path": "data",
+  "pagination": { "type": "page", "size_param": "size", "page_size": 100 }
+}
+```
+
+- `path`: ruta relativa a la URL base de la fuente; `method`: `GET` (por defecto) o `POST`, con
+  `body`.
+- `query` y `headers`: parámetros de la URL y cabeceras de esta consulta.
+- `format`: `json` (por defecto), `csv` (con `csv_delimiter`) o `xlsx` (con `sheet`).
+- `records_path`: dónde están los registros dentro del JSON, con puntos (`data.items`). Vacío, la
+  respuesta debe ser una lista.
+- `columns` (opcional): qué columnas extraer, cada una con `name`, `path` y `type` (`string`,
+  `integer`, `number`, `boolean`, `date`, `datetime`). Sin ellas, cada clave es una columna, los
+  objetos anidados se aplanan (`cliente_nombre`) y los tipos se deducen.
+- `pagination`: `none`, `page` (`page_param`, `size_param`, `page_size`), `offset`
+  (`offset_param`, `limit_param`), `cursor` (`cursor_param`, `cursor_path`), `next_url`
+  (`next_url_path`) o `link_header`. Se piden páginas hasta que no hay más, hasta el límite de
+  filas de la conexión o hasta `max_pages` (100); en estos dos casos el resultado sale cortado.
+- **Parámetros**: se escriben `{nombre}` en la ruta, la URL, las cabeceras o el cuerpo, y se
+  declaran en la pestaña *Parámetros* como en SQL. Una llave literal se escribe doble (`{{`).
+
+*Validar* comprueba que la petición está bien escrita (una clave mal escrita es un error) y qué
+parámetros usa. El asistente de SQL no está disponible para estas consultas.
+
 ### Ejecución y planificación
 
 La vista previa no guarda nada. Para que los cuadros tengan datos, la consulta se **ejecuta**: la

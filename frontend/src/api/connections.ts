@@ -18,8 +18,9 @@ export type ConnectionTestResult = components['schemas']['ConnectionTestResult']
 export type ServerTest = components['schemas']['ServerTest']
 export type ServerTestResult = components['schemas']['ServerTestResult']
 export type DiagnosisStep = components['schemas']['StepOut']
+export type RestAuth = components['schemas']['RestAuth']
 
-export const ENGINES: ServerEngine[] = ['postgresql', 'oracle', 'mysql']
+export const ENGINES: ServerEngine[] = ['postgresql', 'oracle', 'mysql', 'rest']
 export const TLS_MODES: TlsMode[] = ['disable', 'verify', 'require']
 export const DEFAULT_PORTS: Record<ServerEngine, number> = {
   postgresql: 5432,

@@ -142,7 +142,8 @@ env` debe mostrar las `CM_LDAP__*`.
 
 *Administración → Conexiones* (permiso *Gestionar conexiones*) tiene tres pestañas:
 
-- **Servidores**: motor, host, puerto, base de datos o servicio, y TLS.
+- **Servidores**: motor, host, puerto, base de datos o servicio, y TLS. También los servicios REST
+  (ver [Fuentes REST](#fuentes-rest)).
 - **Credenciales**: usuario y contraseña, que se guarda cifrada y no se vuelve a mostrar. Una misma
   credencial puede servir para varios servidores.
 - **Conexiones**: un servidor y una credencial, con un esquema por defecto opcional y sus límites.
@@ -173,6 +174,38 @@ hay sesiones de solo lectura: sus permisos son la única garantía.
   coincide con el servidor.
 
 **MySQL / MariaDB**: host, puerto (3306) y base de datos.
+
+### Fuentes REST
+
+Un servicio web que devuelve JSON, CSV o Excel (un portal de datos abiertos, la API de otra
+aplicación…) se da de alta como un servidor con el motor **Servicio REST**. Sus consultas tienen
+lo mismo que las de una base de datos: parámetros, planificación, versiones, seguridad de fila,
+cuadros de mando y descargas.
+
+- **URL base** (`http://` o `https://`): las rutas de las consultas son relativas a ella. Con https
+  se verifica el certificado: pega la CA propia en *CA (PEM)* o elige *TLS sin verificar* solo para
+  pruebas. No pongas usuario ni contraseña en la URL.
+- **Autenticación**, con el secreto siempre en la **credencial de la conexión**:
+
+  | Tipo | Usuario de la credencial | Contraseña de la credencial |
+  | --- | --- | --- |
+  | Ninguna | (no hace falta credencial) | |
+  | Básica | Usuario | Contraseña |
+  | Token (Bearer) | Un nombre descriptivo | El token |
+  | Clave de API | Un nombre descriptivo | La clave (en la cabecera o el parámetro indicado) |
+  | OAuth2 (client credentials) | client_id | client_secret (con la URL del token y el scope) |
+
+- **Cabeceras fijas**: una por línea, `Nombre: valor`, para todas las peticiones.
+- **Proxy**: el de esta fuente. Vacío, se usa el de la instalación (`HTTPS_PROXY`/`NO_PROXY`).
+- **Ruta de prueba**: la que se pide al probar el servidor y la conexión. Debe ser una ruta
+  ligera, p. ej. `ventas?page=1&size=1`.
+
+*Probar servidor* no usa la credencial: si la fuente pide autenticación, el resultado es un aviso
+(«responde y pide credenciales»), no un error. *Probar conexión* pide antes el token, si es OAuth2,
+y después la ruta de prueba con las credenciales. Cómo se escribe una consulta REST está en el
+[manual de usuario](manual-usuario.md#consultas-sobre-fuentes-rest). Por seguridad, la aplicación
+solo sigue enlaces de paginación al mismo servidor de la URL base, así las credenciales no se
+mandan a otro sitio.
 
 ### TLS y CA
 

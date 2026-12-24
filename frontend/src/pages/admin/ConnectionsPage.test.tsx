@@ -233,6 +233,53 @@ describe('conexiones', () => {
     expect(await post?.json()).toMatchObject({ engine: 'oracle', database: 'ORCL', use_sid: true })
   })
 
+  it('crea una fuente REST con clave de API y cabeceras', async () => {
+    const requests = mockFetch(
+      connectionsApi({ 'POST /api/v1/db-servers': () => jsonResponse(server, 201) }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'Servidores' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Nuevo servidor' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Nuevo servidor' })
+    await userEvent.type(within(dialog).getByLabelText('Nombre'), 'Padrón')
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Motor' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Servicio REST' }))
+    expect(within(dialog).queryByLabelText('Host')).not.toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText(/URL base/), 'ftp://datos')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+    expect(await within(dialog).findByText('Debe empezar por http:// o https://')).toBeVisible()
+
+    await userEvent.clear(within(dialog).getByLabelText(/URL base/))
+    await userEvent.type(
+      within(dialog).getByLabelText(/URL base/),
+      'https://datos.example.org/api/',
+    )
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Autenticación' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Clave de API' }))
+    await userEvent.type(
+      within(dialog).getByLabelText(/Cabeceras fijas/),
+      'Accept: application/json',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    const post = requests.find((r) => r.method === 'POST')
+    expect(await post?.json()).toMatchObject({
+      name: 'Padrón',
+      engine: 'rest',
+      base_url: 'https://datos.example.org/api/',
+      tls_mode: 'verify',
+      rest: {
+        auth: 'api_key',
+        api_key_name: 'X-API-Key',
+        api_key_in: 'header',
+        headers: { Accept: 'application/json' },
+        proxy: null,
+      },
+    })
+  })
+
   it('al editar una credencial sin escribir contraseña no la envía', async () => {
     const requests = mockFetch(
       connectionsApi({

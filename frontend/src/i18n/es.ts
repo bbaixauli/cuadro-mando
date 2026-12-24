@@ -290,6 +290,7 @@ export const es = {
     readOnly: 'Solo puedes ver esta consulta.',
     tabs: {
       sql: 'SQL',
+      request: 'Petición',
       parameters: 'Parámetros',
       columns: 'Columnas',
       schedule: 'Planificación',
@@ -336,6 +337,23 @@ export const es = {
     sqlHelp: 'Una sola sentencia SELECT (o WITH … SELECT). Parámetros con :nombre.',
     validate: 'Validar',
     valid: 'SQL válido',
+    rest: {
+      request: 'Petición a la fuente REST (JSON)',
+      help: 'Un objeto JSON con la ruta, los parámetros y el formato de la respuesta. Parámetros de la consulta con {nombre}.',
+      valid: 'Petición válida',
+      title: 'Cómo se escribe la petición',
+      fields: {
+        path: 'ruta relativa a la URL base del servidor.',
+        query: 'parámetros de la URL, p. ej. {"anio": "{anio}"}.',
+        format: 'json, csv o xlsx.',
+        recordsPath: 'dónde están los registros en el JSON, p. ej. data.items.',
+        columns: 'opcional: columnas a extraer (name, path, type).',
+        pagination: 'none, page, offset, cursor, next_url o link_header.',
+      },
+      parameters:
+        'Los parámetros declarados en la pestaña Parámetros se sustituyen en la ruta, la URL, las cabeceras y el cuerpo. Una llave literal se escribe doble.',
+      template: 'Usar la plantilla',
+    },
     assistant: {
       open: 'Asistente',
       title: 'Asistente de consultas',
@@ -1156,6 +1174,13 @@ export const es = {
       inactive: 'Inactiva',
       activeHelp: 'Las conexiones inactivas no se pueden usar en consultas.',
       needsServerAndCredential: 'Crea antes al menos un servidor y una credencial.',
+      restCredential: {
+        none: 'La fuente no pide autenticación: la credencial es opcional.',
+        basic: 'Usuario y contraseña de la fuente.',
+        bearer: 'La contraseña de la credencial es el token (el usuario es solo un nombre).',
+        api_key: 'La contraseña de la credencial es la clave (el usuario es solo un nombre).',
+        oauth2: 'Usuario = client_id y contraseña = client_secret.',
+      },
       limits: 'Límites',
       limitsHelp:
         'Protegen la base de datos de origen. Vacío: los valores por defecto de la instalación.',
@@ -1167,6 +1192,41 @@ export const es = {
       create: 'Nuevo servidor',
       edit: 'Editar servidor',
       engine: 'Motor',
+      rest: {
+        baseUrl: 'URL base',
+        baseUrlHelp:
+          'Las rutas de las consultas son relativas a ella. Sin usuario ni contraseña: van en la credencial.',
+        baseUrlInvalid: 'Debe empezar por http:// o https://',
+        auth: 'Autenticación',
+        auths: {
+          none: 'Ninguna',
+          basic: 'Básica (usuario y contraseña)',
+          bearer: 'Token (Bearer)',
+          api_key: 'Clave de API',
+          oauth2: 'OAuth2 (client credentials)',
+        },
+        authHelp: {
+          none: 'Servicio público o protegido por la red.',
+          basic: 'El usuario y la contraseña salen de la credencial de la conexión.',
+          bearer: 'El token es la contraseña de la credencial de la conexión.',
+          api_key: 'La clave es la contraseña de la credencial de la conexión.',
+          oauth2:
+            'Se pide un token con el client_id (usuario) y el client_secret (contraseña) de la credencial.',
+        },
+        apiKeyName: 'Nombre de la cabecera o parámetro',
+        apiKeyIn: 'Dónde va la clave',
+        apiKeyInHeader: 'En una cabecera',
+        apiKeyInQuery: 'En la URL',
+        tokenUrl: 'URL del token',
+        scope: 'Ámbito (scope)',
+        headers: 'Cabeceras fijas',
+        headersHelp: 'Una por línea: «Nombre: valor». Se envían en todas las peticiones.',
+        proxy: 'Proxy',
+        proxyHelp: 'Solo para esta fuente; sin él se usa el del sistema.',
+        checkPath: 'Ruta de prueba',
+        checkPathHelp: 'La que se pide al probar (p. ej. «estado»).',
+        tlsHelp: 'Con http no hay TLS; con https se verifica el certificado.',
+      },
       engines: {
         postgresql: 'PostgreSQL',
         oracle: 'Oracle',

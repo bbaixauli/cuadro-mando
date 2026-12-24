@@ -273,6 +273,39 @@ describe('consultas', () => {
     })
   })
 
+  it('sobre una fuente REST la consulta es una petición en JSON', async () => {
+    const requests = mockFetch(
+      queriesApi(['queries.create'], {
+        'GET /api/v1/connections/available': () =>
+          jsonResponse([
+            { id: 4, name: 'Padrón', description: null, engine: 'rest', default_schema: null },
+          ]),
+        'POST /api/v1/queries/validate': () =>
+          jsonResponse({ valid: true, errors: [], placeholders: [], undeclared: [], unused: [] }),
+      }),
+    )
+    renderApp({ path: '/consultas/nueva' })
+
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Conexión' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Padrón' }))
+
+    expect(screen.getByRole('tab', { name: 'Petición' })).toBeInTheDocument()
+    expect(screen.getByText('Cómo se escribe la petición')).toBeInTheDocument()
+    expect(screen.queryByText('Esquema')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Petición a la fuente REST (JSON)')).toHaveTextContent(
+      '"records_path": "data"',
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Validar' }))
+    expect(await screen.findByText('Petición válida')).toBeInTheDocument()
+    const body = (await requests.find((r) => r.url.endsWith('/queries/validate'))?.json()) as {
+      connection_id: number
+      sql: string
+    }
+    expect(body.connection_id).toBe(4)
+    expect(JSON.parse(body.sql)).toMatchObject({ method: 'GET', format: 'json' })
+  })
+
   it('muestra el error de la fuente en la vista previa', async () => {
     mockFetch(
       queriesApi(['queries.create'], {

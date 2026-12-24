@@ -218,8 +218,8 @@ function ConnectionsTable({
                 <Table.Td>
                   <Text size="sm">{c.server.name}</Text>
                   <Text size="xs" c="dimmed">
-                    {t(`connections.server.engines.${c.server.engine}`)} · {c.server.host}:
-                    {c.server.port}/{c.server.database}
+                    {t(`connections.server.engines.${c.server.engine}`)} ·{' '}
+                    {c.server.base_url ?? `${c.server.host}:${c.server.port}/${c.server.database}`}
                   </Text>
                 </Table.Td>
                 <Table.Td>
@@ -300,9 +300,7 @@ function ServersTable({
               <Table.Tr key={s.id}>
                 <Table.Td>{s.name}</Table.Td>
                 <Table.Td>{t(`connections.server.engines.${s.engine}`)}</Table.Td>
-                <Table.Td>
-                  {s.host}:{s.port}/{s.database}
-                </Table.Td>
+                <Table.Td>{s.base_url ?? `${s.host}:${s.port}/${s.database}`}</Table.Td>
                 <Table.Td>
                   <Group gap={4}>
                     <Text size="sm">{t(`connections.server.tlsModes.${s.tls_mode}`)}</Text>

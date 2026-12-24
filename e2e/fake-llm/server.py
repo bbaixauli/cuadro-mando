@@ -11,6 +11,9 @@ Responde a ``POST /v1/chat/completions`` de forma determinista según el caso de
 
 ``GET /v1/models`` lista el modelo de las pruebas (``e2e``) y ``GET /health`` sirve para el
 healthcheck del contenedor.
+
+También hace de fuente REST para las pruebas de #38: ``GET /rest/ventas?anio=&page=&size=``
+devuelve ``{"data": [...]}`` paginado y pide ``Authorization: Bearer e2e-token``.
 """
 
 from __future__ import annotations
@@ -19,11 +22,21 @@ import json
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 PORT = 4000
 FIRST_TABLE = re.compile(r"^(\S+\.\S+) \((?:tabla|vista)\)", re.MULTILINE)
 FIRST_DATASET = re.compile(r"^Dataset (\d+): (.+)$", re.MULTILINE)
 COLUMN = re.compile(r"^  (\S+) \(", re.MULTILINE)
+REST_TOKEN = "e2e-token"  # noqa: S105 (secreto ficticio de las pruebas)
+VENTAS = [
+    {"provincia": p, "anio": a, "importe": i}
+    for a, filas in {
+        2025: [("Valencia", 1200.5), ("Alicante", 830.0), ("Castellón", 410.25)],
+        2026: [("Valencia", 1310.0), ("Alicante", 905.75), ("Castellón", 455.0)],
+    }.items()
+    for p, i in filas
+]
 
 
 def _sql_reply(messages: list[dict[str, Any]]) -> str:
@@ -110,8 +123,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _ventas(self) -> None:
+        if self.headers.get("Authorization") != f"Bearer {REST_TOKEN}":
+            self._send(401, {"error": "token no válido"})
+            return
+        args = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+        rows = [r for r in VENTAS if "anio" not in args or str(r["anio"]) == args["anio"]]
+        page, size = int(args.get("page", "1")), int(args.get("size", "100"))
+        self._send(200, {"data": rows[(page - 1) * size : page * size], "total": len(rows)})
+
     def do_GET(self) -> None:
-        if self.path.rstrip("/") == "/v1/models":
+        if urlsplit(self.path).path == "/rest/ventas":
+            self._ventas()
+        elif self.path.rstrip("/") == "/v1/models":
             self._send(200, {"object": "list", "data": [{"id": "e2e", "object": "model"}]})
         else:
             self._send(200, {"status": "ok"})

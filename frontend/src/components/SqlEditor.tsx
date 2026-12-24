@@ -39,10 +39,10 @@ export function SqlEditor({
   const scheme = useComputedColorScheme('light')
   const extensions = useMemo(
     () => [
-      sql({
-        dialect: engine && engine !== 'rest' ? DIALECTS[engine] : undefined,
-        upperCaseKeywords: true,
-      }),
+      // Una fuente REST no lleva SQL sino la petición en JSON: sin resaltado de SQL.
+      ...(engine === 'rest'
+        ? []
+        : [sql({ dialect: engine ? DIALECTS[engine] : undefined, upperCaseKeywords: true })]),
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({ 'aria-label': label }),
     ],

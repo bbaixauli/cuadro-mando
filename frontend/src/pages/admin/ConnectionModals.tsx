@@ -26,6 +26,7 @@ import {
   DEFAULT_PORTS,
   type DeletableKind,
   ENGINES,
+  type RestAuth,
   type Server,
   type ServerEngine,
   TLS_MODES,
@@ -41,6 +42,7 @@ import {
 } from '../../api/connections'
 import { DiagnosisSteps } from '../../components/DiagnosisSteps'
 import { FormActions, FormError } from '../../components/FormParts'
+import { formatHeaders, parseHeaders } from './restHeaders'
 
 /** Modal de alta (``item`` = 'new') o edición; cerrado con ``null``. */
 type Editing<T> = T | 'new' | null
@@ -108,7 +110,20 @@ interface ServerValues {
   oracle_target: 'service' | 'sid'
   tls_mode: TlsMode
   ca_cert: string
+  // Fuentes REST
+  base_url: string
+  auth: RestAuth
+  api_key_name: string
+  api_key_in: 'header' | 'query'
+  token_url: string
+  scope: string
+  /** Una cabecera por línea: «Nombre: valor». */
+  headers: string
+  proxy: string
+  check_path: string
 }
+
+const REST_AUTHS: RestAuth[] = ['none', 'basic', 'bearer', 'api_key', 'oauth2']
 
 export function ServerModal({ server, onClose }: { server: Editing<Server>; onClose: () => void }) {
   const { t } = useTranslation()
@@ -143,20 +158,63 @@ function ServerForm({ server, onClose }: { server: Server | null; onClose: () =>
       oracle_target: server?.use_sid ? 'sid' : 'service',
       tls_mode: server?.tls_mode ?? 'disable',
       ca_cert: server?.ca_cert ?? '',
+      base_url: server?.base_url ?? '',
+      auth: server?.rest?.auth ?? 'none',
+      api_key_name: server?.rest?.api_key_name ?? 'X-API-Key',
+      api_key_in: server?.rest?.api_key_in ?? 'header',
+      token_url: server?.rest?.token_url ?? '',
+      scope: server?.rest?.scope ?? '',
+      headers: formatHeaders(server?.rest?.headers),
+      proxy: server?.rest?.proxy ?? '',
+      check_path: server?.rest?.check_path ?? '',
     },
-    validate: { name: required, host: required, database: required },
+    validate: {
+      name: required,
+      host: (v, values) => (values.engine === 'rest' ? null : required(v)),
+      database: (v, values) => (values.engine === 'rest' ? null : required(v)),
+      base_url: (v, values) =>
+        values.engine !== 'rest'
+          ? null
+          : /^https?:\/\/\S+$/.test(v.trim())
+            ? null
+            : t('connections.server.rest.baseUrlInvalid'),
+      token_url: (v, values) =>
+        values.engine === 'rest' && values.auth === 'oauth2' ? required(v) : null,
+      api_key_name: (v, values) =>
+        values.engine === 'rest' && values.auth === 'api_key' ? required(v) : null,
+    },
     onValuesChange: () => test.reset(),
   })
   const engine = form.values.engine
-  const target = (v: ServerValues) => ({
-    engine: v.engine,
-    host: v.host.trim(),
-    port: typeof v.port === 'number' ? v.port : DEFAULT_PORTS[v.engine],
-    database: v.database.trim(),
-    use_sid: v.engine === 'oracle' && v.oracle_target === 'sid',
-    tls_mode: v.tls_mode,
-    ca_cert: v.ca_cert.trim() || null,
-  })
+  const rest = engine === 'rest'
+  const target = (v: ServerValues) =>
+    v.engine === 'rest'
+      ? {
+          engine: v.engine,
+          use_sid: false,
+          base_url: v.base_url.trim(),
+          tls_mode: v.tls_mode === 'disable' ? ('verify' as const) : v.tls_mode,
+          ca_cert: v.ca_cert.trim() || null,
+          rest: {
+            auth: v.auth,
+            api_key_name: v.auth === 'api_key' ? v.api_key_name.trim() : null,
+            api_key_in: v.api_key_in,
+            token_url: v.auth === 'oauth2' ? v.token_url.trim() : null,
+            scope: v.auth === 'oauth2' ? v.scope.trim() || null : null,
+            headers: parseHeaders(v.headers),
+            proxy: v.proxy.trim() || null,
+            check_path: v.check_path.trim(),
+          },
+        }
+      : {
+          engine: v.engine,
+          host: v.host.trim(),
+          port: typeof v.port === 'number' ? v.port : DEFAULT_PORTS[v.engine],
+          database: v.database.trim(),
+          use_sid: v.engine === 'oracle' && v.oracle_target === 'sid',
+          tls_mode: v.tls_mode,
+          ca_cert: v.ca_cert.trim() || null,
+        }
 
   return (
     <form
@@ -199,48 +257,62 @@ function ServerForm({ server, onClose }: { server: Server | null; onClose: () =>
               form.setFieldValue('port', DEFAULT_PORTS[next])
             }
             form.setFieldValue('engine', next)
+            if (next === 'rest' && form.values.tls_mode === 'disable') {
+              form.setFieldValue('tls_mode', 'verify')
+            }
           }}
         />
-        <Group grow align="start">
-          <TextInput label={t('connections.server.host')} {...form.getInputProps('host')} />
-          <NumberInput
-            label={t('connections.server.port')}
-            min={1}
-            max={65535}
-            allowDecimal={false}
-            maw={140}
-            {...form.getInputProps('port')}
-          />
-        </Group>
-        {engine === 'oracle' && (
-          <Radio.Group
-            label={t('connections.server.oracleTarget')}
-            {...form.getInputProps('oracle_target')}
-          >
-            <Group mt="xs">
-              <Radio value="service" label={t('connections.server.serviceName')} />
-              <Radio value="sid" label={t('connections.server.sid')} />
-            </Group>
-          </Radio.Group>
+        {rest && (
+          <RestServerFields values={form.values} inputProps={(f) => form.getInputProps(f)} />
         )}
-        <TextInput
-          label={
-            engine !== 'oracle'
-              ? t('connections.server.database')
-              : form.values.oracle_target === 'sid'
-                ? t('connections.server.sid')
-                : t('connections.server.serviceName')
-          }
-          description={
-            engine === 'oracle'
-              ? t(`connections.server.${form.values.oracle_target}Help`)
-              : undefined
-          }
-          {...form.getInputProps('database')}
-        />
+        {!rest && (
+          <>
+            <Group grow align="start">
+              <TextInput label={t('connections.server.host')} {...form.getInputProps('host')} />
+              <NumberInput
+                label={t('connections.server.port')}
+                min={1}
+                max={65535}
+                allowDecimal={false}
+                maw={140}
+                {...form.getInputProps('port')}
+              />
+            </Group>
+            {engine === 'oracle' && (
+              <Radio.Group
+                label={t('connections.server.oracleTarget')}
+                {...form.getInputProps('oracle_target')}
+              >
+                <Group mt="xs">
+                  <Radio value="service" label={t('connections.server.serviceName')} />
+                  <Radio value="sid" label={t('connections.server.sid')} />
+                </Group>
+              </Radio.Group>
+            )}
+            <TextInput
+              label={
+                engine !== 'oracle'
+                  ? t('connections.server.database')
+                  : form.values.oracle_target === 'sid'
+                    ? t('connections.server.sid')
+                    : t('connections.server.serviceName')
+              }
+              description={
+                engine === 'oracle'
+                  ? t(`connections.server.${form.values.oracle_target}Help`)
+                  : undefined
+              }
+              {...form.getInputProps('database')}
+            />
+          </>
+        )}
         <Select
           label={t('connections.server.tls')}
-          data={TLS_MODES.map((m) => ({ value: m, label: t(`connections.server.tlsModes.${m}`) }))}
+          description={rest ? t('connections.server.rest.tlsHelp') : undefined}
+          data={TLS_MODES.filter((m) => !rest || m !== 'disable').map((m) => ({
+            value: m,
+            label: t(`connections.server.tlsModes.${m}`),
+          }))}
           allowDeselect={false}
           {...form.getInputProps('tls_mode')}
         />
@@ -266,7 +338,11 @@ function ServerForm({ server, onClose }: { server: Server | null; onClose: () =>
           <Button
             variant="light"
             leftSection={<IconPlugConnected size={16} />}
-            disabled={!form.values.host.trim() || !form.values.database.trim()}
+            disabled={
+              rest
+                ? !form.values.base_url.trim()
+                : !form.values.host.trim() || !form.values.database.trim()
+            }
             loading={test.isPending}
             onClick={() => test.mutate(target(form.values))}
           >
@@ -276,6 +352,83 @@ function ServerForm({ server, onClose }: { server: Server | null; onClose: () =>
         </Group>
       </Stack>
     </form>
+  )
+}
+
+function RestServerFields({
+  values,
+  inputProps,
+}: {
+  values: ServerValues
+  inputProps: (field: keyof ServerValues) => object
+}) {
+  const { t } = useTranslation()
+  const auth = values.auth
+  return (
+    <>
+      <TextInput
+        label={t('connections.server.rest.baseUrl')}
+        description={t('connections.server.rest.baseUrlHelp')}
+        placeholder="https://api.ejemplo.es/v1"
+        {...inputProps('base_url')}
+      />
+      <Select
+        label={t('connections.server.rest.auth')}
+        description={t(`connections.server.rest.authHelp.${auth}`)}
+        data={REST_AUTHS.map((a) => ({ value: a, label: t(`connections.server.rest.auths.${a}`) }))}
+        allowDeselect={false}
+        {...inputProps('auth')}
+      />
+      {auth === 'api_key' && (
+        <Group grow align="start">
+          <TextInput
+            label={t('connections.server.rest.apiKeyName')}
+            {...inputProps('api_key_name')}
+          />
+          <Select
+            label={t('connections.server.rest.apiKeyIn')}
+            data={[
+              { value: 'header', label: t('connections.server.rest.apiKeyInHeader') },
+              { value: 'query', label: t('connections.server.rest.apiKeyInQuery') },
+            ]}
+            allowDeselect={false}
+            {...inputProps('api_key_in')}
+          />
+        </Group>
+      )}
+      {auth === 'oauth2' && (
+        <Group grow align="start">
+          <TextInput
+            label={t('connections.server.rest.tokenUrl')}
+            placeholder="https://login.ejemplo.es/oauth2/token"
+            {...inputProps('token_url')}
+          />
+          <TextInput label={t('connections.server.rest.scope')} {...inputProps('scope')} />
+        </Group>
+      )}
+      <Textarea
+        label={t('connections.server.rest.headers')}
+        description={t('connections.server.rest.headersHelp')}
+        placeholder="Accept: application/json"
+        autosize
+        minRows={2}
+        styles={{ input: { fontFamily: 'monospace', fontSize: 12 } }}
+        {...inputProps('headers')}
+      />
+      <Group grow align="start">
+        <TextInput
+          label={t('connections.server.rest.proxy')}
+          description={t('connections.server.rest.proxyHelp')}
+          placeholder="http://proxy.ejemplo.es:3128"
+          {...inputProps('proxy')}
+        />
+        <TextInput
+          label={t('connections.server.rest.checkPath')}
+          description={t('connections.server.rest.checkPathHelp')}
+          {...inputProps('check_path')}
+        />
+      </Group>
+    </>
   )
 }
 
@@ -442,6 +595,11 @@ function ConnectionForm({
   const test = useTestConnection()
   const saved = useSavedNotice()
   const required = (v: string | null) => (v?.trim() ? null : t('auth.required'))
+  /** Una fuente REST sin autenticación no necesita credencial. */
+  const credentialOptional = (serverId: string | null) => {
+    const server = servers.data?.find((s) => String(s.id) === serverId)
+    return server?.engine === 'rest' && (server.rest?.auth ?? 'none') === 'none'
+  }
   const form = useForm<ConnectionValues>({
     initialValues: {
       name: connection?.name ?? '',
@@ -454,10 +612,16 @@ function ConnectionForm({
       query_timeout_seconds: connection?.query_timeout_seconds ?? '',
       max_rows: connection?.max_rows ?? '',
     },
-    validate: { name: required, server_id: required, credential_id: required },
+    validate: {
+      name: required,
+      server_id: required,
+      credential_id: (v, values) => (credentialOptional(values.server_id) ? null : required(v)),
+    },
     onValuesChange: () => test.reset(),
   })
   const { server_id, credential_id } = form.values
+  const selected = servers.data?.find((s) => String(s.id) === server_id)
+  const rest = selected?.engine === 'rest'
   const noOptions =
     servers.data && credentials.data && (!servers.data.length || !credentials.data.length)
 
@@ -471,7 +635,7 @@ function ConnectionForm({
               name: v.name.trim(),
               description: v.description.trim() || null,
               server_id: Number(v.server_id),
-              credential_id: Number(v.credential_id),
+              credential_id: v.credential_id ? Number(v.credential_id) : null,
               default_schema: v.default_schema.trim() || null,
               is_active: v.is_active,
               max_concurrency: optionalNumber(v.max_concurrency),
@@ -515,13 +679,21 @@ function ConnectionForm({
             label: `${c.name} (${c.username})`,
           }))}
           searchable
+          clearable={credentialOptional(server_id)}
+          description={
+            rest
+              ? t(`connections.connection.restCredential.${selected?.rest?.auth ?? 'none'}`)
+              : undefined
+          }
           {...form.getInputProps('credential_id')}
         />
-        <TextInput
-          label={t('connections.connection.schema')}
-          description={t('connections.connection.schemaHelp')}
-          {...form.getInputProps('default_schema')}
-        />
+        {!rest && (
+          <TextInput
+            label={t('connections.connection.schema')}
+            description={t('connections.connection.schemaHelp')}
+            {...form.getInputProps('default_schema')}
+          />
+        )}
         <Switch
           label={t('connections.connection.active')}
           description={t('connections.connection.activeHelp')}
@@ -561,12 +733,12 @@ function ConnectionForm({
           <Button
             variant="light"
             leftSection={<IconPlugConnected size={16} />}
-            disabled={!server_id || !credential_id}
+            disabled={!server_id || (!credential_id && !credentialOptional(server_id))}
             loading={test.isPending}
             onClick={() =>
               test.mutate({
                 server_id: Number(server_id),
-                credential_id: Number(credential_id),
+                credential_id: credential_id ? Number(credential_id) : null,
                 default_schema: form.values.default_schema.trim() || null,
               })
             }

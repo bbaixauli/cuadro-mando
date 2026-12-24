@@ -506,6 +506,56 @@ test('datos combinados', async ({ page }) => {
   await captura(page, 'combinado')
 })
 
+test('fuentes REST', async ({ page, baseURL }) => {
+  // El servidor simulado del stack de pruebas hace de API de datos (e2e/fake-llm/server.py).
+  const api = await adminApi(baseURL!, ADMIN_STATE)
+  const servidor = await ok(
+    await api.post('/api/v1/db-servers', {
+      data: {
+        name: 'Portal de datos abiertos',
+        engine: 'rest',
+        base_url: 'http://fake-llm:4000/rest/',
+        rest: { auth: 'bearer', check_path: 'ventas?page=1&size=1' },
+      },
+    }),
+  )
+  const credencial = await ok(
+    await api.post('/api/v1/db-credentials', {
+      data: { name: 'Token del portal', username: 'portal', password: 'e2e-token' },
+    }),
+  )
+  const conexion = await ok(
+    await api.post('/api/v1/connections', {
+      data: { name: 'Datos abiertos', server_id: servidor.id, credential_id: credencial.id },
+    }),
+  )
+  const peticion = {
+    path: 'ventas',
+    query: { anio: '{anio}' },
+    records_path: 'data',
+    pagination: { type: 'page', size_param: 'size', page_size: 50 },
+  }
+  const consulta = await ok(
+    await api.post('/api/v1/queries', {
+      data: {
+        name: 'Ventas publicadas por año',
+        connection_id: conexion.id,
+        sql: JSON.stringify(peticion, null, 2),
+        parameters: [{ name: 'anio', type: 'integer', required: true, default: 2026 }],
+      },
+    }),
+  )
+  await api.dispose()
+
+  await page.goto(`/consultas/${consulta.id}`)
+  await expect(page.getByRole('heading', { name: 'Ventas publicadas por año' })).toBeVisible()
+  await page.getByRole('button', { name: 'Vista previa' }).click()
+  await expect(page.getByRole('table', { name: 'Vista previa' })).toContainText('Castellón')
+  await page.setViewportSize({ width: 1366, height: 1300 })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await captura(page, 'fuente-rest')
+})
+
 test('administración', async ({ page }) => {
   for (const [ruta, nombre, listo] of [
     ['/admin/usuarios', 'usuarios', 'Ana García'],
