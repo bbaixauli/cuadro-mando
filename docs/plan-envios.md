@@ -10,7 +10,7 @@ planificada se exporte en Excel, CSV o JSON y se entregue:
 3. en un servidor **FTP o SFTP**;
 4. a un **servicio web REST**.
 
-**Progreso**: pendiente de las decisiones del final.
+**Progreso**: decisiones tomadas el 24/12/2026 (al final); en implementación.
 
 ## Estado actual
 
@@ -68,30 +68,32 @@ texto.
    entrega. Reintenta con espera creciente (los reintentos de `CM_WORKER__*`) y deja constancia en
    el historial y en la auditoría.
 
-Opciones de cada envío:
+Solo se envían los resultados de las ejecuciones **planificadas**: *Ejecutar ahora* no entrega
+nada. Opciones de cada envío:
 
-- **También al ejecutar a mano** (*Ejecutar ahora*): desactivado por defecto.
 - **Si no hay filas**: enviar igualmente (por defecto) u omitir la entrega.
 - **Si la ejecución falla**: avisar por correo a una lista de direcciones. Es opcional y vale
   para cualquier tipo de envío.
 
 ### Qué se envía
 
-- El **resultado completo** del snapshot, con las etiquetas y los formatos de las columnas. No se
-  aplica seguridad de fila: el envío lo configura quien edita la consulta, que ya ve todos sus
-  datos.
+- **Lo que genera la consulta** con los valores de los parámetros de su planificación: el snapshot
+  completo, con las etiquetas y los formatos de las columnas. No se aplica seguridad de fila: el
+  envío lo configura quien edita la consulta, que ya ve todos sus datos.
 - **Formato**: CSV (separador `,` o `;`), Excel o JSON. Opcionalmente, comprimido en ZIP.
 - **Límite**: `CM_DATASETS__EXPORT_MAX_ROWS`, igual que las descargas. Si se supera, se entrega lo
   que cabe y la entrega queda marcada como truncada, con aviso.
-- **Nombre del fichero**: una plantilla con el nombre de la consulta y la fecha de ejecución, por
-  ejemplo `{consulta}-{fecha:%Y%m%d}.csv`. Por defecto, el mismo nombre que las descargas.
+- **Plantillas** (nombre del fichero, ruta, asunto y texto del correo): `{consulta}`, `{fecha}` (con
+  formato opcional, `{fecha:%Y%m%d}`), `{filas}` y el valor de cada parámetro de la planificación,
+  `{param.provincia}`. Por ejemplo `ventas-{param.provincia}-{fecha:%Y%m%d}`. Por defecto, el mismo
+  nombre que las descargas. Los valores se limpian para que no puedan cambiar de carpeta.
 
 ### Mecanismos
 
 | Tipo | Biblioteca | Detalles |
 | --- | --- | --- |
-| Correo | `smtplib` (estándar) | Servidor, puerto, STARTTLS o TLS, usuario y contraseña en *Configuración*; remitente fijo. Por envío: direcciones (para y copia oculta), asunto y texto, con la fecha y las filas como variables. El fichero va adjunto, hasta un tamaño máximo (10 MB por defecto). Si lo supera, la entrega falla con el motivo: no se envían enlaces de descarga |
-| Carpeta de red | `smbprotocol` (Python puro, SMB 2/3) | `\\servidor\recurso\subcarpeta` con credencial (NTLM; Kerberos más adelante si hace falta). Alternativa sin credenciales en la aplicación: una **carpeta montada** en el contenedor (volumen), como tipo aparte |
+| Correo | `smtplib` (estándar) | Servidor, puerto, STARTTLS o TLS, usuario y contraseña en *Configuración*; remitente fijo. Por envío: direcciones (para y copia oculta), asunto y texto, con la fecha y las filas como variables. El fichero va adjunto hasta un tamaño máximo (10 MB por defecto). Si lo supera, no se adjunta: el correo lleva un **enlace público** de descarga (ver más abajo) |
+| Carpeta de red | `smbprotocol` (Python puro, SMB 2/3) | `\\servidor\recurso\subcarpeta` con credencial (NTLM). Sin Kerberos ni carpetas montadas |
 | FTP / FTPS | `ftplib` (estándar) | FTP explícito con TLS (recomendado) o sin cifrar (se marca y se audita, como `tls_mode=require` en las conexiones) |
 | SFTP | `paramiko` | Contraseña o clave privada. Se verifica la **huella del servidor**: *Probar* la muestra y se guarda al aceptarla; si cambia, la entrega falla |
 | REST | `httpx2` (ya en uso) | URL, método (POST o PUT) y la autenticación de las fuentes REST. El fichero va en *multipart* o como cuerpo (en JSON, el array de filas). Cuenta como correcta una respuesta 2xx |
@@ -99,6 +101,21 @@ Opciones de cada envío:
 La escritura es **atómica** donde el protocolo lo permite: se sube como `nombre.part` y se renombra
 al terminar, para que quien recoge el fichero no lea uno a medias. Si ya existe uno con el mismo
 nombre se sustituye, porque la plantilla lleva la fecha.
+
+### Enlace público para los ficheros grandes
+
+Cuando el fichero supera el tamaño máximo de los adjuntos:
+
+- Se guarda en el almacenamiento de la aplicación (como las exportaciones) y el correo lleva un
+  enlace `https://<aplicación>/api/v1/public/files/<token>` que descarga sin iniciar sesión.
+- El token es aleatorio (256 bits); en la BBDD solo se guarda su huella (SHA-256), como los tokens
+  de API. Caduca a los días configurados (7 por defecto) y después se borra el fichero.
+- Cada descarga queda en la auditoría (`delivery.download`, con la IP). Desde el historial de
+  entregas se puede **revocar** un enlace.
+- Hace falta la **URL pública** de la aplicación (en *Configuración → Correo*). Sin ella, un fichero
+  que no cabe hace fallar la entrega con ese motivo.
+
+Quien tenga el enlace puede descargar el fichero: es lo que se ha decidido, y el manual lo avisa.
 
 ### Permisos y control
 
@@ -113,7 +130,7 @@ nombre se sustituye, porque la plantilla lleva la fecha.
   secretos) y `delivery.send` (cada entrega: destino, ruta o direcciones, fichero, filas, bytes,
   resultado; nunca los datos). El cuadro de uso los muestra como un tipo de uso más.
 - **Historial**: en la consulta, junto a sus ejecuciones, cada entrega con su estado y su error.
-  *Reenviar* repite una entrega con el mismo snapshot.
+  *Reenviar* repite una entrega con el mismo snapshot (que es de una ejecución planificada).
 
 ### Pantallas
 
@@ -121,10 +138,9 @@ nombre se sustituye, porque la plantilla lleva la fecha.
   servidores, credenciales y conexiones. Las credenciales pasan a llamarse «Credenciales», sin
   «de BBDD», y pueden llevar una clave SSH.
 - *Planificación* de la consulta: un apartado **Envíos** con la lista y un formulario por tipo
-  (destino, formato, nombre del fichero, ruta o direcciones y asunto, opciones), con *Probar envío*,
-  que entrega el último resultado correcto.
+  (destino, formato, nombre del fichero, ruta o direcciones y asunto, opciones).
 - *Administración → Configuración*: un grupo **Correo** (servidor, remitente, tamaño máximo de los
-  adjuntos, dominios permitidos) con *Probar con estos valores*, que envía un correo de prueba.
+  adjuntos, dominios permitidos, URL pública y caducidad de los enlaces) con *Probar con estos valores*, que envía un correo de prueba.
 
 ### Diagnóstico
 
@@ -145,17 +161,17 @@ Migración nueva, en PostgreSQL y Oracle:
 - `query_delivery`: `query_id`, `target_id` (vacío en el correo), tipo, formato, plantilla del
   nombre, opciones JSON (ruta, direcciones, asunto…), activo, también a mano, si no hay filas.
 - `delivery_run`: entrega con `snapshot_id`, estado, intento, filas, bytes, truncada, error y
-  fechas.
+  fechas; y, si lleva enlace público, la huella del token, el fichero y su caducidad.
 - `db_credential`: columnas nuevas `kind` (contraseña o clave SSH) y `private_key_encrypted`, que
   también entra en `rotate-secrets`.
 
 ## Pruebas
 
-- **Unitarias**: plantillas de nombre, generación del fichero, ZIP, adjuntos por encima del
-  límite, dominios permitidos y decisión de omitir sin filas.
+- **Unitarias**: plantillas, generación del fichero, ZIP, adjuntos por encima del límite (enlace
+  público), dominios permitidos y decisión de omitir sin filas.
 - **Integración**, con contenedores como en LDAP:
   - SMTP con `aiosmtpd` en proceso;
-  - SFTP (`atmoz/sftp`), FTP (`pyftpdlib` en proceso) y SMB (`samba`);
+  - SFTP (`atmoz/sftp`), FTP y FTPS (`pyftpdlib` en proceso) y SMB (Samba);
   - REST contra el servidor simulado de las pruebas.
   Se comprueban reintentos, escritura atómica, huella SSH cambiada y credenciales erróneas.
 - **E2E**: el stack de pruebas suma Mailpit (correo con interfaz y API) y un SFTP. Una consulta
@@ -168,31 +184,26 @@ Cuatro PR, cada una con sus pruebas y su documentación:
 
 1. **Base y correo**:
    - modelo, migración y actor `deliver` con su historial;
-   - grupo *Correo* en *Configuración* y envío por correo;
+   - grupo *Correo* en *Configuración* y envío por correo, con el enlace público;
    - permiso, auditoría y apartado *Envíos* en la planificación (solo correo);
    - E2E con Mailpit.
 2. **Destinos y carpetas de red**:
    - credenciales generalizadas;
    - destinos en *Conexiones* con *Probar*;
-   - carpeta montada y SMB.
+   - carpeta de red SMB.
 3. **FTP, FTPS y SFTP**: con la huella SSH y la clave privada en las credenciales.
 4. **REST**, *Reenviar*, *Estado del sistema* y `diag`, y el manual completo. Cierra #100.
 
 ## Decisiones
 
-Para revisar antes de implementar (con lo que propongo):
+Tomadas el 24/12/2026:
 
-1. **Quién programa envíos**: permiso nuevo «Programar envíos», además de editar la consulta.
-   Alternativa: basta con poder editarla.
-2. **Servidor de correo**: uno para toda la aplicación, en *Configuración*. Alternativa: el correo
-   como un destino más, con varios servidores posibles.
-3. **Destinatarios del correo**: lista de dominios permitidos, vacía por defecto (cualquier
-   dirección).
-4. **Ficheros grandes por correo**: adjunto hasta 10 MB (configurable), opcionalmente en ZIP; por
-   encima, la entrega falla. Sin enlaces de descarga, que exigirían una URL pública y una forma de
-   autenticarse.
-5. **Carpeta de red**: SMB con credenciales desde la aplicación (`smbprotocol`) y, además, carpeta
-   montada en el contenedor. ¿Hace falta Kerberos desde el principio?
-6. **Cuándo**: solo en ejecuciones planificadas, con la opción de enviar también al ejecutar a mano.
-7. **Datos**: el resultado completo de la consulta, sin filtros ni columnas propias de cada envío.
-   Filtrar por envío (por ejemplo, un fichero por provincia) quedaría para más adelante.
+1. **Permiso nuevo** «Programar envíos» (`deliveries.manage`), además de poder editar la consulta.
+2. **Un servidor de correo** para toda la aplicación, en *Configuración*.
+3. **Dominios permitidos** para el correo; la lista vacía permite cualquier dirección.
+4. **Ficheros grandes**: no se intenta adjuntarlos; el correo lleva un enlace público de descarga
+   de la aplicación, con caducidad.
+5. **Carpeta de red**: SMB con credenciales; sin Kerberos ni carpetas montadas.
+6. **Solo ejecuciones planificadas.**
+7. **Datos**: lo que genera la consulta con los valores de los parámetros de su planificación, que
+   también se pueden usar en el nombre del fichero, la ruta y el asunto.
