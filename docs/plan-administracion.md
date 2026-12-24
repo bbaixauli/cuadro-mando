@@ -6,6 +6,8 @@ cambia nada de la aplicación. La issue pide dos cosas:
 1. Pasar a la administración de la aplicación las variables de entorno que se pueda.
 2. Probablemente, un permiso nuevo para gestionar esa configuración.
 
+**Progreso**: hecha la parte 1 (configuración en el servidor). Faltan LDAP y LLM, y la pantalla.
+
 ## Estado actual
 
 - **Toda la configuración son variables `CM_*`**: unas 115 en 14 grupos, documentadas en la

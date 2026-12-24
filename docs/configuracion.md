@@ -32,6 +32,21 @@ siempre coincide con la versión instalada. Tras cambiar un ajuste, regenérala 
   [Diagnóstico de problemas](manual-despliegue.md#diagnóstico) y
   [errores conocidos](errores-conocidos.md).
 
+### Configuración desde la administración
+
+Las políticas y los límites (autenticación, conexiones, datos y descargas, tablas internas,
+planificador y auditoría) se gestionan en *Administración → Configuración*, sin reiniciar. En la
+referencia llevan «sí» en la columna *Administración*. Para ellas el entorno solo da el **valor
+inicial**:
+
+1. `cuadro-mando-db upgrade` (el servicio `migrate`, o `CM_MIGRATE_ON_START=true`) copia a la BBDD,
+   la primera vez, las que estén definidas en el entorno. Lo hace una vez por grupo y lo registra en
+   la auditoría.
+2. Desde entonces manda el valor de la administración (o el valor por defecto, si nunca se ha
+   cambiado). Si una de esas variables sigue en el entorno con otro valor, se ignora: lo avisan el
+   log al arrancar, *Estado del sistema* y `cuadro-mando-diag`. Se puede quitar del `.env`.
+3. Cada proceso (API, worker y planificador) aplica los cambios en 10 segundos como mucho.
+
 ### Valores distintos en docker compose
 
 `compose.yaml` y la imagen del backend dan otro valor por defecto a estas variables para que el
@@ -224,18 +239,20 @@ Servidor HTTP de la API.
 
 Variables `CM_AUTH__*`.
 
-| Variable | Tipo | Por defecto | Descripción |
-| --- | --- | --- | --- |
-| `CM_AUTH__SESSION_IDLE_MINUTES` | entero | `120` | Caducidad por inactividad. |
-| `CM_AUTH__SESSION_MAX_HOURS` | entero | `12` | Duración máxima de una sesión. |
-| `CM_AUTH__COOKIE_SECURE` | `true` · `false` | — | Cookies solo por HTTPS. Por defecto, sí en producción. |
-| `CM_AUTH__PASSWORD_MIN_LENGTH` | entero | `12` | Longitud mínima de las contraseñas de usuarios locales. |
-| `CM_AUTH__PASSWORD_MIN_CLASSES` | entero, ≥ 0 y ≤ 4 | `3` | Tipos de carácter exigidos (minúsculas, mayúsculas, dígitos, otros). |
-| `CM_AUTH__MAX_FAILED_LOGINS` | entero | `5` | Intentos fallidos antes de bloquear. |
-| `CM_AUTH__LOCKOUT_MINUTES` | entero | `15` | Minutos de bloqueo; un superusuario puede desbloquear antes. |
-| `CM_AUTH__API_TOKEN_MAX_DAYS` | entero, ≥ 1 | `365` | Caducidad máxima de los tokens de API. |
-| `CM_AUTH__INITIAL_ADMIN_USERNAME` | texto | `admin` | Nombre del superusuario que se crea al arrancar. |
-| `CM_AUTH__INITIAL_ADMIN_PASSWORD` | secreto | — | Si se define y no existe ningún usuario, se crea un superusuario con esta contraseña (deberá cambiarla en el primer acceso). Sin valor no se crea. |
+Las marcadas con «sí» en *Administración* se gestionan en *Administración → Configuración*: la variable solo da el valor inicial, que se copia a la BBDD en el primer arranque (ver [Configuración desde la administración](#configuración-desde-la-administración)).
+
+| Variable | Tipo | Por defecto | Administración | Descripción |
+| --- | --- | --- | --- | --- |
+| `CM_AUTH__SESSION_IDLE_MINUTES` | entero | `120` | sí | Caducidad por inactividad. |
+| `CM_AUTH__SESSION_MAX_HOURS` | entero | `12` | sí | Duración máxima de una sesión. |
+| `CM_AUTH__COOKIE_SECURE` | `true` · `false` | — | no | Cookies solo por HTTPS. Por defecto, sí en producción. |
+| `CM_AUTH__PASSWORD_MIN_LENGTH` | entero | `12` | sí | Longitud mínima de las contraseñas de usuarios locales. |
+| `CM_AUTH__PASSWORD_MIN_CLASSES` | entero, ≥ 0 y ≤ 4 | `3` | sí | Tipos de carácter exigidos (minúsculas, mayúsculas, dígitos, otros). |
+| `CM_AUTH__MAX_FAILED_LOGINS` | entero | `5` | sí | Intentos fallidos antes de bloquear. |
+| `CM_AUTH__LOCKOUT_MINUTES` | entero | `15` | sí | Minutos de bloqueo; un superusuario puede desbloquear antes. |
+| `CM_AUTH__API_TOKEN_MAX_DAYS` | entero, ≥ 1 | `365` | sí | Caducidad máxima de los tokens de API. |
+| `CM_AUTH__INITIAL_ADMIN_USERNAME` | texto | `admin` | no | Nombre del superusuario que se crea al arrancar. |
+| `CM_AUTH__INITIAL_ADMIN_PASSWORD` | secreto | — | no | Si se define y no existe ningún usuario, se crea un superusuario con esta contraseña (deberá cambiarla en el primer acceso). Sin valor no se crea. |
 
 ## LDAP / Active Directory
 
@@ -289,20 +306,22 @@ nueva en `master_key`, la anterior en `previous_keys` y se ejecuta
 
 Variables `CM_CONNECTIONS__*`.
 
-| Variable | Tipo | Por defecto | Descripción |
-| --- | --- | --- | --- |
-| `CM_CONNECTIONS__TEST_TIMEOUT_SECONDS` | entero, ≥ 1 y ≤ 120 | `10` | Tiempo máximo de «probar conexión». |
-| `CM_CONNECTIONS__CONNECT_TIMEOUT_SECONDS` | entero, ≥ 1 y ≤ 300 | `15` | Tiempo máximo para conectar con una fuente. |
-| `CM_CONNECTIONS__QUERY_TIMEOUT_SECONDS` | entero, ≥ 1 | `600` | Tiempo máximo de una consulta (por defecto). |
-| `CM_CONNECTIONS__MAX_ROWS` | entero, ≥ 1 | `5000000` | Filas como máximo de un resultado (por defecto); se marca como truncado. |
-| `CM_CONNECTIONS__FETCH_BATCH_SIZE` | entero, ≥ 100 y ≤ 1000000 | `10000` | Filas que se leen de la fuente por lote. |
-| `CM_CONNECTIONS__POOL_MAX_SIZE` | entero, ≥ 1 y ≤ 100 | `4` | Consultas simultáneas por conexión (por defecto). |
-| `CM_CONNECTIONS__POOL_ACQUIRE_TIMEOUT_SECONDS` | número, ≥ 0 | `30` | Espera máxima por una conexión libre (después, 503 connection_busy). |
-| `CM_CONNECTIONS__POOL_IDLE_SECONDS` | número, ≥ 0 | `300` | Se cierran las conexiones inactivas más tiempo. |
-| `CM_CONNECTIONS__SCHEMA_CACHE_SECONDS` | entero, ≥ 0 | `3600` | Caché de esquemas, tablas y columnas de las fuentes. |
-| `CM_CONNECTIONS__PREVIEW_ROWS` | entero, ≥ 1 y ≤ 10000 | `100` | Filas por defecto de la vista previa. |
-| `CM_CONNECTIONS__PREVIEW_MAX_ROWS` | entero, ≥ 1 y ≤ 10000 | `1000` | Filas como máximo de la vista previa. |
-| `CM_CONNECTIONS__PREVIEW_TIMEOUT_SECONDS` | entero, ≥ 1 y ≤ 3600 | `30` | Tiempo máximo de la vista previa. |
+Las marcadas con «sí» en *Administración* se gestionan en *Administración → Configuración*: la variable solo da el valor inicial, que se copia a la BBDD en el primer arranque (ver [Configuración desde la administración](#configuración-desde-la-administración)).
+
+| Variable | Tipo | Por defecto | Administración | Descripción |
+| --- | --- | --- | --- | --- |
+| `CM_CONNECTIONS__TEST_TIMEOUT_SECONDS` | entero, ≥ 1 y ≤ 120 | `10` | sí | Tiempo máximo de «probar conexión». |
+| `CM_CONNECTIONS__CONNECT_TIMEOUT_SECONDS` | entero, ≥ 1 y ≤ 300 | `15` | sí | Tiempo máximo para conectar con una fuente. |
+| `CM_CONNECTIONS__QUERY_TIMEOUT_SECONDS` | entero, ≥ 1 | `600` | sí | Tiempo máximo de una consulta (por defecto). |
+| `CM_CONNECTIONS__MAX_ROWS` | entero, ≥ 1 | `5000000` | sí | Filas como máximo de un resultado (por defecto); se marca como truncado. |
+| `CM_CONNECTIONS__FETCH_BATCH_SIZE` | entero, ≥ 100 y ≤ 1000000 | `10000` | no | Filas que se leen de la fuente por lote. |
+| `CM_CONNECTIONS__POOL_MAX_SIZE` | entero, ≥ 1 y ≤ 100 | `4` | sí | Consultas simultáneas por conexión (por defecto). |
+| `CM_CONNECTIONS__POOL_ACQUIRE_TIMEOUT_SECONDS` | número, ≥ 0 | `30` | sí | Espera máxima por una conexión libre (después, 503 connection_busy). |
+| `CM_CONNECTIONS__POOL_IDLE_SECONDS` | número, ≥ 0 | `300` | no | Se cierran las conexiones inactivas más tiempo. |
+| `CM_CONNECTIONS__SCHEMA_CACHE_SECONDS` | entero, ≥ 0 | `3600` | sí | Caché de esquemas, tablas y columnas de las fuentes. |
+| `CM_CONNECTIONS__PREVIEW_ROWS` | entero, ≥ 1 y ≤ 10000 | `100` | sí | Filas por defecto de la vista previa. |
+| `CM_CONNECTIONS__PREVIEW_MAX_ROWS` | entero, ≥ 1 y ≤ 10000 | `1000` | sí | Filas como máximo de la vista previa. |
+| `CM_CONNECTIONS__PREVIEW_TIMEOUT_SECONDS` | entero, ≥ 1 y ≤ 3600 | `30` | sí | Tiempo máximo de la vista previa. |
 
 ## Almacenamiento de los datasets
 
@@ -334,28 +353,32 @@ Variables `CM_DATASETS__*`.
 
 Snapshots de consultas y consultas sobre ellos (DuckDB).
 
-| Variable | Tipo | Por defecto | Descripción |
-| --- | --- | --- | --- |
-| `CM_DATASETS__KEEP_SNAPSHOTS` | entero, ≥ 1 y ≤ 1000 | `3` | Snapshots correctos más recientes que se conservan siempre por consulta. |
-| `CM_DATASETS__RETENTION_DAILY` | entero, ≥ 0 y ≤ 3660 | `0` | Retención diaria: el último snapshot de cada uno de estos días más recientes. |
-| `CM_DATASETS__RETENTION_WEEKLY` | entero, ≥ 0 y ≤ 520 | `0` | Retención semanal: el último de cada semana (ISO). |
-| `CM_DATASETS__RETENTION_MONTHLY` | entero, ≥ 0 y ≤ 1200 | `0` | Retención mensual: el último de cada mes. |
-| `CM_DATASETS__QUERY_MAX_ROWS` | entero, ≥ 1 y ≤ 1000000 | `10000` | Filas como máximo por consulta. |
-| `CM_DATASETS__DUCKDB_MEMORY_LIMIT` | texto | `1GB` | Memoria de DuckDB. |
-| `CM_DATASETS__DUCKDB_THREADS` | entero, ≥ 1 y ≤ 64 | `2` | Hilos de DuckDB por consulta sobre un dataset. |
-| `CM_DATASETS__WRITE_ROW_GROUP_SIZE` | entero, ≥ 1000 | `100000` | Filas por grupo en los ficheros Parquet. |
-| `CM_DATASETS__EXPORT_MAX_ROWS` | entero, ≥ 1 y ≤ 50000000 | `1000000` | Filas como máximo por exportación. |
-| `CM_DATASETS__EXPORT_SYNC_MAX_ROWS` | entero, ≥ 0 | `100000` | Por encima de estas filas, la exportación la prepara un worker y se avisa. |
-| `CM_DATASETS__EXPORT_TTL_HOURS` | entero, ≥ 1 y ≤ 720 | `24` | Horas que se conservan las exportaciones. |
+Las marcadas con «sí» en *Administración* se gestionan en *Administración → Configuración*: la variable solo da el valor inicial, que se copia a la BBDD en el primer arranque (ver [Configuración desde la administración](#configuración-desde-la-administración)).
+
+| Variable | Tipo | Por defecto | Administración | Descripción |
+| --- | --- | --- | --- | --- |
+| `CM_DATASETS__KEEP_SNAPSHOTS` | entero, ≥ 1 y ≤ 1000 | `3` | sí | Snapshots correctos más recientes que se conservan siempre por consulta. |
+| `CM_DATASETS__RETENTION_DAILY` | entero, ≥ 0 y ≤ 3660 | `0` | sí | Retención diaria: el último snapshot de cada uno de estos días más recientes. |
+| `CM_DATASETS__RETENTION_WEEKLY` | entero, ≥ 0 y ≤ 520 | `0` | sí | Retención semanal: el último de cada semana (ISO). |
+| `CM_DATASETS__RETENTION_MONTHLY` | entero, ≥ 0 y ≤ 1200 | `0` | sí | Retención mensual: el último de cada mes. |
+| `CM_DATASETS__QUERY_MAX_ROWS` | entero, ≥ 1 y ≤ 1000000 | `10000` | sí | Filas como máximo por consulta. |
+| `CM_DATASETS__DUCKDB_MEMORY_LIMIT` | texto | `1GB` | no | Memoria de DuckDB. |
+| `CM_DATASETS__DUCKDB_THREADS` | entero, ≥ 1 y ≤ 64 | `2` | no | Hilos de DuckDB por consulta sobre un dataset. |
+| `CM_DATASETS__WRITE_ROW_GROUP_SIZE` | entero, ≥ 1000 | `100000` | no | Filas por grupo en los ficheros Parquet. |
+| `CM_DATASETS__EXPORT_MAX_ROWS` | entero, ≥ 1 y ≤ 50000000 | `1000000` | sí | Filas como máximo por exportación. |
+| `CM_DATASETS__EXPORT_SYNC_MAX_ROWS` | entero, ≥ 0 | `100000` | sí | Por encima de estas filas, la exportación la prepara un worker y se avisa. |
+| `CM_DATASETS__EXPORT_TTL_HOURS` | entero, ≥ 1 y ≤ 720 | `24` | sí | Horas que se conservan las exportaciones. |
 
 ## Tablas internas
 
 Variables `CM_TABLES__*`.
 
-| Variable | Tipo | Por defecto | Descripción |
-| --- | --- | --- | --- |
-| `CM_TABLES__MAX_ROWS` | entero, ≥ 1 y ≤ 5000000 | `100000` | Filas como máximo por tabla interna. |
-| `CM_TABLES__IMPORT_MAX_BYTES` | entero, ≥ 1024 | `20971520` | Tamaño máximo de un fichero a importar. |
+Las marcadas con «sí» en *Administración* se gestionan en *Administración → Configuración*: la variable solo da el valor inicial, que se copia a la BBDD en el primer arranque (ver [Configuración desde la administración](#configuración-desde-la-administración)).
+
+| Variable | Tipo | Por defecto | Administración | Descripción |
+| --- | --- | --- | --- | --- |
+| `CM_TABLES__MAX_ROWS` | entero, ≥ 1 y ≤ 5000000 | `100000` | sí | Filas como máximo por tabla interna. |
+| `CM_TABLES__IMPORT_MAX_BYTES` | entero, ≥ 1024 | `20971520` | sí | Tamaño máximo de un fichero a importar. |
 
 ## Planificador y workers
 
@@ -363,17 +386,19 @@ Variables `CM_WORKER__*`.
 
 Planificador y workers que ejecutan las consultas (Dramatiq sobre Redis).
 
-| Variable | Tipo | Por defecto | Descripción |
-| --- | --- | --- | --- |
-| `CM_WORKER__TIMEZONE` | texto | `Europe/Madrid` | Zona horaria por defecto de las planificaciones. |
-| `CM_WORKER__THREADS` | entero, ≥ 1 y ≤ 64 | `2` | Hilos por proceso worker. |
-| `CM_WORKER__MAX_RETRIES` | entero, ≥ 0 y ≤ 20 | `3` | Reintentos por defecto si falla la fuente. |
-| `CM_WORKER__MIN_BACKOFF_SECONDS` | entero, ≥ 1 | `30` | Espera antes del 1.er reintento. |
-| `CM_WORKER__MAX_BACKOFF_SECONDS` | entero, ≥ 1 | `900` | Espera máxima entre reintentos. |
-| `CM_WORKER__BUSY_RETRY_SECONDS` | entero, ≥ 1 | `15` | Espera si la conexión ya tiene el máximo de consultas. |
-| `CM_WORKER__SYNC_SECONDS` | entero, ≥ 5 | `30` | Cada cuánto lee el planificador los cambios de planificación. |
-| `CM_WORKER__LOCK_SECONDS` | entero, ≥ 10 | `60` | Validez del cerrojo del planificador (instancia única). |
-| `CM_WORKER__QUEUE` | texto | `consultas` | Cola de Redis (una distinta por instalación si comparten Redis). |
+Las marcadas con «sí» en *Administración* se gestionan en *Administración → Configuración*: la variable solo da el valor inicial, que se copia a la BBDD en el primer arranque (ver [Configuración desde la administración](#configuración-desde-la-administración)).
+
+| Variable | Tipo | Por defecto | Administración | Descripción |
+| --- | --- | --- | --- | --- |
+| `CM_WORKER__TIMEZONE` | texto | `Europe/Madrid` | sí | Zona horaria por defecto de las planificaciones. |
+| `CM_WORKER__THREADS` | entero, ≥ 1 y ≤ 64 | `2` | no | Hilos por proceso worker. |
+| `CM_WORKER__MAX_RETRIES` | entero, ≥ 0 y ≤ 20 | `3` | sí | Reintentos por defecto si falla la fuente. |
+| `CM_WORKER__MIN_BACKOFF_SECONDS` | entero, ≥ 1 | `30` | sí | Espera antes del 1.er reintento. |
+| `CM_WORKER__MAX_BACKOFF_SECONDS` | entero, ≥ 1 | `900` | sí | Espera máxima entre reintentos. |
+| `CM_WORKER__BUSY_RETRY_SECONDS` | entero, ≥ 1 | `15` | sí | Espera si la conexión ya tiene el máximo de consultas. |
+| `CM_WORKER__SYNC_SECONDS` | entero, ≥ 5 | `30` | no | Cada cuánto lee el planificador los cambios de planificación. |
+| `CM_WORKER__LOCK_SECONDS` | entero, ≥ 10 | `60` | no | Validez del cerrojo del planificador (instancia única). |
+| `CM_WORKER__QUEUE` | texto | `consultas` | no | Cola de Redis (una distinta por instalación si comparten Redis). |
 
 ## Auditoría
 
@@ -381,14 +406,16 @@ Variables `CM_AUDIT__*`.
 
 Auditoría: retención, llamadas a la API y exportación.
 
-| Variable | Tipo | Por defecto | Descripción |
-| --- | --- | --- | --- |
-| `CM_AUDIT__RETENTION_DAYS` | entero, ≥ 0 y ≤ 36500 | `365` | Días que se conservan los eventos; 0, sin purga (se guardan siempre). |
-| `CM_AUDIT__PURGE_CRON` | texto | `30 3 * * *` | Cuándo purga el planificador los eventos antiguos (cron, zona del worker). |
-| `CM_AUDIT__API_CALLS` | `true` · `false` | `true` | Registrar cada llamada a la API hecha con un token. |
-| `CM_AUDIT__EXPORT_MAX_ROWS` | entero, ≥ 1 y ≤ 1000000 | `100000` | Eventos como máximo por exportación. |
-| `CM_AUDIT__DATASET_DAYS` | entero, ≥ 1 y ≤ 3660 | `90` | Días de eventos en el dataset de uso. |
-| `CM_AUDIT__DATASET_CRON` | texto | `*/15 * * * *` | Cuándo regenera el planificador el dataset de uso (cron, zona del worker). |
+Las marcadas con «sí» en *Administración* se gestionan en *Administración → Configuración*: la variable solo da el valor inicial, que se copia a la BBDD en el primer arranque (ver [Configuración desde la administración](#configuración-desde-la-administración)).
+
+| Variable | Tipo | Por defecto | Administración | Descripción |
+| --- | --- | --- | --- | --- |
+| `CM_AUDIT__RETENTION_DAYS` | entero, ≥ 0 y ≤ 36500 | `365` | sí | Días que se conservan los eventos; 0, sin purga (se guardan siempre). |
+| `CM_AUDIT__PURGE_CRON` | texto | `30 3 * * *` | sí | Cuándo purga el planificador los eventos antiguos (cron, zona del worker). |
+| `CM_AUDIT__API_CALLS` | `true` · `false` | `true` | sí | Registrar cada llamada a la API hecha con un token. |
+| `CM_AUDIT__EXPORT_MAX_ROWS` | entero, ≥ 1 y ≤ 1000000 | `100000` | sí | Eventos como máximo por exportación. |
+| `CM_AUDIT__DATASET_DAYS` | entero, ≥ 1 y ≤ 3660 | `90` | sí | Días de eventos en el dataset de uso. |
+| `CM_AUDIT__DATASET_CRON` | texto | `*/15 * * * *` | sí | Cuándo regenera el planificador el dataset de uso (cron, zona del worker). |
 
 ## LLM
 

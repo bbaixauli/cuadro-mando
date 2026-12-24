@@ -220,6 +220,9 @@ export const es = {
       'appearance.import': 'Importación de la apariencia',
       'appearance.image_update': 'Cambio de una imagen de la apariencia',
       'appearance.image_delete': 'Borrado de una imagen de la apariencia',
+      'settings.update': 'Cambio de la configuración',
+      'settings.reset': 'Configuración por defecto',
+      'settings.seed': 'Configuración copiada del entorno',
       'db_server.delete': 'Borrado de servidor',
       'db_credential.create': 'Alta de credencial',
       'db_credential.update': 'Modificación de credencial',
@@ -1315,6 +1318,10 @@ export const es = {
     'appearance.manage': {
       label: 'Configurar la apariencia',
       help: 'Colores, logos, tipografía, pie y aviso de la pantalla de acceso.',
+    },
+    'settings.manage': {
+      label: 'Configurar la aplicación',
+      help: 'Políticas de contraseñas y sesiones, LDAP, LLM, límites y retenciones. Permite tanto como un superusuario en la práctica: dalo solo a quien administra la aplicación.',
     },
   },
   objectTypes: {

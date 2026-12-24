@@ -61,6 +61,7 @@ def system_status(request: Request, settings: SettingsDep, _: SystemAdmin) -> Sy
             redis=state.redis,
             storage=state.storage,
             box=state.secret_box,
+            env=state.settings,
         )
     )
     failed = [s.key for s in result.sections if not s.ok]

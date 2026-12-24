@@ -7,13 +7,23 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.datastructures import State
 
 from cuadro_mando.config import Settings
+from cuadro_mando.runtime_settings import SettingsProvider
+
+
+def current_settings(state: State) -> Settings:
+    """Configuración efectiva: la del entorno con la de la administración (#98)."""
+    provider: SettingsProvider | None = getattr(state, "settings_provider", None)
+    if provider is not None:
+        return provider.current()
+    settings: Settings = state.settings
+    return settings
 
 
 def get_settings(request: Request) -> Settings:
-    settings: Settings = request.app.state.settings
-    return settings
+    return current_settings(request.app.state)
 
 
 def get_session(request: Request) -> Iterator[Session]:

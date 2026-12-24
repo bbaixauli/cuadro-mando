@@ -24,6 +24,13 @@ from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
 
 from cuadro_mando.config import Settings
+from cuadro_mando.runtime_settings import EDITABLE
+
+ADMIN_NOTE = (
+    "Las marcadas con «sí» en *Administración* se gestionan en *Administración → Configuración*: "
+    "la variable solo da el valor inicial, que se copia a la BBDD en el primer arranque (ver "
+    "[Configuración desde la administración](#configuración-desde-la-administración))."
+)
 
 START = "<!-- inicio:referencia (generado: no editar a mano) -->"
 END = "<!-- fin:referencia -->"
@@ -159,14 +166,24 @@ def _doc(model: type[BaseModel]) -> str:
     return doc.replace("``", "`")
 
 
-def _table(model: type[BaseModel], prefix: str) -> list[str]:
-    lines = ["| Variable | Tipo | Por defecto | Descripción |", "| --- | --- | --- | --- |"]
+def _table(
+    model: type[BaseModel], prefix: str, editable: tuple[str, ...] | None = None
+) -> list[str]:
+    """Tabla de variables; con ``editable``, la columna de las que se gestionan en la pantalla."""
+    if editable is None:
+        lines = ["| Variable | Tipo | Por defecto | Descripción |", "| --- | --- | --- | --- |"]
+    else:
+        lines = [
+            "| Variable | Tipo | Por defecto | Administración | Descripción |",
+            "| --- | --- | --- | --- | --- |",
+        ]
     for name, field in model.model_fields.items():
         if _is_section(field):
             continue
+        admin = "" if editable is None else ("sí | " if name in editable else "no | ")
         lines.append(
             f"| `{_env(prefix, name)}` | {_cell(_type(field))} | {_cell(_default(field))} "
-            f"| {_cell(field.description or '')} |"
+            f"| {admin}{_cell(field.description or '')} |"
         )
     return lines
 
@@ -202,7 +219,10 @@ def reference_markdown() -> str:
         doc = _doc(model)
         if doc and doc.rstrip(".") != title:
             out += [doc, ""]
-        out += [*_table(model, prefix), ""]
+        editable = EDITABLE.get(name)
+        if editable:
+            out += [ADMIN_NOTE, ""]
+        out += [*_table(model, prefix, editable), ""]
     out += [
         "## Variables de las imágenes",
         "",

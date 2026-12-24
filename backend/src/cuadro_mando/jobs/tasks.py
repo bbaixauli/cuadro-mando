@@ -58,6 +58,7 @@ from cuadro_mando.db.models import (
     SnapshotStatus,
 )
 from cuadro_mando.db.types import utcnow
+from cuadro_mando.runtime_settings import SettingsProvider
 
 log = structlog.get_logger(__name__)
 
@@ -92,6 +93,13 @@ class WorkerContext:
     _storage: Storage | None = None
     _pools: PoolRegistry | None = None
     _box: SecretBox | None = None
+    acquire_timeout: float | None = None
+    """Espera por una conexión libre de la administración; ``None``, la del entorno."""
+
+    def set_acquire_timeout(self, seconds: float) -> None:
+        self.acquire_timeout = seconds
+        if self._pools is not None:
+            self._pools.set_acquire_timeout(seconds)
 
     def _init(self) -> None:
         with self._lock:
@@ -101,7 +109,9 @@ class WorkerContext:
             self._sessions = session_factory(self._engine)
             self._storage = storage_from_settings(self.settings.storage)
             self._pools = PoolRegistry(
-                acquire_timeout=self.settings.connections.pool_acquire_timeout_seconds,
+                acquire_timeout=self.acquire_timeout
+                if self.acquire_timeout is not None
+                else self.settings.connections.pool_acquire_timeout_seconds,
                 idle_seconds=self.settings.connections.pool_idle_seconds,
             )
             self._box = SecretBox.from_settings(self.settings.secrets)
@@ -141,14 +151,23 @@ class WorkerContext:
 class Jobs:
     """Broker de Dramatiq y actores de la aplicación."""
 
-    def __init__(self, settings: Settings, *, context: WorkerContext | None = None) -> None:
-        self.settings = settings
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        context: WorkerContext | None = None,
+        provider: SettingsProvider | None = None,
+    ) -> None:
         url = settings.redis.url.get_secret_value()
         self.redis = redis.Redis.from_url(url, socket_timeout=10, socket_connect_timeout=5)
         self.broker = RedisBroker(client=self.redis)
         self.broker.add_middleware(CurrentMessage())
         self.limiter_backend = RedisBackend(client=self.redis)
         self.context = context or WorkerContext(settings)
+        # La configuración de la administración (#98): la de la API, o una propia en el worker y
+        # el planificador, que lee la BBDD con las sesiones del contexto.
+        self.provider = provider or SettingsProvider(settings, self.context.session)
+        self.provider.on_change(self._apply_runtime)
         cfg = settings.worker
         self.run_query = dramatiq.Actor(
             self._run_query,
@@ -175,6 +194,23 @@ class Jobs:
             options={"max_retries": 0, "time_limit": ACTOR_TIME_LIMIT_MS},
         )
 
+    @property
+    def settings(self) -> Settings:
+        """Configuración efectiva (entorno + administración), al día."""
+        return self.provider.current()
+
+    def _apply_runtime(self, settings: Settings) -> None:
+        self.context.set_acquire_timeout(settings.connections.pool_acquire_timeout_seconds)
+
+    def _retry_options(self, max_retries: int | None) -> dict[str, Any]:
+        """Reintentos del mensaje con la configuración actual (no la del arranque del actor)."""
+        cfg = self.settings.worker
+        return {
+            "max_retries": cfg.max_retries if max_retries is None else max_retries,
+            "min_backoff": cfg.min_backoff_seconds * 1000,
+            "max_backoff": cfg.max_backoff_seconds * 1000,
+        }
+
     # --- Encolar --------------------------------------------------------------------------------
 
     def enqueue_export(self, export_id: int) -> None:
@@ -190,9 +226,7 @@ class Jobs:
         values: dict[str, Any] | None = None,
     ) -> None:
         """Encola la ejecución del snapshot ``snapshot_id`` (ya creado «en cola»)."""
-        options: dict[str, Any] = {}
-        if max_retries is not None:
-            options["max_retries"] = max_retries
+        options = self._retry_options(max_retries)
         self.run_query.send_with_options(
             args=(query_id, snapshot_id),
             kwargs={"values": values},

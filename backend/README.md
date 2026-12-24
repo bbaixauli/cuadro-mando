@@ -53,6 +53,36 @@ Variables de entorno con prefijo `CM_` (anidadas con `__`); también se lee un f
 están en la [referencia de configuración](../docs/configuracion.md), que se genera desde
 `config.py` (`make docs-config`): al añadir o cambiar un ajuste, ponle `description=` y regenérala.
 
+### Configuración desde la administración
+
+Las políticas y los límites se cambian sin reiniciar (`cuadro_mando/runtime_settings.py`, #98;
+diseño en el [plan](../docs/plan-administracion.md)):
+
+- **Qué es editable**: `EDITABLE` lista los campos de cada grupo (`auth`, `connections`,
+  `datasets`, `tables`, `worker` y `audit`). Lo demás se queda en el entorno.
+- **Almacenamiento**: una fila `settings.<grupo>` de `app_config` con los valores fijados. Sin fila,
+  el grupo sale del entorno. Con fila, cada campo editable sale de ella o de su valor por defecto,
+  y lo no editable sigue saliendo del entorno.
+- **Copia inicial**: `cuadro-mando-db upgrade` crea la fila de cada grupo que no la tiene con las
+  variables editables del entorno (`seed`) y lo audita como `settings.seed`. Las variables que
+  sigan en el entorno con otro valor se ignoran y se avisa (`ignored_env`): en el log al arrancar,
+  en *Estado del sistema* (apartado *Configuración*) y en `cuadro-mando-diag`.
+- **Validación**: el grupo completo con el modelo de `config.py`, más zona horaria, cron, esperas
+  de reintento y filas de la vista previa. No se guarda una combinación inválida.
+- **En cada proceso**: `SettingsProvider` combina el entorno con las filas y guarda el resultado
+  10 s. `SettingsDep` y `Jobs.settings` lo usan, así que la API, el worker y el planificador
+  aplican los cambios sin reiniciar. Lo que se construye al arrancar se actualiza al cambiar:
+  espera de los pools, caché de esquemas, opciones de reintento de cada mensaje y trabajos del
+  planificador (purga de la auditoría y dataset de uso).
+- **API** (`/api/v1/settings`, permiso `settings.manage`):
+  - `GET`: cada grupo con el valor efectivo, el valor por defecto, el origen (`default`, `env` o
+    `admin`), si se ignora la variable del entorno y el tipo y los límites de cada campo;
+  - `PUT /{grupo}` con `values` (los que se fijan) y `reset` (los que vuelven al valor por defecto).
+    Si algo no vale, 422 `invalid_settings` con los campos en `detail`;
+  - `DELETE /{grupo}`: todo el grupo al valor por defecto (no al del entorno).
+- **Auditoría**: `settings.update` y `settings.reset` con el grupo y cada campo con su valor
+  anterior y el nuevo.
+
 ## Autenticación
 
 - Sesiones guardadas en la BBDD interna. La cookie `cm_session` (httpOnly, SameSite=Lax) lleva un
@@ -654,6 +684,7 @@ a la vez, en paralelo y por apartados independientes:
 | BBDD interna | Conexión y que las migraciones estén al día |
 | Almacenamiento | Escritura y lectura de un fichero de prueba; espacio libre (aviso con menos de 1 GB o del 5 %) |
 | Cifrado de credenciales | Clave maestra configurada, credenciales que no se pueden descifrar o pendientes de rotar |
+| Configuración | Valores fijados en la administración, grupos aún sin copiar del entorno y variables del entorno que se ignoran (aviso) |
 | Redis | Conexión, versión, memoria y `maxmemory-policy` (aviso si puede descartar trabajos) |
 | Workers y planificador | Latidos en Redis y trabajos en cola; error si no hay workers, o si no hay planificador y hay consultas planificadas |
 | LDAP y LLM | Los mismos pasos que «Probar LDAP» (sin usuario) y «Probar LLM», si están activados |

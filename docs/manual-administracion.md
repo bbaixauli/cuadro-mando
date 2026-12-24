@@ -75,6 +75,7 @@ Los permisos se dan a **roles** y los roles a usuarios. Hay dos clases de permis
 | Gestionar tablas internas | Crear tablas internas y modificar su estructura |
 | Ver auditoría | Consultar la auditoría y el cuadro de uso |
 | Configurar la apariencia | Colores, logos, tipografía, pie y aviso de la pantalla de acceso |
+| Configurar la aplicación | Políticas de contraseñas y sesiones, límites, retenciones, planificador y auditoría, sin reiniciar. En la práctica es casi como ser superusuario: dalo solo a quien administra la aplicación |
 
 **Sobre cada objeto** (consultas, datasets, tablas internas y cuadros de mando), desde el diálogo
 *Compartir* del propio objeto:
@@ -406,6 +407,7 @@ Lo ven quienes tienen *Ver auditoría* y se puede compartir con otros roles.
 | BBDD interna | Conexión y migraciones al día |
 | Almacenamiento | Escritura y lectura; espacio libre |
 | Cifrado de credenciales | Clave maestra; credenciales que no se pueden descifrar o pendientes de rotar |
+| Configuración | Valores fijados en la administración y variables del entorno que ya no mandan |
 | Redis | Conexión, memoria y política de expulsión |
 | Workers y planificador | Que están vivos y los trabajos en cola |
 | LDAP y LLM | Los mismos pasos que *Probar LDAP* y *Probar LLM* |

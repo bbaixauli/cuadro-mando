@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import partial
 
 import redis
 import sqlalchemy as sa
@@ -29,6 +30,7 @@ from cuadro_mando.db.engine import engine_from_settings, session_factory
 from cuadro_mando.diagnostics.config import log_config_issues
 from cuadro_mando.jobs.tasks import Jobs
 from cuadro_mando.logging_config import configure_logging
+from cuadro_mando.runtime_settings import SettingsProvider
 from cuadro_mando.schema_cache import SchemaCache
 
 log = structlog.get_logger(__name__)
@@ -46,6 +48,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         app.state.engine = engine
         app.state.session_factory = session_factory(engine)
+        provider = SettingsProvider(settings, app.state.session_factory)
+        app.state.settings_provider = provider
         if settings.auth.initial_admin_password is not None:
             ensure_initial_admin(app.state.session_factory, settings.auth)
         app.state.redis = redis_client
@@ -53,7 +57,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             redis_client, settings.connections.schema_cache_seconds
         )
         app.state.storage = storage_from_settings(settings.storage)
-        app.state.jobs = Jobs(settings)
+        app.state.jobs = Jobs(settings, provider=provider)
+        provider.on_change(partial(_apply_runtime, app))
 
         def check_database() -> None:
             with engine.connect() as conn:
@@ -65,7 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         checks: dict[str, HealthCheck] = {"database": check_database, "redis": check_redis}
         app.state.health_checks = checks
         log.info("arranque", version=cuadro_mando.__version__, environment=settings.environment)
-        log_config_issues(settings)
+        log_config_issues(provider.current(), env=settings, stored=provider.stored)
         try:
             yield
         finally:
@@ -103,6 +108,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(v1.router)
     return app
+
+
+def _apply_runtime(app: FastAPI, settings: Settings) -> None:
+    """Lo que se construyó al arrancar sigue a la configuración de la administración."""
+    app.state.pools.set_acquire_timeout(settings.connections.pool_acquire_timeout_seconds)
+    app.state.schema_cache.ttl_seconds = settings.connections.schema_cache_seconds
 
 
 def run() -> None:

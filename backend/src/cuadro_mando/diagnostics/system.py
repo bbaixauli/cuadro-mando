@@ -26,6 +26,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from cuadro_mando import runtime_settings
 from cuadro_mando.config import Settings, StorageBackend
 from cuadro_mando.connections import PASSWORD_PURPOSE, connection_params
 from cuadro_mando.connectors import ConnectionParams
@@ -98,6 +99,8 @@ class SystemDeps:
     storage: Storage | None = None
     """``None``: se crea al comprobarlo (así la CLI muestra el error de configuración)."""
     box: SecretBox | None = None
+    env: Settings | None = None
+    """La configuración del entorno, para avisar de las variables que ya no mandan (#98)."""
 
     def get_storage(self) -> Storage:
         return self.storage or storage_from_settings(self.settings.storage)
@@ -111,6 +114,31 @@ class SystemDeps:
 
 
 # --- Aplicación ----------------------------------------------------------------------------
+
+
+def _settings(deps: SystemDeps) -> Section:
+    d = Diagnosis(Kind.NETWORK)
+
+    def check() -> Done:
+        with deps.sessions() as db:
+            stored = runtime_settings.load(db)
+        fixed = sum(len(values) for values in stored.values())
+        ignored = runtime_settings.ignored_env(deps.env or deps.settings, stored)
+        pending = [g for g in runtime_settings.EDITABLE if g not in stored]
+        message = f"{fixed} valores fijados en la administración."
+        if pending:
+            message += f" Sin copiar aún del entorno: {', '.join(pending)}."
+        warning = None
+        if ignored:
+            names = ", ".join(i.variable for i in ignored)
+            warning = (
+                f"Están en el entorno, pero manda la administración: {names}. Cámbialos en "
+                "Administración → Configuración y quítalos del entorno."
+            )
+        return Done(message, warning=warning)
+
+    d.run("admin", "Configuración de la administración", check)
+    return Section("settings", "Configuración", Group.APP, d.steps)
 
 
 def _database(deps: SystemDeps) -> Section:
@@ -368,6 +396,7 @@ def diagnose_system(deps: SystemDeps, only: set[str] | None = None) -> SystemSta
         ("database", "BBDD interna", Group.APP, lambda: _database(deps)),
         ("storage", "Almacenamiento de datasets", Group.APP, lambda: _storage(deps)),
         ("secrets", "Cifrado de credenciales", Group.APP, lambda: _secrets(deps)),
+        ("settings", "Configuración", Group.APP, lambda: _settings(deps)),
         ("redis", "Redis", Group.APP, lambda: _redis(deps)),
         ("processes", "Workers y planificador", Group.APP, lambda: _processes(deps)),
         ("ldap", "LDAP", Group.INTEGRATIONS, lambda: _ldap(deps)),

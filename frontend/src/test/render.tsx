@@ -91,6 +91,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   'tables.manage',
   'audit.view',
   'appearance.manage',
+  'settings.manage',
 ]
 
 /**

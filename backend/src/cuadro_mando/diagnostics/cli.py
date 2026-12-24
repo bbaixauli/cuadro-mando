@@ -24,6 +24,8 @@ from typing import Any, TextIO
 
 import redis
 from pydantic import ValidationError
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 from cuadro_mando.config import Settings
 from cuadro_mando.db.engine import engine_from_settings
@@ -32,11 +34,14 @@ from cuadro_mando.diagnostics.catalog import catalog_markdown
 from cuadro_mando.diagnostics.config import ConfigIssue, Level, config_issues
 from cuadro_mando.diagnostics.ldap import diagnose_ldap
 from cuadro_mando.diagnostics.system import SOURCES, Group, Section, SystemDeps, diagnose_system
+from cuadro_mando.runtime_settings import Stored, effective
+from cuadro_mando.runtime_settings import load as load_stored
 
 SECTIONS = [
     "database",
     "storage",
     "secrets",
+    "settings",
     "redis",
     "processes",
     "ldap",
@@ -164,6 +169,15 @@ def _as_json(sections: list[Section], issues: list[ConfigIssue], ok: bool) -> di
     }
 
 
+def _stored(engine: Engine) -> Stored:
+    """La configuración de la administración; vacía si no se puede leer (lo dirá la BBDD)."""
+    try:
+        with Session(engine) as db:
+            return load_stored(db)
+    except Exception:
+        return {}
+
+
 def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
     out = out or sys.stdout
     args = _parser().parse_args(argv)
@@ -180,8 +194,10 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
     client = redis.Redis.from_url(
         settings.redis.url.get_secret_value(), socket_timeout=5, socket_connect_timeout=5
     )
+    env, stored = settings, _stored(engine)
+    settings = effective(env, stored)
     try:
-        status = diagnose_system(SystemDeps(settings, engine, client), only)
+        status = diagnose_system(SystemDeps(settings, engine, client, env=env), only)
     finally:
         client.close()
         engine.dispose()
@@ -193,7 +209,7 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
         user_steps = diagnose_ldap(settings.ldap, args.ldap_user, password).diagnosis.steps
         user_section = Section("ldap", f"LDAP ({args.ldap_user})", Group.INTEGRATIONS, user_steps)
         sections = [s for s in sections if s.key != "ldap"] + [user_section]
-    issues = config_issues(settings)
+    issues = config_issues(settings, env=env, stored=stored)
     ok = all(s.ok for s in sections)
 
     if args.json:
