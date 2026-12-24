@@ -73,6 +73,7 @@ Los permisos se dan a **roles** y los roles a usuarios. Hay dos clases de permis
 | Crear cuadros de mando | Diseñar cuadros de mando nuevos |
 | Gestionar tablas internas | Crear tablas internas y modificar su estructura |
 | Ver auditoría | Consultar la auditoría y el cuadro de uso |
+| Configurar la apariencia | Colores, logos, tipografía, pie y aviso de la pantalla de acceso |
 
 **Sobre cada objeto** (consultas, datasets, tablas internas y cuadros de mando), desde el diálogo
 *Compartir* del propio objeto:

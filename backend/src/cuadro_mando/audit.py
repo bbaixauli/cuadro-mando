@@ -90,6 +90,11 @@ class AuditAction(StrEnum):
     AUDIT_PURGE = "audit.purge"
     LLM_REQUEST = "llm.request"
     LDAP_TEST = "ldap.test"
+    APPEARANCE_UPDATE = "appearance.update"
+    APPEARANCE_RESET = "appearance.reset"
+    APPEARANCE_IMPORT = "appearance.import"
+    APPEARANCE_IMAGE_UPDATE = "appearance.image_update"
+    APPEARANCE_IMAGE_DELETE = "appearance.image_delete"
 
 
 class AuditResult(StrEnum):

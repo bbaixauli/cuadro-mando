@@ -36,6 +36,8 @@ class Permission(StrEnum):
     """Crear y modificar tablas internas."""
     AUDIT_VIEW = "audit.view"
     """Consultar la auditoría y el uso."""
+    APPEARANCE_MANAGE = "appearance.manage"
+    """Configurar la apariencia: colores, logos, tipografía, pie y aviso de acceso."""
 
 
 class ObjectType(StrEnum):

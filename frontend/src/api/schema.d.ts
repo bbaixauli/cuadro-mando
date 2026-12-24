@@ -55,6 +55,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Apariencia de la aplicación
+         * @description Pública (la necesita la pantalla de acceso). Devuelve `ETag`: con `If-None-Match` responde 304 si no ha cambiado.
+         */
+        get: operations["get_appearance_api_v1_appearance_get"];
+        /**
+         * Guardar la apariencia
+         * @description Sustituye la configuración (los campos que faltan toman su valor por defecto). Rechaza con 422 `insufficient_contrast` los colores sin el contraste de WCAG 2.1 AA, con la lista de pares en `detail`.
+         */
+        put: operations["put_appearance_api_v1_appearance_put"];
+        post?: never;
+        /**
+         * Restaurar la apariencia por defecto
+         * @description Vuelve a los valores por defecto. Las imágenes se conservan.
+         */
+        delete: operations["reset_appearance_api_v1_appearance_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appearance/images/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Imagen de la apariencia
+         * @description Pública. Logo para fondo claro, logo en negativo o favicon.
+         */
+        get: operations["get_image_api_v1_appearance_images__kind__get"];
+        /**
+         * Cambiar una imagen
+         * @description SVG, PNG o WebP (el favicon, SVG o PNG) de hasta 256 KB. El tipo se deduce del contenido. Un SVG con scripts o manejadores de eventos se rechaza.
+         */
+        put: operations["put_image_api_v1_appearance_images__kind__put"];
+        post?: never;
+        /** Quitar una imagen */
+        delete: operations["delete_image_api_v1_appearance_images__kind__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appearance/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exportar la apariencia
+         * @description La configuración y sus imágenes, en un JSON que se importa en otra instalación.
+         */
+        get: operations["export_appearance_api_v1_appearance_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appearance/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Importar la apariencia
+         * @description El JSON de `export` o solo la configuración (sin `images`, las imágenes no cambian). Se valida todo antes de guardar nada: contraste e imágenes.
+         */
+        post: operations["import_appearance_api_v1_appearance_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1867,10 +1960,309 @@ export interface components {
             skipped: string[];
         };
         /**
+         * Appearance
+         * @description Configuración de la apariencia. Los campos que faltan toman el valor por defecto.
+         */
+        Appearance: {
+            /**
+             * App Name
+             * @default Cuadro de mando
+             */
+            app_name: string;
+            /**
+             * Subtitle
+             * @default Cuadros de mando y explotación de información
+             */
+            subtitle: string | null;
+            /**
+             * Organization
+             * @description Para el título de la pestaña (página, aplicación y organización).
+             */
+            organization?: string | null;
+            /**
+             * Header
+             * @description Cabecera clara o con el color de marca y el logo en negativo.
+             * @default light
+             * @enum {string}
+             */
+            header: "light" | "brand";
+            /**
+             * Color Scheme
+             * @description Claro u oscuro según el sistema, o solo claro.
+             * @default auto
+             * @enum {string}
+             */
+            color_scheme: "auto" | "light";
+            /**
+             * Font Family
+             * @default system-ui, -apple-system, "Segoe UI", Roboto, sans-serif
+             */
+            font_family: string;
+            /**
+             * Font Family Mono
+             * @default ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace
+             */
+            font_family_mono: string;
+            /**
+             * @default {
+             *       "controls": 4,
+             *       "cards": 8
+             *     }
+             */
+            radius: components["schemas"]["Radius"];
+            /**
+             * @default {
+             *       "light": {
+             *         "aviso": "#8a5a00",
+             *         "borde-control": "#868e96",
+             *         "enlace": "#1864ab",
+             *         "error": "#b3261e",
+             *         "exito": "#1e6b3a",
+             *         "foco": "#005fcc",
+             *         "fondo": "#ffffff",
+             *         "fondo-alt": "#f8f9fa",
+             *         "info": "#0b5c8a",
+             *         "marca": "#1971c2",
+             *         "marca-oscuro": "#1864ab",
+             *         "marca-suave": "#e7f5ff",
+             *         "texto": "#212529",
+             *         "texto-secundario": "#5c636a"
+             *       },
+             *       "dark": {
+             *         "aviso": "#ffd43b",
+             *         "borde-control": "#6b7078",
+             *         "enlace": "#74c0fc",
+             *         "error": "#ff8787",
+             *         "exito": "#69db7c",
+             *         "foco": "#74c0fc",
+             *         "fondo": "#1a1b1e",
+             *         "fondo-alt": "#242424",
+             *         "info": "#66d9e8",
+             *         "marca": "#4dabf7",
+             *         "marca-oscuro": "#74c0fc",
+             *         "marca-suave": "#1c3a55",
+             *         "texto": "#e9ecef",
+             *         "texto-secundario": "#a6a7ab"
+             *       }
+             *     }
+             */
+            colors: components["schemas"]["Colors"];
+            /** @default {} */
+            footer: components["schemas"]["Footer"];
+            /**
+             * Login Notice
+             * @description Aviso de la pantalla de acceso.
+             */
+            login_notice?: string | null;
+        };
+        /**
+         * AppearanceExport
+         * @description Configuración con sus imágenes, para copiarla a otra instalación.
+         */
+        AppearanceExport: {
+            /**
+             * App Name
+             * @default Cuadro de mando
+             */
+            app_name: string;
+            /**
+             * Subtitle
+             * @default Cuadros de mando y explotación de información
+             */
+            subtitle: string | null;
+            /**
+             * Organization
+             * @description Para el título de la pestaña (página, aplicación y organización).
+             */
+            organization?: string | null;
+            /**
+             * Header
+             * @description Cabecera clara o con el color de marca y el logo en negativo.
+             * @default light
+             * @enum {string}
+             */
+            header: "light" | "brand";
+            /**
+             * Color Scheme
+             * @description Claro u oscuro según el sistema, o solo claro.
+             * @default auto
+             * @enum {string}
+             */
+            color_scheme: "auto" | "light";
+            /**
+             * Font Family
+             * @default system-ui, -apple-system, "Segoe UI", Roboto, sans-serif
+             */
+            font_family: string;
+            /**
+             * Font Family Mono
+             * @default ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace
+             */
+            font_family_mono: string;
+            /**
+             * @default {
+             *       "controls": 4,
+             *       "cards": 8
+             *     }
+             */
+            radius: components["schemas"]["Radius"];
+            /**
+             * @default {
+             *       "light": {
+             *         "aviso": "#8a5a00",
+             *         "borde-control": "#868e96",
+             *         "enlace": "#1864ab",
+             *         "error": "#b3261e",
+             *         "exito": "#1e6b3a",
+             *         "foco": "#005fcc",
+             *         "fondo": "#ffffff",
+             *         "fondo-alt": "#f8f9fa",
+             *         "info": "#0b5c8a",
+             *         "marca": "#1971c2",
+             *         "marca-oscuro": "#1864ab",
+             *         "marca-suave": "#e7f5ff",
+             *         "texto": "#212529",
+             *         "texto-secundario": "#5c636a"
+             *       },
+             *       "dark": {
+             *         "aviso": "#ffd43b",
+             *         "borde-control": "#6b7078",
+             *         "enlace": "#74c0fc",
+             *         "error": "#ff8787",
+             *         "exito": "#69db7c",
+             *         "foco": "#74c0fc",
+             *         "fondo": "#1a1b1e",
+             *         "fondo-alt": "#242424",
+             *         "info": "#66d9e8",
+             *         "marca": "#4dabf7",
+             *         "marca-oscuro": "#74c0fc",
+             *         "marca-suave": "#1c3a55",
+             *         "texto": "#e9ecef",
+             *         "texto-secundario": "#a6a7ab"
+             *       }
+             *     }
+             */
+            colors: components["schemas"]["Colors"];
+            /** @default {} */
+            footer: components["schemas"]["Footer"];
+            /**
+             * Login Notice
+             * @description Aviso de la pantalla de acceso.
+             */
+            login_notice?: string | null;
+            /**
+             * Images
+             * @description Imágenes que se cambian (null: se quita). Sin la clave, no se tocan.
+             */
+            images?: {
+                [key: string]: components["schemas"]["ImageData"] | null;
+            } | null;
+        };
+        /** AppearanceOut */
+        AppearanceOut: {
+            /**
+             * App Name
+             * @default Cuadro de mando
+             */
+            app_name: string;
+            /**
+             * Subtitle
+             * @default Cuadros de mando y explotación de información
+             */
+            subtitle: string | null;
+            /**
+             * Organization
+             * @description Para el título de la pestaña (página, aplicación y organización).
+             */
+            organization?: string | null;
+            /**
+             * Header
+             * @description Cabecera clara o con el color de marca y el logo en negativo.
+             * @default light
+             * @enum {string}
+             */
+            header: "light" | "brand";
+            /**
+             * Color Scheme
+             * @description Claro u oscuro según el sistema, o solo claro.
+             * @default auto
+             * @enum {string}
+             */
+            color_scheme: "auto" | "light";
+            /**
+             * Font Family
+             * @default system-ui, -apple-system, "Segoe UI", Roboto, sans-serif
+             */
+            font_family: string;
+            /**
+             * Font Family Mono
+             * @default ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace
+             */
+            font_family_mono: string;
+            /**
+             * @default {
+             *       "controls": 4,
+             *       "cards": 8
+             *     }
+             */
+            radius: components["schemas"]["Radius"];
+            /**
+             * @default {
+             *       "light": {
+             *         "aviso": "#8a5a00",
+             *         "borde-control": "#868e96",
+             *         "enlace": "#1864ab",
+             *         "error": "#b3261e",
+             *         "exito": "#1e6b3a",
+             *         "foco": "#005fcc",
+             *         "fondo": "#ffffff",
+             *         "fondo-alt": "#f8f9fa",
+             *         "info": "#0b5c8a",
+             *         "marca": "#1971c2",
+             *         "marca-oscuro": "#1864ab",
+             *         "marca-suave": "#e7f5ff",
+             *         "texto": "#212529",
+             *         "texto-secundario": "#5c636a"
+             *       },
+             *       "dark": {
+             *         "aviso": "#ffd43b",
+             *         "borde-control": "#6b7078",
+             *         "enlace": "#74c0fc",
+             *         "error": "#ff8787",
+             *         "exito": "#69db7c",
+             *         "foco": "#74c0fc",
+             *         "fondo": "#1a1b1e",
+             *         "fondo-alt": "#242424",
+             *         "info": "#66d9e8",
+             *         "marca": "#4dabf7",
+             *         "marca-oscuro": "#74c0fc",
+             *         "marca-suave": "#1c3a55",
+             *         "texto": "#e9ecef",
+             *         "texto-secundario": "#a6a7ab"
+             *       }
+             *     }
+             */
+            colors: components["schemas"]["Colors"];
+            /** @default {} */
+            footer: components["schemas"]["Footer"];
+            /**
+             * Login Notice
+             * @description Aviso de la pantalla de acceso.
+             */
+            login_notice?: string | null;
+            /**
+             * Images
+             * @description Huella SHA-256 de cada imagen (para la caché), o null si no hay.
+             */
+            images: {
+                [key: string]: string | null;
+            };
+        };
+        /**
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.restore" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "dataset.create" | "dataset.update" | "dataset.delete" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request" | "ldap.test";
+        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.restore" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "dataset.create" | "dataset.update" | "dataset.delete" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request" | "ldap.test" | "appearance.update" | "appearance.reset" | "appearance.import" | "appearance.image_update" | "appearance.image_delete";
         /** AuditCatalog */
         AuditCatalog: {
             /** Actions */
@@ -1937,6 +2329,15 @@ export interface components {
             /** @default upsert */
             mode: components["schemas"]["ImportMode"];
         };
+        /** Body_put_image_api_v1_appearance_images__kind__put */
+        Body_put_image_api_v1_appearance_images__kind__put: {
+            /**
+             * File
+             * Format: binary
+             * @description La imagen.
+             */
+            file: string;
+        };
         /**
          * Catalog
          * @description Valores posibles de los permisos, para construir formularios.
@@ -1986,6 +2387,47 @@ export interface components {
             value_column: string;
             /** Label Column */
             label_column?: string | null;
+        };
+        /** Colors */
+        Colors: {
+            /**
+             * @default {
+             *       "marca": "#1971c2",
+             *       "marca-oscuro": "#1864ab",
+             *       "enlace": "#1864ab",
+             *       "marca-suave": "#e7f5ff",
+             *       "texto": "#212529",
+             *       "texto-secundario": "#5c636a",
+             *       "borde-control": "#868e96",
+             *       "fondo": "#ffffff",
+             *       "fondo-alt": "#f8f9fa",
+             *       "foco": "#005fcc",
+             *       "error": "#b3261e",
+             *       "exito": "#1e6b3a",
+             *       "aviso": "#8a5a00",
+             *       "info": "#0b5c8a"
+             *     }
+             */
+            light: components["schemas"]["Palette"];
+            /**
+             * @default {
+             *       "marca": "#4dabf7",
+             *       "marca-oscuro": "#74c0fc",
+             *       "enlace": "#74c0fc",
+             *       "marca-suave": "#1c3a55",
+             *       "texto": "#e9ecef",
+             *       "texto-secundario": "#a6a7ab",
+             *       "borde-control": "#6b7078",
+             *       "fondo": "#1a1b1e",
+             *       "fondo-alt": "#242424",
+             *       "foco": "#74c0fc",
+             *       "error": "#ff8787",
+             *       "exito": "#69db7c",
+             *       "aviso": "#ffd43b",
+             *       "info": "#66d9e8"
+             *     }
+             */
+            dark: components["schemas"]["Palette"];
         };
         /** ColumnMeta */
         ColumnMeta: {
@@ -2862,6 +3304,26 @@ export interface components {
             /** Q */
             q?: string | null;
         };
+        /** Footer */
+        Footer: {
+            /**
+             * Unit
+             * @description Unidad responsable.
+             */
+            unit?: string | null;
+            /**
+             * Accessibility Url
+             * @description Declaración de accesibilidad.
+             */
+            accessibility_url?: string | null;
+            /**
+             * Support Text
+             * @description Canal de soporte.
+             */
+            support_text?: string | null;
+            /** Support Url */
+            support_url?: string | null;
+        };
         /** GlobalFilter */
         GlobalFilter: {
             /** Id */
@@ -2929,6 +3391,24 @@ export interface components {
                 [key: string]: components["schemas"]["CheckResult"];
             };
         };
+        /** ImageData */
+        ImageData: {
+            /**
+             * Content Type
+             * @description Informativo: el tipo real se deduce del contenido.
+             */
+            content_type: string;
+            /**
+             * Data
+             * @description Contenido en base64.
+             */
+            data: string;
+        };
+        /**
+         * ImageKind
+         * @enum {string}
+         */
+        ImageKind: "logo_light" | "logo_dark" | "favicon";
         /**
          * ImportMode
          * @enum {string}
@@ -3252,6 +3732,70 @@ export interface components {
             limit: number;
         };
         /**
+         * Palette
+         * @description Colores de un modo (claro u oscuro), con los nombres del manual de estilos.
+         */
+        Palette: {
+            /**
+             * Marca
+             * @description Cabecera de color, botón principal, elementos activos.
+             */
+            marca: string;
+            /**
+             * Marca-Oscuro
+             * @description Hover del botón principal.
+             */
+            "marca-oscuro": string;
+            /**
+             * Enlace
+             * @description Enlaces.
+             */
+            enlace: string;
+            /**
+             * Marca-Suave
+             * @description Menú activo y fila seleccionada (solo fondo).
+             */
+            "marca-suave": string;
+            /**
+             * Texto
+             * @description Texto principal.
+             */
+            texto: string;
+            /**
+             * Texto-Secundario
+             * @description Ayudas y metadatos.
+             */
+            "texto-secundario": string;
+            /**
+             * Borde-Control
+             * @description Borde de campos y casillas.
+             */
+            "borde-control": string;
+            /**
+             * Fondo
+             * @description Fondo de página.
+             */
+            fondo: string;
+            /**
+             * Fondo-Alt
+             * @description Paneles y cabecera de tabla.
+             */
+            "fondo-alt": string;
+            /**
+             * Foco
+             * @description Anillo de foco.
+             */
+            foco: string;
+            /** Error */
+            error: string;
+            /** Exito */
+            exito: string;
+            /** Aviso */
+            aviso: string;
+            /** Info */
+            info: string;
+        };
+        /**
          * ParamType
          * @enum {string}
          */
@@ -3293,7 +3837,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "users.manage" | "roles.manage" | "connections.manage" | "queries.create" | "dashboards.create" | "tables.manage" | "audit.view";
+        Permission: "users.manage" | "roles.manage" | "connections.manage" | "queries.create" | "dashboards.create" | "tables.manage" | "audit.view" | "appearance.manage";
         /**
          * PolicyOut
          * @description Seguridad de datos que se aplica al usuario actual.
@@ -3501,6 +4045,21 @@ export interface components {
             changes: string[];
             /** Current */
             current: boolean;
+        };
+        /** Radius */
+        Radius: {
+            /**
+             * Controls
+             * @description Campos y botones (px).
+             * @default 4
+             */
+            controls: number;
+            /**
+             * Cards
+             * @description Tarjetas y diálogos (px).
+             * @default 8
+             */
+            cards: number;
         };
         /**
          * RestAuth
@@ -4814,6 +5373,403 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InfoResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_appearance_api_v1_appearance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_appearance_api_v1_appearance_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Appearance"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reset_appearance_api_v1_appearance_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_image_api_v1_appearance_images__kind__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["ImageKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "image/svg+xml": unknown;
+                    "image/png": unknown;
+                    "image/webp": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_image_api_v1_appearance_images__kind__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["ImageKind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_put_image_api_v1_appearance_images__kind__put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_image_api_v1_appearance_images__kind__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["ImageKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_appearance_api_v1_appearance_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceExport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    import_appearance_api_v1_appearance_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppearanceExport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceOut"];
                 };
             };
             /** @description Bad Request */

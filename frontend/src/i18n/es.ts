@@ -211,6 +211,11 @@ export const es = {
       'db_server.update': 'Modificación de servidor',
       'db_server.test': 'Prueba de servidor',
       'ldap.test': 'Prueba de LDAP',
+      'appearance.update': 'Cambio de la apariencia',
+      'appearance.reset': 'Apariencia por defecto',
+      'appearance.import': 'Importación de la apariencia',
+      'appearance.image_update': 'Cambio de una imagen de la apariencia',
+      'appearance.image_delete': 'Borrado de una imagen de la apariencia',
       'db_server.delete': 'Borrado de servidor',
       'db_credential.create': 'Alta de credencial',
       'db_credential.update': 'Modificación de credencial',
@@ -1303,6 +1308,10 @@ export const es = {
       help: 'Crear tablas internas y modificar su estructura.',
     },
     'audit.view': { label: 'Ver auditoría', help: 'Consultar la auditoría y el uso.' },
+    'appearance.manage': {
+      label: 'Configurar la apariencia',
+      help: 'Colores, logos, tipografía, pie y aviso de la pantalla de acceso.',
+    },
   },
   objectTypes: {
     query: 'Consulta',
