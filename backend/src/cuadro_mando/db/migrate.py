@@ -62,6 +62,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     match args.command:
         case "upgrade":
             command.upgrade(cfg, args.revision)
+            if args.revision == "head":
+                _seed_settings()
         case "downgrade":
             command.downgrade(cfg, args.revision)
         case "current":
@@ -76,6 +78,35 @@ def main(argv: Sequence[str] | None = None) -> None:
             from cuadro_mando.crypto import generate_key  # noqa: PLC0415
 
             print(generate_key())  # noqa: T201
+
+
+def _seed_settings() -> None:
+    """La primera vez, copia a la BBDD la configuración editable definida en el entorno (#98)."""
+    from sqlalchemy.orm import Session  # noqa: PLC0415
+
+    from cuadro_mando import runtime_settings  # noqa: PLC0415
+    from cuadro_mando.audit import AuditAction, AuditContext, record  # noqa: PLC0415
+    from cuadro_mando.config import get_settings  # noqa: PLC0415
+    from cuadro_mando.db.engine import engine_from_settings  # noqa: PLC0415
+
+    settings = get_settings()
+    engine = engine_from_settings(settings.database)
+    try:
+        with Session(engine) as db, db.begin():
+            copied = runtime_settings.seed(db, settings)
+            if copied:
+                record(
+                    db,
+                    AuditAction.SETTINGS_SEED,
+                    AuditContext(),
+                    username="cuadro-mando-db",
+                    detail={"groups": copied},
+                )
+    finally:
+        engine.dispose()
+    for group, variables in copied.items():
+        shown = ", ".join(variables) if variables else "ninguna variable (valores por defecto)"
+        print(f"Configuración «{group}» copiada del entorno: {shown}")  # noqa: T201
 
 
 def _rotate_secrets() -> None:

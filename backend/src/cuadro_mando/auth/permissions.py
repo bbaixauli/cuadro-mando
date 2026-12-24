@@ -38,6 +38,8 @@ class Permission(StrEnum):
     """Consultar la auditoría y el uso."""
     APPEARANCE_MANAGE = "appearance.manage"
     """Configurar la apariencia: colores, logos, tipografía, pie y aviso de acceso."""
+    SETTINGS_MANAGE = "settings.manage"
+    """Configurar la aplicación: políticas, límites, LDAP y LLM (Administración → Configuración)."""
 
 
 class ObjectType(StrEnum):

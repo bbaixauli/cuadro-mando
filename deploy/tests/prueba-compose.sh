@@ -61,8 +61,13 @@ curl -fsS "$base/api/v1/info" | grep -q '"name":"cuadro-mando"'
 curl -fsS "$base/ruta/de/la/spa" | grep -q "<title>Cuadro de mando</title>"
 echo "ok"
 
+echo "==> migrate copia a la BBDD la configuración editable del entorno (la primera vez)"
+compose logs migrate | grep -q "Configuración «auth» copiada del entorno" ||
+    { echo "FALLO: migrate no copia la configuración del entorno" >&2; exit 1; }
+echo "ok"
+
 echo "==> Diagnóstico (diag) contra el stack"
-compose run --rm --no-deps -T api diag --only database storage secrets redis processes ldap llm ||
+compose run --rm --no-deps -T api diag --only database storage secrets settings redis processes ldap llm ||
     { echo "FALLO: diag encuentra errores en el stack" >&2; exit 1; }
 
 echo "==> Pruebas E2E contra $base"

@@ -95,6 +95,9 @@ class AuditAction(StrEnum):
     APPEARANCE_IMPORT = "appearance.import"
     APPEARANCE_IMAGE_UPDATE = "appearance.image_update"
     APPEARANCE_IMAGE_DELETE = "appearance.image_delete"
+    SETTINGS_UPDATE = "settings.update"
+    SETTINGS_RESET = "settings.reset"
+    SETTINGS_SEED = "settings.seed"
 
 
 class AuditResult(StrEnum):

@@ -16,6 +16,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from cuadro_mando.api.deps import current_settings
 from cuadro_mando.api.errors import error_response
 from cuadro_mando.audit import AuditAction, AuditContext, AuditObjectType, record, result_for_status
 
@@ -81,7 +82,7 @@ class RequestContextMiddleware:
 
 
 def _record_api_call(request: Request, call: dict[str, Any], status_code: int) -> None:
-    settings = request.app.state.settings
+    settings = current_settings(request.app.state)
     if not settings.audit.api_calls:
         return
     factory: sessionmaker[Session] = request.app.state.session_factory

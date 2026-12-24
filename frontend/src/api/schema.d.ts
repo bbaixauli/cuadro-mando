@@ -148,6 +148,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Configuración editable
+         * @description Cada grupo con sus valores efectivos, el valor por defecto y de dónde sale.
+         */
+        get: operations["list_settings_api_v1_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambiar la configuración de un grupo
+         * @description Fija los valores de `values` y devuelve a su valor por defecto los de `reset`. Se valida el grupo completo; si algo no vale, 422 `invalid_settings` con los campos en `detail`. Los demás procesos lo aplican en 10 s como mucho.
+         */
+        put: operations["update_settings_api_v1_settings__group__put"];
+        post?: never;
+        /**
+         * Restablecer un grupo
+         * @description Todos los campos del grupo vuelven a su valor por defecto (no al del entorno).
+         */
+        delete: operations["reset_settings_api_v1_settings__group__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -2262,7 +2306,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.restore" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "dataset.create" | "dataset.update" | "dataset.delete" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request" | "ldap.test" | "appearance.update" | "appearance.reset" | "appearance.import" | "appearance.image_update" | "appearance.image_delete";
+        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.restore" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "dataset.create" | "dataset.update" | "dataset.delete" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request" | "ldap.test" | "appearance.update" | "appearance.reset" | "appearance.import" | "appearance.image_update" | "appearance.image_delete" | "settings.update" | "settings.reset" | "settings.seed";
         /** AuditCatalog */
         AuditCatalog: {
             /** Actions */
@@ -3254,6 +3298,30 @@ export interface components {
              */
             csv_delimiter: "," | ";" | "\t";
         };
+        /**
+         * FieldSpec
+         * @description Tipo y límites del valor, para el formulario.
+         */
+        FieldSpec: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "integer" | "number" | "boolean" | "string" | "choice";
+            /** Minimum */
+            minimum?: number | null;
+            /** Maximum */
+            maximum?: number | null;
+            /** Exclusive Minimum */
+            exclusive_minimum?: number | null;
+            /** Options */
+            options?: string[] | null;
+            /**
+             * Nullable
+             * @default false
+             */
+            nullable: boolean;
+        };
         /** Filter */
         Filter: {
             /** Column */
@@ -3837,7 +3905,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "users.manage" | "roles.manage" | "connections.manage" | "queries.create" | "dashboards.create" | "tables.manage" | "audit.view" | "appearance.manage";
+        Permission: "users.manage" | "roles.manage" | "connections.manage" | "queries.create" | "dashboards.create" | "tables.manage" | "audit.view" | "appearance.manage" | "settings.manage";
         /**
          * PolicyOut
          * @description Seguridad de datos que se aplica al usuario actual.
@@ -4669,6 +4737,68 @@ export interface components {
              * @default []
              */
             role_ids: number[];
+        };
+        /** SettingOut */
+        SettingOut: {
+            /** Name */
+            name: string;
+            /**
+             * Env Var
+             * @description Variable de entorno equivalente (para copiar la inicial).
+             */
+            env_var: string;
+            /** Description */
+            description: string;
+            /** Value */
+            value: unknown;
+            /** Default */
+            default: unknown;
+            /**
+             * Source
+             * @description default: valor por defecto; admin: fijado en la administración; env: del entorno (solo mientras el grupo no se ha copiado a la BBDD).
+             * @enum {string}
+             */
+            source: "default" | "env" | "admin";
+            /**
+             * Env Ignored
+             * @description La variable sigue en el entorno con otro valor, pero manda la administración.
+             */
+            env_ignored: boolean;
+            spec: components["schemas"]["FieldSpec"];
+        };
+        /**
+         * SettingsGroup
+         * @description Grupos editables (las claves de :data:`EDITABLE`).
+         * @enum {string}
+         */
+        SettingsGroup: "auth" | "connections" | "datasets" | "tables" | "worker" | "audit";
+        /** SettingsGroupOut */
+        SettingsGroupOut: {
+            group: components["schemas"]["SettingsGroup"];
+            /** Title */
+            title: string;
+            /**
+             * Stored
+             * @description Si el grupo ya está en la BBDD (copiado o cambiado).
+             */
+            stored: boolean;
+            /** Fields */
+            fields: components["schemas"]["SettingOut"][];
+        };
+        /** SettingsUpdate */
+        SettingsUpdate: {
+            /**
+             * Values
+             * @description Campos que se fijan.
+             */
+            values?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Reset
+             * @description Campos que vuelven a su valor por defecto.
+             */
+            reset?: string[];
         };
         /** ShareUpdate */
         ShareUpdate: {
@@ -5770,6 +5900,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppearanceOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_settings_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsGroupOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_settings_api_v1_settings__group__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: components["schemas"]["SettingsGroup"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsGroupOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reset_settings_api_v1_settings__group__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: components["schemas"]["SettingsGroup"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsGroupOut"];
                 };
             };
             /** @description Bad Request */

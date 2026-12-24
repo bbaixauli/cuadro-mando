@@ -242,6 +242,12 @@ planificador. Antes de actualizar:
 2. Lee las notas de la versión: alguna migración puede tardar con muchos datos (p. ej. en la
    auditoría).
 
+Al actualizar a una versión con configuración desde la administración, `migrate` copia a la BBDD
+los valores editables del `.env` (políticas, límites, retenciones…). Desde entonces se cambian en
+la aplicación y esas variables del `.env` se ignoran (se avisa en el log y en *Estado del sistema*).
+Se pueden quitar del `.env`: la [referencia](configuracion.md#configuración-desde-la-administración)
+marca cuáles son.
+
 Con imágenes de un registro (`IMAGE_PREFIX` y `TAG`), cambia `TAG` y ejecuta
 `docker compose pull && docker compose up -d --wait`.
 

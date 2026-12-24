@@ -167,6 +167,13 @@ class PoolRegistry:
             self._pools[connection_id] = pool
             return pool
 
+    def set_acquire_timeout(self, seconds: float) -> None:
+        """Cambia la espera por una conexión libre, también en los pools ya abiertos."""
+        with self._lock:
+            self.acquire_timeout = seconds
+            for pool in self._pools.values():
+                pool.acquire_timeout = seconds
+
     def discard(self, connection_id: int) -> None:
         with self._lock:
             pool = self._pools.pop(connection_id, None)

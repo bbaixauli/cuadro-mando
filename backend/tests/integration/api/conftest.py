@@ -71,6 +71,7 @@ def clean_users(migrated_engine: Engine) -> None:
         db.execute(delete(DbCredential))
         db.execute(delete(AuditEvent))  # borrado masivo: no pasa por la protección del ORM
         db.execute(delete(AppConfig).where(AppConfig.name.like("appearance%")))
+        db.execute(delete(AppConfig).where(AppConfig.name.like("settings.%")))
 
 
 @pytest.fixture

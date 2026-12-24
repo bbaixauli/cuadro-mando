@@ -637,6 +637,194 @@
         }
       }
     },
+    "/api/v1/settings": {
+      "get": {
+        "tags": [
+          "configuración"
+        ],
+        "summary": "Configuración editable",
+        "description": "Cada grupo con sus valores efectivos, el valor por defecto y de dónde sale.",
+        "operationId": "list_settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SettingsGroupOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Settings Api V1 Settings Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/{group}": {
+      "put": {
+        "tags": [
+          "configuración"
+        ],
+        "summary": "Cambiar la configuración de un grupo",
+        "description": "Fija los valores de `values` y devuelve a su valor por defecto los de `reset`. Se valida el grupo completo; si algo no vale, 422 `invalid_settings` con los campos en `detail`. Los demás procesos lo aplican en 10 s como mucho.",
+        "operationId": "update_settings_api_v1_settings__group__put",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SettingsGroup"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsGroupOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "configuración"
+        ],
+        "summary": "Restablecer un grupo",
+        "description": "Todos los campos del grupo vuelven a su valor por defecto (no al del entorno).",
+        "operationId": "reset_settings_api_v1_settings__group__delete",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SettingsGroup"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsGroupOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -13188,7 +13376,10 @@
           "appearance.reset",
           "appearance.import",
           "appearance.image_update",
-          "appearance.image_delete"
+          "appearance.image_delete",
+          "settings.update",
+          "settings.reset",
+          "settings.seed"
         ],
         "title": "AuditAction"
       },
@@ -15892,6 +16083,79 @@
         ],
         "title": "ExportRequest"
       },
+      "FieldSpec": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "integer",
+              "number",
+              "boolean",
+              "string",
+              "choice"
+            ],
+            "title": "Kind"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          },
+          "exclusive_minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclusive Minimum"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "nullable": {
+            "type": "boolean",
+            "title": "Nullable",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "FieldSpec",
+        "description": "Tipo y límites del valor, para el formulario."
+      },
       "Filter": {
         "properties": {
           "column": {
@@ -17284,7 +17548,8 @@
           "dashboards.create",
           "tables.manage",
           "audit.view",
-          "appearance.manage"
+          "appearance.manage",
+          "settings.manage"
         ],
         "title": "Permission"
       },
@@ -19796,6 +20061,123 @@
           "display_name"
         ],
         "title": "ServiceAccountCreate"
+      },
+      "SettingOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "env_var": {
+            "type": "string",
+            "title": "Env Var",
+            "description": "Variable de entorno equivalente (para copiar la inicial)."
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "value": {
+            "title": "Value"
+          },
+          "default": {
+            "title": "Default"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "default",
+              "env",
+              "admin"
+            ],
+            "title": "Source",
+            "description": "default: valor por defecto; admin: fijado en la administración; env: del entorno (solo mientras el grupo no se ha copiado a la BBDD)."
+          },
+          "env_ignored": {
+            "type": "boolean",
+            "title": "Env Ignored",
+            "description": "La variable sigue en el entorno con otro valor, pero manda la administración."
+          },
+          "spec": {
+            "$ref": "#/components/schemas/FieldSpec"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "env_var",
+          "description",
+          "value",
+          "default",
+          "source",
+          "env_ignored",
+          "spec"
+        ],
+        "title": "SettingOut"
+      },
+      "SettingsGroup": {
+        "type": "string",
+        "enum": [
+          "auth",
+          "connections",
+          "datasets",
+          "tables",
+          "worker",
+          "audit"
+        ],
+        "title": "SettingsGroup",
+        "description": "Grupos editables (las claves de :data:`EDITABLE`)."
+      },
+      "SettingsGroupOut": {
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/SettingsGroup"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "stored": {
+            "type": "boolean",
+            "title": "Stored",
+            "description": "Si el grupo ya está en la BBDD (copiado o cambiado)."
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/SettingOut"
+            },
+            "type": "array",
+            "title": "Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group",
+          "title",
+          "stored",
+          "fields"
+        ],
+        "title": "SettingsGroupOut"
+      },
+      "SettingsUpdate": {
+        "properties": {
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values",
+            "description": "Campos que se fijan."
+          },
+          "reset": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reset",
+            "description": "Campos que vuelven a su valor por defecto."
+          }
+        },
+        "type": "object",
+        "title": "SettingsUpdate"
       },
       "ShareUpdate": {
         "properties": {

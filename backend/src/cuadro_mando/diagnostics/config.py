@@ -17,6 +17,7 @@ from cuadro_mando.config import Environment, Settings
 from cuadro_mando.diagnostics import Done, StepFailed
 from cuadro_mando.diagnostics.ldap import check_config as check_ldap
 from cuadro_mando.diagnostics.llm import check_config as check_llm
+from cuadro_mando.runtime_settings import Stored, ignored_env
 
 log = structlog.get_logger(__name__)
 
@@ -35,8 +36,23 @@ class ConfigIssue:
     hint: str | None = None
 
 
-def config_issues(settings: Settings) -> list[ConfigIssue]:
-    issues: list[ConfigIssue] = []
+def config_issues(
+    settings: Settings, *, env: Settings | None = None, stored: Stored | None = None
+) -> list[ConfigIssue]:
+    """Problemas de ``settings`` (la configuración efectiva).
+
+    Con ``stored`` (la configuración de la administración) y ``env`` (la del entorno), avisa
+    también de las variables del entorno que se ignoran porque manda la administración.
+    """
+    issues: list[ConfigIssue] = [
+        ConfigIssue(
+            "settings",
+            Level.WARNING,
+            f"{ignored.variable} está en el entorno, pero manda el valor de la administración.",
+            "Cámbialo en Administración → Configuración y quita la variable del entorno.",
+        )
+        for ignored in ignored_env(env or settings, stored or {})
+    ]
     integrations: list[tuple[str, bool, Callable[[], Done]]] = [
         ("ldap", settings.ldap.enabled, lambda: check_ldap(settings.ldap)),
         ("llm", settings.llm.enabled, lambda: check_llm(settings.llm)),
@@ -83,9 +99,11 @@ def config_issues(settings: Settings) -> list[ConfigIssue]:
     return issues
 
 
-def log_config_issues(settings: Settings) -> list[ConfigIssue]:
+def log_config_issues(
+    settings: Settings, *, env: Settings | None = None, stored: Stored | None = None
+) -> list[ConfigIssue]:
     """Registra cada problema de configuración (al arrancar) y los devuelve."""
-    issues = config_issues(settings)
+    issues = config_issues(settings, env=env, stored=stored)
     for issue in issues:
         emit = log.error if issue.level == Level.ERROR else log.warning
         emit("configuracion_revisable", area=issue.area, aviso=issue.message, pista=issue.hint)

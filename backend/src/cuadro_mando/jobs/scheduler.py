@@ -53,6 +53,7 @@ class Scheduler:
     _scheduler: BackgroundScheduler | None = None
     _signatures: dict[int, tuple[str, str]] = field(default_factory=dict)
     _stop: threading.Event = field(default_factory=threading.Event)
+    _system_signature: tuple[bool, str, str, str] | None = None
 
     # --- Cerrojo ----------------------------------------------------------------------------------
 
@@ -139,28 +140,54 @@ class Scheduler:
             )
             db.commit()
 
-    def start(self) -> None:
+    def plan_system_jobs(self) -> None:
+        """Purga de la auditoría y dataset de uso, según la configuración actual.
+
+        Se llama en cada vuelta del bucle: si la administración cambia la retención, los cron o
+        la zona horaria, se vuelven a planificar sin reiniciar (#98).
+        """
+        assert self._scheduler is not None  # noqa: S101
         settings = self.jobs.settings
-        self._scheduler = BackgroundScheduler(timezone=settings.worker.timezone)
-        if settings.audit.retention_days > 0:
-            # Solo corre en la instancia activa: las demás tienen el planificador en pausa.
+        audit, timezone = settings.audit, settings.worker.timezone
+        signature = (audit.retention_days > 0, audit.purge_cron, audit.dataset_cron, timezone)
+        if signature == self._system_signature:
+            return
+        first = self._system_signature is None
+        self._system_signature = signature
+        for job_id in ("purga-auditoria", "dataset-uso"):
+            if self._scheduler.get_job(job_id) is not None:
+                self._scheduler.remove_job(job_id)
+        try:
+            if audit.retention_days > 0:
+                # Solo corre en la instancia activa: las demás tienen el planificador en pausa.
+                self._scheduler.add_job(
+                    self.purge_audit,
+                    cron_trigger(audit.purge_cron, timezone),
+                    id="purga-auditoria",
+                    coalesce=True,
+                    max_instances=1,
+                    misfire_grace_time=3600,
+                )
+            extra = {"next_run_time": dt.datetime.now(dt.UTC)} if first else {}
             self._scheduler.add_job(
-                self.purge_audit,
-                cron_trigger(settings.audit.purge_cron, settings.worker.timezone),
-                id="purga-auditoria",
+                self.refresh_usage,
+                cron_trigger(audit.dataset_cron, timezone),
+                id="dataset-uso",
                 coalesce=True,
                 max_instances=1,
-                misfire_grace_time=3600,
+                misfire_grace_time=600,
+                **extra,  # también al arrancar
             )
-        self._scheduler.add_job(
-            self.refresh_usage,
-            cron_trigger(settings.audit.dataset_cron, settings.worker.timezone),
-            id="dataset-uso",
-            coalesce=True,
-            max_instances=1,
-            misfire_grace_time=600,
-            next_run_time=dt.datetime.now(dt.UTC),  # también al arrancar
-        )
+        except ValueError as exc:
+            log.warning("planificacion_sistema_no_valida", error=str(exc))
+        if not first:
+            log.info(
+                "planificacion_sistema_cambiada", purga=audit.purge_cron, uso=audit.dataset_cron
+            )
+
+    def start(self) -> None:
+        self._scheduler = BackgroundScheduler(timezone=self.jobs.settings.worker.timezone)
+        self.plan_system_jobs()
         self._scheduler.start(paused=True)
 
     def stop(self) -> None:
@@ -180,6 +207,7 @@ class Scheduler:
         while not self._stop.is_set():
             try:
                 now_leader = self.acquire_lock()
+                self.plan_system_jobs()
                 if now_leader:
                     count = self.sync()
                     if not leader:
