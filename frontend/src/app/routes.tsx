@@ -13,6 +13,8 @@ import { RolesPage } from '../pages/admin/RolesPage'
 import { UsersPage } from '../pages/admin/UsersPage'
 import { QueriesPage } from '../pages/queries/QueriesPage'
 import { DashboardsPage } from '../pages/dashboards/DashboardsPage'
+import { CombinedEditorPage } from '../pages/combined/CombinedEditorPage'
+import { CombinedPage } from '../pages/combined/CombinedPage'
 import { TableDetailPage } from '../pages/tables/TableDetailPage'
 import { TablesPage } from '../pages/tables/TablesPage'
 import { AppLayout } from './AppLayout'
@@ -59,6 +61,16 @@ export const routes: RouteObject[] = [
       { path: 'cuadros/:id/editar', element: <LazyDashboardEditorPage /> },
       { path: 'tablas', element: <TablesPage /> },
       { path: 'tablas/:id', element: <TableDetailPage /> },
+      { path: 'combinados', element: <CombinedPage /> },
+      {
+        path: 'combinados/nuevo',
+        element: (
+          <RequireAuth permission="queries.create">
+            <CombinedEditorPage />
+          </RequireAuth>
+        ),
+      },
+      { path: 'combinados/:id', element: <CombinedEditorPage /> },
       {
         path: 'admin/usuarios',
         element: (

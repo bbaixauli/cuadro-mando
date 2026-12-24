@@ -257,6 +257,14 @@ Quien tenga un rol con regla de agregación solo ve **datos agregados**: debe ag
 agrupar y filtrar por las *columnas permitidas* y, con un *tamaño mínimo de grupo*, no ve los grupos
 con menos filas. Con varios roles se aplica lo más permisivo.
 
+### Datasets combinados
+
+Un dataset combinado no tiene seguridad propia: al consultarlo se aplica la de cada consulta o tabla
+que cruza (con el usuario que lo lee) **antes** del cruce. Para leerlo hace falta permiso sobre el
+combinado y sobre cada uno de sus datos; si falta alguno, el mensaje dice cuál. Si alguno tiene
+reglas de agregación, el combinado también, y solo se puede agrupar por las columnas permitidas de
+ese dato. Los datasets combinados no se envían al LLM.
+
 ### Envío al LLM
 
 Si las funciones con LLM están activas, en la misma pestaña se decide si los datos del dataset
