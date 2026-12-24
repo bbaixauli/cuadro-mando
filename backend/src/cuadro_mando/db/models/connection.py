@@ -15,6 +15,8 @@ class ServerEngine(StrEnum):
     ORACLE = "oracle"
     MYSQL = "mysql"
     """MySQL y MariaDB."""
+    REST = "rest"
+    """Servicio REST (JSON, CSV o Excel): ver ``connectors.rest``."""
 
 
 class TlsMode(StrEnum):
