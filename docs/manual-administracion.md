@@ -113,8 +113,9 @@ siempre en local, así que `admin` sigue entrando aunque el directorio no respon
 ### Probar LDAP
 
 *Usuarios* o *Roles* → **Probar LDAP** revisa por pasos la configuración, cada servidor (DNS,
-puerto, TLS, rootDSE), la cuenta de servicio y las bases de búsqueda. Con un nombre de usuario,
-además:
+puerto, TLS, rootDSE), la cuenta de servicio, las bases de búsqueda, que el filtro de usuarios
+encuentra usuarios con nombre y correo, que el filtro de grupos encuentra grupos y que existen los
+grupos asignados a roles y el grupo requerido. Con un nombre de usuario, además:
 
 - busca su DN (si el filtro no lo encuentra, prueba otros atributos y dice con cuál aparece);
 - comprueba la contraseña, si se indica (con el motivo exacto de Active Directory: contraseña
@@ -418,7 +419,9 @@ arranca o no se puede entrar, la misma comprobación está en la línea de coman
 [manual de despliegue](manual-despliegue.md#diagnóstico)).
 
 **Probar LLM** (en *Conexiones*) revisa la configuración del LLM, la red, la clave y que responde
-cada modelo configurado, también con las funciones desactivadas.
+cada modelo configurado, también con las funciones desactivadas. Con LiteLLM revisa además si la
+clave está bloqueada, caducada o sin presupuesto, y si `max_tokens` y el contexto del análisis
+caben en los límites de cada modelo.
 
 ## Apariencia
 

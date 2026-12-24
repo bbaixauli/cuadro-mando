@@ -8,15 +8,16 @@ import structlog
 from fastapi import APIRouter
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.v1.schemas import StepOut
 from cuadro_mando.audit import AuditAction, AuditDep, AuditResult
 from cuadro_mando.auth.deps import require
-from cuadro_mando.auth.ldap import LdapUser
 from cuadro_mando.auth.permissions import Permission, Principal
+from cuadro_mando.config import LdapSettings
 from cuadro_mando.db.models import Role, RoleLdapGroup, User
-from cuadro_mando.diagnostics import Done
+from cuadro_mando.diagnostics import Done, StepStatus
 from cuadro_mando.diagnostics.ldap import diagnose_ldap
 
 log = structlog.get_logger(__name__)
@@ -57,42 +58,38 @@ class LdapTestResult(BaseModel):
     user: LdapTestUser | None
 
 
-def _granted_roles(db: SessionDep, user: LdapUser) -> list[str]:
-    mapped = db.scalars(
-        select(Role).where(Role.id.in_(select(RoleLdapGroup.role_id).distinct()))
-    ).all()
-    return sorted(r.name for r in mapped if any(user.in_group(g) for g in r.ldap_groups))
+def _mapped_roles(db: Session) -> list[Role]:
+    return list(
+        db.scalars(select(Role).where(Role.id.in_(select(RoleLdapGroup.role_id).distinct()))).all()
+    )
 
 
-@router.post(
-    "/test",
-    response_model=LdapTestResult,
-    summary="Probar LDAP",
-    description=(
-        "Revisa por pasos la configuración LDAP (``CM_LDAP__*``): servidores (DNS, TCP, TLS, "
-        "LDAP), cuenta de servicio, bases de búsqueda y, con un usuario, su DN, contraseña, "
-        "grupos, grupo requerido y los roles que recibiría. Cada paso trae, si falla, una pista "
-        "de qué revisar. No inicia sesión ni crea el usuario. Queda auditado (sin la contraseña)."
-    ),
-)
-def test_ldap(
-    body: LdapTest, db: SessionDep, settings: SettingsDep, actor: LdapAdmin, audit: AuditDep
+def _role_groups(roles: list[Role]) -> dict[str, list[str]]:
+    groups: dict[str, list[str]] = {}
+    for role in roles:
+        for group in role.ldap_groups:
+            groups.setdefault(group, []).append(role.name)
+    return groups
+
+
+def run_ldap_test(
+    db: Session, settings: LdapSettings, username: str | None, password: str | None
 ) -> LdapTestResult:
-    username = body.username.strip().lower() if body.username and body.username.strip() else None
-    password = body.password.get_secret_value() if body.password else None
-    result = diagnose_ldap(settings.ldap, username, password or None)
+    """Diagnóstico con ``settings`` (la configuración vigente o un borrador sin guardar)."""
+    roles = _mapped_roles(db)
+    result = diagnose_ldap(settings, username, password, role_groups=_role_groups(roles))
     diagnosis = result.diagnosis
     user_out = None
     if result.user is not None:
         ldap_user = result.user
-        roles = _granted_roles(db, ldap_user)
+        granted = sorted(r.name for r in roles if any(ldap_user.in_group(g) for g in r.ldap_groups))
         diagnosis.run(
             "roles",
             "Roles",
             lambda: Done(
-                f"Recibiría: {', '.join(roles)}.",
+                f"Recibiría: {', '.join(granted)}.",
                 warning=None
-                if roles
+                if granted
                 else "Ningún rol tiene asignado alguno de sus grupos: entraría sin permisos "
                 "salvo los roles asignados a mano.",
             ),
@@ -103,24 +100,56 @@ def test_ldap(
             email=ldap_user.email,
             attributes=ldap_user.attributes,
             groups=sorted(g.name for g in ldap_user.groups),
-            roles=roles,
+            roles=granted,
             exists=db.scalar(select(User.id).where(User.username == ldap_user.username))
             is not None,
         )
-    failed = diagnosis.failure
-    detail: dict[str, Any] = {"username": username}
-    if failed:
-        detail |= {"step": failed.key, "error": failed.message}
-    audit(
-        AuditAction.LDAP_TEST,
-        actor.user,
-        result=AuditResult.SUCCESS if diagnosis.ok else AuditResult.FAILURE,
-        detail=detail,
-    )
-    log.info("ldap_probado", ok=diagnosis.ok, paso_fallido=failed.key if failed else None)
     return LdapTestResult(
         ok=diagnosis.ok,
         duration_ms=diagnosis.duration_ms,
         steps=[StepOut.of(s) for s in diagnosis.steps],
         user=user_out,
     )
+
+
+def normalized(body: LdapTest) -> tuple[str | None, str | None]:
+    username = body.username.strip().lower() if body.username and body.username.strip() else None
+    password = body.password.get_secret_value() if body.password else None
+    return username, password or None
+
+
+def audit_ldap_test(
+    audit: AuditDep, actor: Principal, result: LdapTestResult, username: str | None, **extra: Any
+) -> None:
+    failed = next((s for s in result.steps if s.status == StepStatus.FAILED), None)
+    detail: dict[str, Any] = {"username": username, **extra}
+    if failed:
+        detail |= {"step": failed.key, "error": failed.message}
+    audit(
+        AuditAction.LDAP_TEST,
+        actor.user,
+        result=AuditResult.SUCCESS if result.ok else AuditResult.FAILURE,
+        detail=detail,
+    )
+    log.info("ldap_probado", ok=result.ok, paso_fallido=failed.key if failed else None, **extra)
+
+
+@router.post(
+    "/test",
+    response_model=LdapTestResult,
+    summary="Probar LDAP",
+    description=(
+        "Revisa por pasos la configuración LDAP (``CM_LDAP__*``): servidores (DNS, TCP, TLS, "
+        "LDAP), cuenta de servicio, bases y filtros de búsqueda, grupos de los roles y, con un "
+        "usuario, su DN, contraseña, grupos, grupo requerido y los roles que recibiría. Cada "
+        "paso trae, si falla, una pista de qué revisar. No inicia sesión ni crea el usuario. "
+        "Queda auditado (sin la contraseña)."
+    ),
+)
+def test_ldap(
+    body: LdapTest, db: SessionDep, settings: SettingsDep, actor: LdapAdmin, audit: AuditDep
+) -> LdapTestResult:
+    username, password = normalized(body)
+    result = run_ldap_test(db, settings.ldap, username, password)
+    audit_ldap_test(audit, actor, result, username)
+    return result

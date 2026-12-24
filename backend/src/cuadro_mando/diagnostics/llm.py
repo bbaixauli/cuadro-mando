@@ -5,7 +5,9 @@
 3. DNS y TCP del LLM (o del proxy, si se pasa por él) y TLS si la conexión es directa.
 4. API: ``GET /v1/models`` con la clave, que distingue clave no válida, URL equivocada o una
    página que no es la API (la interfaz web, una página del proxy…).
-5. Modelos: que cada modelo configurado esté entre los que la clave puede usar.
+5. Modelos: que cada modelo configurado esté entre los que la clave puede usar; con LiteLLM,
+   además, la clave (bloqueo, caducidad, presupuesto) y los límites de cada modelo frente a
+   ``max_tokens`` y el contexto del análisis.
 6. Respuesta: una petición mínima a cada modelo configurado.
 """
 
@@ -16,23 +18,26 @@ import ssl
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx2
 
-from cuadro_mando.config import LlmSettings
+from cuadro_mando.config import LlmSettings, tls_context
 from cuadro_mando.diagnostics import Diagnosis, Done, StepFailed
 from cuadro_mando.diagnostics.catalog import Kind, explain
 from cuadro_mando.diagnostics.network import connect_tcp, resolve, tcp, tls
 from cuadro_mando.llm.client import (
+    KeyInfo,
     LlmClient,
     LlmError,
     LlmReply,
     LlmTimeoutError,
     LlmUseCase,
     Message,
+    ModelInfo,
 )
 
 _PROBE = [
@@ -154,11 +159,7 @@ def _route_step(r: _Route) -> Done:
 
 
 def _tls_context(s: LlmSettings) -> ssl.SSLContext:
-    context = ssl.create_default_context(cafile=str(s.ca_file) if s.ca_file else None)
-    if not s.tls_verify:
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-    return context
+    return tls_context(s.ca_file, s.ca_pem, verify=s.tls_verify)
 
 
 def _status_failure(exc: LlmError, r: _Route, *, what: str) -> StepFailed:  # noqa: PLR0911 (un caso por estado HTTP)
@@ -283,6 +284,98 @@ def _check_models(s: LlmSettings, available: list[str]) -> Done:
     )
 
 
+_EXPIRY_WARNING = timedelta(days=7)
+_BUDGET_WARNING = 0.9
+_CHARS_PER_TOKEN = 4
+
+
+def _expiry(expires: str) -> datetime | None:
+    try:
+        when = datetime.fromisoformat(expires)
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
+
+
+def _check_key(info: KeyInfo, now: datetime) -> Done:
+    """Clave virtual de LiteLLM: bloqueo, caducidad y presupuesto."""
+    if info.blocked:
+        raise StepFailed(
+            "La clave está bloqueada en LiteLLM.",
+            "Desbloquéala o crea otra en LiteLLM.",
+            code="LLM-clave",
+        )
+    parts = ["Clave válida"]
+    warnings: list[str] = []
+    when = _expiry(info.expires) if info.expires else None
+    if when is not None:
+        if when <= now:
+            raise StepFailed(
+                f"La clave caducó el {when:%Y-%m-%d}.",
+                "Renueva la clave en LiteLLM y cámbiala aquí.",
+                code="LLM-clave",
+            )
+        parts.append(f"caduca el {when:%Y-%m-%d}")
+        if when - now < _EXPIRY_WARNING:
+            warnings.append(f"La clave caduca el {when:%Y-%m-%d}: renuévala antes.")
+    if info.max_budget is not None:
+        spend = info.spend or 0
+        if spend >= info.max_budget:
+            raise StepFailed(
+                f"Presupuesto agotado: {spend:.2f} de {info.max_budget:.2f}.",
+                "Sube el presupuesto de la clave en LiteLLM (max_budget).",
+                code="LLM-429",
+            )
+        parts.append(f"gasto {spend:.2f} de {info.max_budget:.2f}")
+        if spend >= info.max_budget * _BUDGET_WARNING:
+            warnings.append("Ha gastado más del 90 % del presupuesto de la clave.")
+    elif info.spend is not None:
+        parts.append(f"gasto {info.spend:.2f}, sin límite")
+    if info.models:
+        parts.append(f"modelos permitidos: {', '.join(info.models[:_MODELS_SHOWN])}")
+    return Done(
+        "; ".join(parts) + ".",
+        warning=" ".join(warnings) or None,
+        detail={"models": info.models, "spend": info.spend, "max_budget": info.max_budget},
+    )
+
+
+def _check_limits(s: LlmSettings, info: dict[str, ModelInfo]) -> Done:
+    """``max_tokens`` y el contexto del análisis caben en los límites de cada modelo."""
+    configured = list(_models(s))
+    known = [info[m] for m in configured if m in info]
+    if not known:
+        return Done(
+            "El servidor no da los límites de los modelos configurados.",
+            warning="No se puede comprobar si max_tokens y el contexto caben en el modelo.",
+        )
+    context = s.limits().context_chars // _CHARS_PER_TOKEN
+    problems: list[str] = []
+    shown: list[str] = []
+    for m in known:
+        limits = []
+        if m.max_input_tokens:
+            limits.append(f"entrada {m.max_input_tokens}")
+            if context + s.max_tokens > m.max_input_tokens:
+                problems.append(
+                    f"{m.name}: el contexto del análisis (≈{context} tokens) más max_tokens "
+                    f"({s.max_tokens}) supera su entrada ({m.max_input_tokens}); baja "
+                    "context_chars"
+                )
+        if m.max_output_tokens:
+            limits.append(f"salida {m.max_output_tokens}")
+            if s.max_tokens > m.max_output_tokens:
+                problems.append(
+                    f"{m.name}: max_tokens ({s.max_tokens}) supera su salida "
+                    f"({m.max_output_tokens})"
+                )
+        shown.append(f"{m.name} ({', '.join(limits) or 'sin límites'})")
+    return Done(
+        f"Límites: {'; '.join(shown)}.",
+        warning=". ".join(problems) + "." if problems else None,
+    )
+
+
 def _chat(client: LlmClient, r: _Route, use_case: LlmUseCase, user: str | None) -> Done:
     reply: LlmReply = _call(
         r,
@@ -295,6 +388,30 @@ def _chat(client: LlmClient, r: _Route, use_case: LlmUseCase, user: str | None) 
         f"{reply.model}{tokens}).",
         value=reply,
     )
+
+
+# --- Modelos del servidor ------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class ServerModels:
+    models: list[ModelInfo]
+    error: str | None = None
+    hint: str | None = None
+
+
+def list_models(s: LlmSettings, *, transport: httpx2.BaseTransport | None = None) -> ServerModels:
+    """Modelos que ofrece el servidor a la clave, con sus límites si es LiteLLM."""
+    if not s.base_url:
+        return ServerModels([], "Falta la URL del servidor.")
+    client = LlmClient(s.model_copy(update={"enabled": True}), transport=transport)
+    try:
+        names = client.models()
+    except LlmError as exc:
+        failure = _status_failure(exc, _route(s), what="GET /v1/models")
+        return ServerModels([], failure.message, failure.hint)
+    info = client.model_info() or {}
+    return ServerModels([info.get(n) or ModelInfo(n) for n in sorted(names)])
 
 
 # --- Diagnóstico ---------------------------------------------------------------------------
@@ -335,10 +452,23 @@ def diagnose_llm(
     available = d.run("api", "API", lambda: _api(client, r))
     if available is not None:
         d.run("models", "Modelos", lambda: _check_models(s, available))
+        key = client.key_info() if not d.stopped else None
+        if key is not None:
+            now = datetime.now(UTC)
+            d.run("key", "Clave", lambda: _check_key(key, now))
+        elif not d.stopped:
+            d.skip("key", "Clave", "El servidor no da datos de la clave (solo LiteLLM).")
+        info = client.model_info() if not d.stopped else None
+        if info is not None:
+            d.run("limits", "Límites de los modelos", lambda: _check_limits(s, info))
+        elif not d.stopped:
+            d.skip(
+                "limits", "Límites de los modelos", "El servidor no da los límites (solo LiteLLM)."
+            )
     for model, use_case in _models(s).items():
-        key = "chat" if use_case == LlmUseCase.TEST else f"chat_{use_case}"
+        step = "chat" if use_case == LlmUseCase.TEST else f"chat_{use_case}"
         reply = d.run(
-            key, f"Respuesta de {model}", functools.partial(_chat, client, r, use_case, user)
+            step, f"Respuesta de {model}", functools.partial(_chat, client, r, use_case, user)
         )
         if use_case == LlmUseCase.TEST:
             out.reply = reply

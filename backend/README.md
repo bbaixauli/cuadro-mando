@@ -59,12 +59,20 @@ Las políticas y los límites se cambian sin reiniciar (`cuadro_mando/runtime_se
 diseño en el [plan](../docs/plan-administracion.md)):
 
 - **Qué es editable**: `EDITABLE` lista los campos de cada grupo (`auth`, `connections`,
-  `datasets`, `tables`, `worker` y `audit`). Lo demás se queda en el entorno.
+  `datasets`, `tables`, `worker`, `audit`, `ldap` y `llm`). Lo demás se queda en el entorno (en
+  LDAP y LLM, `ca_file`: la CA en texto va en `ca_pem`, que se suma a la del fichero).
+- **Secretos** (`SECRETS`: `ldap.bind_password` y `llm.api_key`): en la fila van cifrados con la
+  clave maestra (propósito `settings.<grupo>.<campo>`), la API nunca los devuelve (solo `is_set`) y
+  la auditoría solo dice si cambian. Un `PUT` que no los incluye los conserva; con `null` se borran.
+  Sin `CM_SECRETS__MASTER_KEY` no se pueden guardar, y la copia inicial deja en el entorno los
+  grupos con secretos (con un aviso). `cuadro-mando-db rotate-secrets` también los vuelve a
+  cifrar.
 - **Almacenamiento**: una fila `settings.<grupo>` de `app_config` con los valores fijados. Sin fila,
   el grupo sale del entorno. Con fila, cada campo editable sale de ella o de su valor por defecto,
   y lo no editable sigue saliendo del entorno.
 - **Copia inicial**: `cuadro-mando-db upgrade` crea la fila de cada grupo que no la tiene con las
-  variables editables del entorno (`seed`) y lo audita como `settings.seed`. Las variables que
+  variables editables del entorno (`seed`) y lo audita como `settings.seed`. Los grupos sin
+  ninguna variable no se copian (un `migrate` con otro entorno no fija valores por defecto). Las variables que
   sigan en el entorno con otro valor se ignoran y se avisa (`ignored_env`): en el log al arrancar,
   en *Estado del sistema* (apartado *Configuración*) y en `cuadro-mando-diag`.
 - **Validación**: el grupo completo con el modelo de `config.py`, más zona horaria, cron, esperas
@@ -79,7 +87,18 @@ diseño en el [plan](../docs/plan-administracion.md)):
     `admin`), si se ignora la variable del entorno y el tipo y los límites de cada campo;
   - `PUT /{grupo}` con `values` (los que se fijan) y `reset` (los que vuelven al valor por defecto).
     Si algo no vale, 422 `invalid_settings` con los campos en `detail`;
-  - `DELETE /{grupo}`: todo el grupo al valor por defecto (no al del entorno).
+  - `DELETE /{grupo}`: todo el grupo al valor por defecto (no al del entorno);
+  - `POST /ldap/test` y `POST /llm/test`: las mismas comprobaciones que *Probar LDAP* y *Probar
+    LLM*, con los valores que quedarían al aplicar `values` y `reset`, sin guardarlos;
+  - `POST /llm/models`: los modelos que el servidor ofrece a la clave (`GET /v1/models`) con sus
+    límites si es LiteLLM (`/model/info`), o `error` y `hint` si no se pueden obtener. La pantalla
+    los muestra en un selector.
+- **No dejarse fuera**: un usuario de LDAP no puede guardar una configuración LDAP con la que no
+  podría volver a entrar (LDAP desactivado, o un grupo requerido del que no es miembro o con el que
+  no se le encuentra; se comprueba con la cuenta de servicio): 422 `would_lock_out`, salvo con
+  `force: true`.
+- **LDAP al cambiar**: la API reconstruye el autenticador LDAP cuando cambia su configuración, así
+  que el login usa los valores nuevos sin reiniciar.
 - **Auditoría**: `settings.update` y `settings.reset` con el grupo y cada campo con su valor
   anterior y el nuevo.
 
@@ -130,7 +149,10 @@ Las variables `CM_LDAP__*` y ejemplos para Active Directory y OpenLDAP están en
 - **Probar LDAP** (Usuarios o Roles → «Probar LDAP», o `POST /api/v1/ldap/test` con
   `users.manage` o `roles.manage`): revisa por pasos la configuración (contraseñas sin cifrar, CA,
   grupos), cada servidor de `CM_LDAP__URLS` (DNS, TCP, TLS y rootDSE; si uno falla y otro responde,
-  queda como aviso), la cuenta de servicio y las bases de búsqueda. Con un usuario, también su DN (si
+  queda como aviso), la cuenta de servicio y las bases de búsqueda, que el filtro de usuarios
+  encuentra entradas (con `*` como usuario) y que tienen los atributos de nombre, correo y
+  adicionales, que el filtro de grupos encuentra grupos y que existen los grupos asignados a roles
+  y el grupo requerido. Con un usuario, también su DN (si
   el filtro no lo encuentra, prueba `uid`, `sAMAccountName`, `userPrincipalName`, `cn` y `mail` y
   dice con cuál aparece), la contraseña si se indica (con los subcódigos de AD: 52e, 533, 775…),
   sus grupos, el grupo requerido y los roles que recibiría. No inicia sesión, no crea el usuario y no
@@ -822,8 +844,10 @@ Las funciones con LLM usan un proxy **LiteLLM** con su API compatible con OpenAI
     prueba por pasos: configuración (URL con `/v1` de más, modelo, CA, clave por `http://`), ruta
     (directa o por el proxy de `CM_LLM__PROXY` / `HTTPS_PROXY`, respetando `NO_PROXY`), DNS, TCP y
     TLS, la API (`GET /v1/models` con la clave: 401 clave no válida, 404 URL equivocada, HTML en
-    lugar de JSON, 502 del proxy…), que cada modelo configurado esté entre los de la clave y una
-    respuesta mínima de cada uno (con pistas para el tiempo agotado y el límite de gasto). Responde
+    lugar de JSON, 502 del proxy…), que cada modelo configurado esté entre los de la clave, con
+    LiteLLM la clave (`/key/info`: bloqueada, caducada o sin presupuesto) y los límites de cada
+    modelo (`/model/info`: `max_tokens` frente a su salida y el contexto del análisis, ≈4
+    caracteres por token, frente a su entrada) y una respuesta mínima de cada uno (con pistas para el tiempo agotado y el límite de gasto). Responde
     siempre 200 con `ok` y los pasos, también con las funciones desactivadas, para revisar la
     configuración antes de activarlas.
 

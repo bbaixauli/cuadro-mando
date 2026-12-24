@@ -12,7 +12,7 @@ from cuadro_mando.api.v1.schemas import StepOut
 from cuadro_mando.audit import AuditAction, AuditDep, AuditResult
 from cuadro_mando.auth.deps import get_principal, require
 from cuadro_mando.auth.permissions import Permission, Principal
-from cuadro_mando.config import LlmDataPolicy
+from cuadro_mando.config import LlmDataPolicy, LlmSettings
 from cuadro_mando.diagnostics.llm import diagnose_llm
 from cuadro_mando.llm.client import LlmUseCase
 from cuadro_mando.llm.service import LlmClientDep
@@ -91,16 +91,24 @@ def status(client: LlmClientDep, settings: SettingsDep) -> LlmStatus:
     description=(
         "Revisa por pasos la configuración (``CM_LLM__*``), la ruta (directa o por proxy), DNS, "
         "TCP, TLS, la API (``GET /v1/models`` con la clave), que los modelos configurados "
-        "existan y una respuesta mínima de cada uno. Cada paso trae, si falla, una pista de qué "
+        "existan, la clave y los límites de los modelos (con LiteLLM) y una respuesta mínima "
+        "de cada uno. Cada paso trae, si falla, una pista de qué "
         "revisar. Se prueba aunque las funciones con LLM estén desactivadas. Queda auditado "
         "como petición al LLM (sin el contenido)."
     ),
 )
 def test(settings: SettingsDep, audit: AuditDep, principal: LlmAdmin) -> LlmTestResult:
-    result = diagnose_llm(settings.llm, user=principal.username)
+    return run_llm_test(settings.llm, audit, principal)
+
+
+def run_llm_test(
+    settings: LlmSettings, audit: AuditDep, principal: Principal, **extra: Any
+) -> LlmTestResult:
+    """Diagnóstico con ``settings`` (la configuración vigente o un borrador sin guardar)."""
+    result = diagnose_llm(settings, user=principal.username)
     diagnosis, reply = result.diagnosis, result.reply
     failed = diagnosis.failure
-    base: dict[str, Any] = {"use_case": str(LlmUseCase.TEST)}
+    base: dict[str, Any] = {"use_case": str(LlmUseCase.TEST), **extra}
     if failed is not None:
         audit(
             AuditAction.LLM_REQUEST,
@@ -108,7 +116,7 @@ def test(settings: SettingsDep, audit: AuditDep, principal: LlmAdmin) -> LlmTest
             result=AuditResult.FAILURE,
             detail={
                 **base,
-                "model": settings.llm.model,
+                "model": settings.model,
                 "step": failed.key,
                 "error": failed.message,
             },

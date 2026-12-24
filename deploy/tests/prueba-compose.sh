@@ -62,7 +62,7 @@ curl -fsS "$base/ruta/de/la/spa" | grep -q "<title>Cuadro de mando</title>"
 echo "ok"
 
 echo "==> migrate copia a la BBDD la configuración editable del entorno (la primera vez)"
-compose logs migrate | grep -q "Configuración «auth» copiada del entorno" ||
+compose logs migrate | grep "Configuración «llm» copiada del entorno" | grep -q CM_LLM__BASE_URL ||
     { echo "FALLO: migrate no copia la configuración del entorno" >&2; exit 1; }
 echo "ok"
 

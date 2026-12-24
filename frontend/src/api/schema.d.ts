@@ -192,6 +192,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/ldap/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probar LDAP con valores sin guardar
+         * @description Como ``POST /ldap/test``, pero con la configuración que quedaría al aplicar `values` y `reset` (sin guardarla). Los secretos que no vengan conservan el valor guardado.
+         */
+        post: operations["test_ldap_draft_api_v1_settings_ldap_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probar el LLM con valores sin guardar
+         * @description Como ``POST /llm/test``, pero con la configuración que quedaría al aplicar `values` y `reset` (sin guardarla). Los secretos que no vengan conservan el valor guardado.
+         */
+        post: operations["test_llm_draft_api_v1_settings_llm_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/llm/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Modelos del servidor LLM
+         * @description Modelos que el servidor ofrece a la clave (``GET /v1/models``), con sus límites si es LiteLLM (``/model/info``), usando la configuración que quedaría con `values` y `reset`. Si no se pueden obtener, `error` y `hint` dicen por qué.
+         */
+        post: operations["llm_models_api_v1_settings_llm_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -502,7 +562,7 @@ export interface paths {
         put?: never;
         /**
          * Probar LDAP
-         * @description Revisa por pasos la configuración LDAP (``CM_LDAP__*``): servidores (DNS, TCP, TLS, LDAP), cuenta de servicio, bases de búsqueda y, con un usuario, su DN, contraseña, grupos, grupo requerido y los roles que recibiría. Cada paso trae, si falla, una pista de qué revisar. No inicia sesión ni crea el usuario. Queda auditado (sin la contraseña).
+         * @description Revisa por pasos la configuración LDAP (``CM_LDAP__*``): servidores (DNS, TCP, TLS, LDAP), cuenta de servicio, bases y filtros de búsqueda, grupos de los roles y, con un usuario, su DN, contraseña, grupos, grupo requerido y los roles que recibiría. Cada paso trae, si falla, una pista de qué revisar. No inicia sesión ni crea el usuario. Queda auditado (sin la contraseña).
          */
         post: operations["test_ldap_api_v1_ldap_test_post"];
         delete?: never;
@@ -1792,7 +1852,7 @@ export interface paths {
         put?: never;
         /**
          * Probar el LLM
-         * @description Revisa por pasos la configuración (``CM_LLM__*``), la ruta (directa o por proxy), DNS, TCP, TLS, la API (``GET /v1/models`` con la clave), que los modelos configurados existan y una respuesta mínima de cada uno. Cada paso trae, si falla, una pista de qué revisar. Se prueba aunque las funciones con LLM estén desactivadas. Queda auditado como petición al LLM (sin el contenido).
+         * @description Revisa por pasos la configuración (``CM_LLM__*``), la ruta (directa o por proxy), DNS, TCP, TLS, la API (``GET /v1/models`` con la clave), que los modelos configurados existan, la clave y los límites de los modelos (con LiteLLM) y una respuesta mínima de cada uno. Cada paso trae, si falla, una pista de qué revisar. Se prueba aunque las funciones con LLM estén desactivadas. Queda auditado como petición al LLM (sin el contenido).
          */
         post: operations["test_api_v1_llm_test_post"];
         delete?: never;
@@ -3307,7 +3367,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "integer" | "number" | "boolean" | "string" | "choice";
+            kind: "integer" | "number" | "boolean" | "string" | "choice" | "list" | "secret";
             /** Minimum */
             minimum?: number | null;
             /** Maximum */
@@ -3321,6 +3381,12 @@ export interface components {
              * @default false
              */
             nullable: boolean;
+            /**
+             * Multiline
+             * @description Texto largo (p. ej. un certificado PEM).
+             * @default false
+             */
+            multiline: boolean;
         };
         /** Filter */
         Filter: {
@@ -3525,6 +3591,34 @@ export interface components {
          * @enum {string}
          */
         JoinType: "inner" | "left";
+        /**
+         * LdapDraftTest
+         * @description Valores sin guardar con los que probar, y opcionalmente un usuario.
+         */
+        LdapDraftTest: {
+            /**
+             * Username
+             * @description Usuario que buscar en el directorio (opcional).
+             */
+            username?: string | null;
+            /**
+             * Password
+             * @description Contraseña del usuario (opcional): sin ella no se comprueba. No se guarda.
+             */
+            password?: string | null;
+            /**
+             * Values
+             * @description Campos que se fijan.
+             */
+            values?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Reset
+             * @description Campos que vuelven a su valor por defecto.
+             */
+            reset?: string[];
+        };
         /** LdapTest */
         LdapTest: {
             /**
@@ -3721,6 +3815,15 @@ export interface components {
             label?: string | null;
             /** Format */
             format?: string | null;
+        };
+        /** ModelOut */
+        ModelOut: {
+            /** Id */
+            id: string;
+            /** Max Input Tokens */
+            max_input_tokens: number | null;
+            /** Max Output Tokens */
+            max_output_tokens: number | null;
         };
         /** ObjectGrantOut */
         ObjectGrantOut: {
@@ -4615,6 +4718,18 @@ export interface components {
          * @enum {string}
          */
         ServerEngine: "postgresql" | "oracle" | "mysql" | "rest";
+        /** ServerModelsOut */
+        ServerModelsOut: {
+            /** Models */
+            models: components["schemas"]["ModelOut"][];
+            /**
+             * Error
+             * @description Si no se han podido obtener, por qué.
+             */
+            error: string | null;
+            /** Hint */
+            hint: string | null;
+        };
         /** ServerOut */
         ServerOut: {
             /** Id */
@@ -4749,10 +4864,24 @@ export interface components {
             env_var: string;
             /** Description */
             description: string;
-            /** Value */
+            /**
+             * Value
+             * @description Valor efectivo; en los secretos, siempre null.
+             */
             value: unknown;
             /** Default */
             default: unknown;
+            /**
+             * Secret
+             * @description Se guarda cifrado y no se devuelve.
+             * @default false
+             */
+            secret: boolean;
+            /**
+             * Is Set
+             * @description En los secretos: si tiene valor.
+             */
+            is_set?: boolean | null;
             /**
              * Source
              * @description default: valor por defecto; admin: fijado en la administración; env: del entorno (solo mientras el grupo no se ha copiado a la BBDD).
@@ -4771,7 +4900,7 @@ export interface components {
          * @description Grupos editables (las claves de :data:`EDITABLE`).
          * @enum {string}
          */
-        SettingsGroup: "auth" | "connections" | "datasets" | "tables" | "worker" | "audit";
+        SettingsGroup: "auth" | "connections" | "datasets" | "tables" | "worker" | "audit" | "ldap" | "llm";
         /** SettingsGroupOut */
         SettingsGroupOut: {
             group: components["schemas"]["SettingsGroup"];
@@ -4784,6 +4913,27 @@ export interface components {
             stored: boolean;
             /** Fields */
             fields: components["schemas"]["SettingOut"][];
+        };
+        /** SettingsSave */
+        SettingsSave: {
+            /**
+             * Values
+             * @description Campos que se fijan.
+             */
+            values?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Reset
+             * @description Campos que vuelven a su valor por defecto.
+             */
+            reset?: string[];
+            /**
+             * Force
+             * @description Guardar aunque el usuario (de LDAP) pueda quedarse sin poder entrar.
+             * @default false
+             */
+            force: boolean;
         };
         /** SettingsUpdate */
         SettingsUpdate: {
@@ -5989,7 +6139,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SettingsUpdate"];
+                "application/json": components["schemas"]["SettingsSave"];
             };
         };
         responses: {
@@ -6049,6 +6199,159 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsGroupOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_ldap_draft_api_v1_settings_ldap_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LdapDraftTest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapTestResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_llm_draft_api_v1_settings_llm_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmTestResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    llm_models_api_v1_settings_llm_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerModelsOut"];
                 };
             };
             /** @description Bad Request */

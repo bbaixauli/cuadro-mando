@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from cuadro_mando.config import Settings
 from cuadro_mando.main import create_app
-from tests.integration.api.conftest import USER_PASSWORD, login
+from tests.integration.api.conftest import MASTER_KEY, USER_PASSWORD, login
 from tests.support.containers import DbParams, LdapParams
 from tests.unit.api.conftest import make_settings
 
@@ -46,6 +46,7 @@ def settings(
     return make_settings(
         database={"url": internal_db.sqlalchemy_url},
         auth={"max_failed_logins": 3, "lockout_minutes": 15},
+        secrets={"master_key": MASTER_KEY},
         ldap=_ldap_config(ldap_server, **ldap_overrides),
     )
 
@@ -237,3 +238,65 @@ def test_probar_ldap_requiere_permiso(client: TestClient, add_user: AddUser) -> 
     login(client, "lector", USER_PASSWORD)
 
     assert client.post("/api/v1/ldap/test", json={}).status_code == 403
+
+
+def test_probar_ldap_con_valores_sin_guardar(
+    client: TestClient, add_user: AddUser, add_role: AddRole
+) -> None:
+    add_role("Sistemas", ["settings.manage"], users=[add_user("sistemas")])
+    add_role("Analistas", [], ldap_groups=["analistas"])
+    login(client, "sistemas", USER_PASSWORD)
+
+    body = {"username": "luis", "password": "luis-pass"}
+    vigente = client.post("/api/v1/settings/ldap/test", json=body).json()
+    borrador = client.post(
+        "/api/v1/settings/ldap/test",
+        json=body | {"values": {"required_group": "administradores"}},
+    ).json()
+
+    assert vigente["ok"] is True
+    assert vigente["user"]["roles"] == ["Analistas"]
+    pasos = {p["key"]: p["status"] for p in vigente["steps"]}
+    assert pasos["known_groups"] == "ok"  # el grupo del rol existe
+    assert borrador["ok"] is False
+    fallo = next(p for p in borrador["steps"] if p["status"] == "failed")
+    assert fallo["key"] == "required_group"
+    # No se ha guardado nada.
+    grupos = client.get("/api/v1/settings").json()
+    assert next(g for g in grupos if g["group"] == "ldap")["stored"] is False
+
+
+def test_cambiar_ldap_desde_la_administracion_reconfigura_el_login(
+    client: TestClient, new_client: Callable[[], TestClient], add_user: AddUser
+) -> None:
+    add_user("jefa", is_superuser=True)
+    login(client, "jefa", USER_PASSWORD)
+    assert _login(new_client(), "luis", "luis-pass") == 200
+
+    respuesta = client.put(
+        "/api/v1/settings/ldap", json={"values": {"required_group": "administradores"}}
+    )
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert _login(new_client(), "luis", "luis-pass") != 200
+    assert _login(new_client(), "ana", "ana-pass") == 200
+
+
+def test_un_usuario_de_ldap_no_puede_dejarse_fuera(client: TestClient, add_role: AddRole) -> None:
+    add_role("Sistemas", ["settings.manage"], ldap_groups=["analistas"])
+    login(client, "luis", "luis-pass")
+
+    def guardar(values: dict[str, object], **extra: object) -> dict[str, object]:
+        respuesta = client.put("/api/v1/settings/ldap", json={"values": values, **extra})
+        body: dict[str, object] = respuesta.json()
+        return body
+
+    desactivar = guardar({"enabled": False})
+    grupo = guardar({"required_group": "administradores"})
+
+    error: dict[str, object] = desactivar["error"]  # type: ignore[assignment]
+    assert (error["code"], error["detail"]) == ("would_lock_out", {"reason": "disabled"})
+    assert grupo["error"]["detail"] == {"reason": "required_group"}  # type: ignore[index]
+    assert guardar({"required_group": "analistas"})["group"] == "ldap"
+    forzado = guardar({"required_group": "administradores"}, force=True)
+    assert forzado["group"] == "ldap"

@@ -4,7 +4,8 @@
 2. Por cada servidor de ``CM_LDAP__URLS``: DNS, TCP, TLS (ldaps:// o StartTLS) y respuesta LDAP
    (rootDSE). Si alguno responde, los que fallan quedan como aviso: el login usa el siguiente,
    pero espera a que el primero falle.
-3. Cuenta de servicio y bases de búsqueda de usuarios y grupos.
+3. Cuenta de servicio, bases de búsqueda, filtros de usuarios (y sus atributos) y de grupos, y
+   que existan los grupos configurados (los de los roles y el requerido).
 4. Con un usuario: búsqueda (y, si no aparece, con qué atributo sí aparecería), contraseña,
    grupos y grupo requerido.
 
@@ -15,9 +16,10 @@ from __future__ import annotations
 
 import socket
 import ssl
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlsplit
 
 from ldap3 import BASE, SUBTREE, Connection
@@ -30,7 +32,7 @@ from cuadro_mando.auth.ldap import (
     LdapUser,
     ldap_server,
 )
-from cuadro_mando.config import LdapBindMode, LdapSettings
+from cuadro_mando.config import LdapBindMode, LdapSettings, tls_context
 from cuadro_mando.connectors.errors import describe
 from cuadro_mando.diagnostics import Diagnosis, Done, Step, StepFailed, StepStatus
 from cuadro_mando.diagnostics.catalog import Kind, explain
@@ -53,6 +55,7 @@ _ROOT_DSE_ATTRIBUTES = [
 # Atributos con los que se prueba a encontrar al usuario si el filtro configurado no lo encuentra.
 _USER_ATTRIBUTES = ["uid", "sAMAccountName", "userPrincipalName", "cn", "mail"]
 _LDAP_NO_SUCH_OBJECT = 32
+_LDAP_SIZE_LIMIT_EXCEEDED = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,11 +79,7 @@ def _parse(url: str) -> _Url:
 
 
 def _ssl_context(s: LdapSettings) -> ssl.SSLContext:
-    context = ssl.create_default_context(cafile=str(s.ca_file) if s.ca_file else None)
-    if not s.tls_verify:
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-    return context
+    return tls_context(s.ca_file, s.ca_pem, verify=s.tls_verify)
 
 
 # --- Configuración -------------------------------------------------------------------------
@@ -379,6 +378,141 @@ def _search_user(conn: Connection, s: LdapSettings, username: str) -> Done:
     return Done(f"{entries[0]['dn']}", value=str(entries[0]["dn"]))
 
 
+# --- Usuarios y grupos del directorio (sin usuario concreto) --------------------------------
+
+_SAMPLE = 5
+
+
+def _entries(
+    conn: Connection, base: str, search_filter: str, attributes: list[str], setting: str
+) -> list[dict[str, Any]]:
+    try:
+        conn.search(
+            base,
+            search_filter,
+            search_scope=SUBTREE,
+            attributes=attributes,
+            size_limit=_SAMPLE,
+        )
+    except LDAPException as exc:
+        raise StepFailed(
+            f"El filtro {search_filter} no es válido: {describe(exc)}",
+            f"Revisa {setting}: debe ir entre paréntesis, p. ej. (uid={{username}}).",
+            code="LDAP-filtro",
+        ) from exc
+    result = (conn.result or {}).get("result")
+    if result not in {0, _LDAP_SIZE_LIMIT_EXCEEDED}:
+        description = (conn.result or {}).get("description")
+        raise StepFailed(
+            f"La búsqueda con {search_filter} falla: {description} ({result}).",
+            f"Revisa {setting} y los permisos de lectura de la cuenta de servicio.",
+            code=f"LDAP-{result}",
+        )
+    return [e for e in conn.response or [] if e.get("type") == "searchResEntry"]
+
+
+def _has(entry: dict[str, Any], attribute: str) -> bool:
+    attrs = {k.lower(): v for k, v in dict(entry.get("attributes") or {}).items()}
+    value = attrs.get(attribute.lower())
+    return bool(value) if isinstance(value, list) else value not in {None, ""}
+
+
+def _directory_users(conn: Connection, s: LdapSettings) -> Done:
+    """El filtro de usuarios (con ``*`` como usuario) encuentra entradas con sus atributos."""
+    search_filter = s.user_search_filter.format(username="*")
+    attributes = sorted({s.display_name_attribute, s.email_attribute, *s.extra_attributes})
+    entries = _entries(
+        conn, s.user_search_base, search_filter, attributes, "CM_LDAP__USER_SEARCH_FILTER"
+    )
+    if not entries:
+        return Done(
+            f"Ningún usuario con {search_filter} en «{s.user_search_base or '(raíz)'}».",
+            warning="Nadie podría entrar: revisa CM_LDAP__USER_SEARCH_BASE y "
+            "CM_LDAP__USER_SEARCH_FILTER.",
+        )
+    missing = [a for a in attributes if not any(_has(e, a) for e in entries)]
+    sample = f"{len(entries)}{'+' if len(entries) >= _SAMPLE else ''}"
+    message = f"Encuentra usuarios ({sample}), p. ej. {entries[0]['dn']}."
+    warning = None
+    if missing:
+        warning = (
+            f"Ninguno de los usuarios de muestra tiene {', '.join(missing)}: revisa los "
+            "atributos de nombre, correo y adicionales (CM_LDAP__DISPLAY_NAME_ATTRIBUTE, "
+            "CM_LDAP__EMAIL_ATTRIBUTE, CM_LDAP__EXTRA_ATTRIBUTES)."
+        )
+    return Done(message, warning=warning, detail={"sample": [str(e["dn"]) for e in entries]})
+
+
+def _directory_groups(conn: Connection, s: LdapSettings) -> Done:
+    entries = _entries(
+        conn,
+        s.group_search_base or "",
+        s.group_filter,
+        [s.group_name_attribute],
+        "CM_LDAP__GROUP_FILTER",
+    )
+    if not entries:
+        return Done(
+            f"Ningún grupo con {s.group_filter} en «{s.group_search_base}».",
+            warning="Nadie recibiría roles por grupo: revisa CM_LDAP__GROUP_SEARCH_BASE y "
+            "CM_LDAP__GROUP_FILTER.",
+        )
+    sample = f"{len(entries)}{'+' if len(entries) >= _SAMPLE else ''}"
+    unnamed = [e for e in entries if not _has(e, s.group_name_attribute)]
+    return Done(
+        f"Encuentra grupos ({sample}), p. ej. {entries[0]['dn']}.",
+        warning=f"Hay grupos sin «{s.group_name_attribute}»: se identificarán por su DN. "
+        "Revisa CM_LDAP__GROUP_NAME_ATTRIBUTE."
+        if unnamed
+        else None,
+    )
+
+
+def _wanted_groups(
+    s: LdapSettings, role_groups: Mapping[str, Sequence[str]]
+) -> dict[str, list[str]]:
+    """Grupos que la configuración espera encontrar → para qué (roles o grupo requerido)."""
+    wanted: dict[str, list[str]] = {}
+    for group, roles in role_groups.items():
+        wanted.setdefault(group, []).extend(f"rol «{r}»" for r in roles)
+    if s.required_group:
+        wanted.setdefault(s.required_group, []).append("grupo requerido")
+    return wanted
+
+
+def _group_exists(conn: Connection, s: LdapSettings, group: str) -> bool:
+    if "=" in group:
+        conn.search(group, s.group_filter, search_scope=BASE, attributes=[])
+    else:
+        conn.search(
+            s.group_search_base or "",
+            f"(&{s.group_filter}({s.group_name_attribute}={escape_filter_chars(group)}))",
+            search_scope=SUBTREE,
+            attributes=[],
+            size_limit=1,
+        )
+    return any(e.get("type") == "searchResEntry" for e in conn.response or [])
+
+
+def _known_groups(conn: Connection, s: LdapSettings, wanted: dict[str, list[str]]) -> Done:
+    missing = {g: uses for g, uses in wanted.items() if not _group_exists(conn, s, g)}
+    if s.required_group and s.required_group in missing:
+        raise StepFailed(
+            f"No existe el grupo requerido «{s.required_group}»: nadie podría entrar.",
+            "Revisa CM_LDAP__REQUIRED_GROUP (DN o nombre) y CM_LDAP__GROUP_SEARCH_BASE.",
+            code="LDAP-grupo",
+        )
+    found = len(wanted) - len(missing)
+    if missing:
+        listed = "; ".join(f"«{g}» ({', '.join(uses)})" for g, uses in sorted(missing.items()))
+        return Done(
+            f"Existen {found} de {len(wanted)}.",
+            warning=f"No se encuentran: {listed}. Revisa los grupos LDAP de esos roles.",
+            detail={"missing": sorted(missing)},
+        )
+    return Done(f"Existen los {len(wanted)} grupos configurados.")
+
+
 # --- Diagnóstico ---------------------------------------------------------------------------
 
 
@@ -390,12 +524,17 @@ class LdapDiagnosis:
 
 
 def diagnose_ldap(
-    s: LdapSettings, username: str | None = None, password: str | None = None
+    s: LdapSettings,
+    username: str | None = None,
+    password: str | None = None,
+    *,
+    role_groups: Mapping[str, Sequence[str]] | None = None,
 ) -> LdapDiagnosis:
+    """Diagnóstico completo; ``role_groups`` (grupo → roles) permite comprobar que existen."""
     d = Diagnosis(Kind.LDAP)
     out = LdapDiagnosis(d)
     try:
-        _diagnose(d, out, s, username, password)
+        _diagnose(d, out, s, username, password, role_groups or {})
     finally:
         _complete(d, s, with_user=username is not None)
     return out
@@ -403,9 +542,13 @@ def diagnose_ldap(
 
 def _complete(d: Diagnosis, s: LdapSettings, *, with_user: bool) -> None:
     """Añade como omitidos los pasos a los que no se ha llegado por un fallo anterior."""
-    planned = [("service", "Cuenta de servicio"), ("user_base", "Base de usuarios")]
+    planned = [
+        ("service", "Cuenta de servicio"),
+        ("user_base", "Base de usuarios"),
+        ("users", "Filtro de usuarios"),
+    ]
     if s.group_search_base:
-        planned.append(("group_base", "Base de grupos"))
+        planned += [("group_base", "Base de grupos"), ("group_filter", "Filtro de grupos")]
     if with_user:
         planned += [("user", "Usuario"), ("password", "Contraseña"), ("groups", "Grupos")]
         if s.required_group:
@@ -416,12 +559,13 @@ def _complete(d: Diagnosis, s: LdapSettings, *, with_user: bool) -> None:
             d.steps.append(Step(key, title, StepStatus.SKIPPED))
 
 
-def _diagnose(
+def _diagnose(  # noqa: PLR0917 (pasos de un mismo flujo)
     d: Diagnosis,
     out: LdapDiagnosis,
     s: LdapSettings,
     username: str | None,
     password: str | None,
+    role_groups: Mapping[str, Sequence[str]],
 ) -> None:
     d.run("config", "Configuración", lambda: check_config(s))
     if d.stopped:
@@ -454,6 +598,7 @@ def _diagnose(
                 "Base de usuarios",
                 lambda: _base(service, s.user_search_base, "CM_LDAP__USER_SEARCH_BASE", contexts),
             )
+            d.run("users", "Filtro de usuarios", lambda: _directory_users(service, s))
             if s.group_search_base:
                 group_base = s.group_search_base
                 d.run(
@@ -461,6 +606,14 @@ def _diagnose(
                     "Base de grupos",
                     lambda: _base(service, group_base, "CM_LDAP__GROUP_SEARCH_BASE", contexts),
                 )
+                d.run("group_filter", "Filtro de grupos", lambda: _directory_groups(service, s))
+                wanted = _wanted_groups(s, role_groups)
+                if wanted:
+                    d.run(
+                        "known_groups",
+                        "Grupos configurados",
+                        lambda: _known_groups(service, s, wanted),
+                    )
         if username is not None:
             out.user = _diagnose_user(d, s, service, bind, username.strip().lower(), password)
 

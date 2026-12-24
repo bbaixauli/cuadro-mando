@@ -34,18 +34,24 @@ siempre coincide con la versión instalada. Tras cambiar un ajuste, regenérala 
 
 ### Configuración desde la administración
 
-Las políticas y los límites (autenticación, conexiones, datos y descargas, tablas internas,
-planificador y auditoría) se gestionan en *Administración → Configuración*, sin reiniciar. En la
+Las políticas y los límites (autenticación, LDAP, LLM, conexiones, datos y descargas, tablas
+internas, planificador y auditoría) se gestionan en *Administración → Configuración*, sin reiniciar. En la
 referencia llevan «sí» en la columna *Administración*. Para ellas el entorno solo da el **valor
 inicial**:
 
 1. `cuadro-mando-db upgrade` (el servicio `migrate`, o `CM_MIGRATE_ON_START=true`) copia a la BBDD,
    la primera vez, las que estén definidas en el entorno. Lo hace una vez por grupo y lo registra en
-   la auditoría.
+   la auditoría. Un grupo sin ninguna variable definida no se copia: sigue con sus valores por
+   defecto hasta que se cambie en la administración.
 2. Desde entonces manda el valor de la administración (o el valor por defecto, si nunca se ha
    cambiado). Si una de esas variables sigue en el entorno con otro valor, se ignora: lo avisan el
    log al arrancar, *Estado del sistema* y `cuadro-mando-diag`. Se puede quitar del `.env`.
 3. Cada proceso (API, worker y planificador) aplica los cambios en 10 segundos como mucho.
+
+La contraseña de la cuenta de servicio de LDAP y la clave del LLM se guardan cifradas con la clave
+maestra (`CM_SECRETS__MASTER_KEY`). Sin ella, esos dos grupos siguen saliendo del entorno. La CA
+de LDAP y del LLM puede pegarse en PEM (`ca_pem`); `CM_LDAP__CA_FILE` y `CM_LLM__CA_FILE` siguen
+en el entorno, porque son rutas dentro del contenedor.
 
 ### Valores distintos en docker compose
 
@@ -260,31 +266,34 @@ Variables `CM_LDAP__*`.
 
 Autenticación contra LDAP / Active Directory.
 
-| Variable | Tipo | Por defecto | Descripción |
-| --- | --- | --- | --- |
-| `CM_LDAP__ENABLED` | `true` · `false` | `false` | Permite entrar con usuarios del directorio. |
-| `CM_LDAP__URLS` | lista, por comas | — | ldap:// o ldaps://, separadas por comas; las siguientes son de respaldo. |
-| `CM_LDAP__START_TLS` | `true` · `false` | `false` | StartTLS sobre ldap://. |
-| `CM_LDAP__CA_FILE` | ruta | — | CA para validar el servidor (por defecto, las del sistema). |
-| `CM_LDAP__TLS_VERIFY` | `true` · `false` | `true` | Desactivar solo para pruebas. |
-| `CM_LDAP__TIMEOUT_SECONDS` | entero, ≥ 1 | `10` | Tiempo máximo de conexión y de cada operación. |
-| `CM_LDAP__BIND_MODE` | `direct` · `search` | `search` | search: busca el usuario con la cuenta de servicio y valida su contraseña con su DN. direct: valida la contraseña con el DN de user_dn_template. |
-| `CM_LDAP__USER_DN_TEMPLATE` | texto | — | Modo direct: uid={username},ou=usuarios,dc=… o {username}@dominio (AD). |
-| `CM_LDAP__BIND_DN` | texto | — | Cuenta de servicio: obligatoria en modo search; en direct, para leer grupos. |
-| `CM_LDAP__BIND_PASSWORD` | secreto | — | Contraseña de la cuenta de servicio. |
-| `CM_LDAP__USER_SEARCH_BASE` | texto | vacío | DN desde el que se buscan los usuarios (obligatorio con LDAP). |
-| `CM_LDAP__USER_SEARCH_FILTER` | texto | `(uid={username})` | AD: (sAMAccountName={username}) o (userPrincipalName={username}). |
-| `CM_LDAP__DISPLAY_NAME_ATTRIBUTE` | texto | `cn` | Atributo con el nombre a mostrar (AD: displayName). |
-| `CM_LDAP__EMAIL_ATTRIBUTE` | texto | `mail` | Atributo con el correo. |
-| `CM_LDAP__EXTRA_ATTRIBUTES` | lista, por comas | — | Atributos que se guardan en el usuario (p. ej. para reglas de fila). |
-| `CM_LDAP__GROUP_SEARCH_BASE` | texto | — | Sin valor no se leen grupos (ni se sincronizan roles). |
-| `CM_LDAP__GROUP_FILTER` | texto | `(\|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=group))` | Filtro de los objetos que son grupos. |
-| `CM_LDAP__GROUP_MEMBER_ATTRIBUTE` | texto | `member` | Atributo del grupo con los DN de sus miembros. |
-| `CM_LDAP__GROUP_NAME_ATTRIBUTE` | texto | `cn` | Atributo con el nombre del grupo (el que se asocia a roles). |
-| `CM_LDAP__NESTED_GROUPS` | `true` · `false` | `true` | Incluir grupos de grupos (búsqueda recursiva, hasta 10 niveles). |
-| `CM_LDAP__AD_MATCHING_RULE_IN_CHAIN` | `true` · `false` | `false` | AD: resolver grupos anidados en el servidor (LDAP_MATCHING_RULE_IN_CHAIN). |
-| `CM_LDAP__REQUIRED_GROUP` | texto | — | Solo pueden entrar los miembros de este grupo (DN o nombre). |
-| `CM_LDAP__AUTO_CREATE_USERS` | `true` · `false` | `true` | Alta automática en el primer acceso; si no, hay que darlos de alta antes. |
+Las marcadas con «sí» en *Administración* se gestionan en *Administración → Configuración*: la variable solo da el valor inicial, que se copia a la BBDD en el primer arranque (ver [Configuración desde la administración](#configuración-desde-la-administración)).
+
+| Variable | Tipo | Por defecto | Administración | Descripción |
+| --- | --- | --- | --- | --- |
+| `CM_LDAP__ENABLED` | `true` · `false` | `false` | sí | Permite entrar con usuarios del directorio. |
+| `CM_LDAP__URLS` | lista, por comas | — | sí | ldap:// o ldaps://, separadas por comas; las siguientes son de respaldo. |
+| `CM_LDAP__START_TLS` | `true` · `false` | `false` | sí | StartTLS sobre ldap://. |
+| `CM_LDAP__CA_FILE` | ruta | — | no | CA para validar el servidor (por defecto, las del sistema). |
+| `CM_LDAP__CA_PEM` | texto | — | sí | CA en PEM (el texto del certificado), además de las del sistema y ca_file. |
+| `CM_LDAP__TLS_VERIFY` | `true` · `false` | `true` | sí | Desactivar solo para pruebas. |
+| `CM_LDAP__TIMEOUT_SECONDS` | entero, ≥ 1 | `10` | sí | Tiempo máximo de conexión y de cada operación. |
+| `CM_LDAP__BIND_MODE` | `direct` · `search` | `search` | sí | search: busca el usuario con la cuenta de servicio y valida su contraseña con su DN. direct: valida la contraseña con el DN de user_dn_template. |
+| `CM_LDAP__USER_DN_TEMPLATE` | texto | — | sí | Modo direct: uid={username},ou=usuarios,dc=… o {username}@dominio (AD). |
+| `CM_LDAP__BIND_DN` | texto | — | sí | Cuenta de servicio: obligatoria en modo search; en direct, para leer grupos. |
+| `CM_LDAP__BIND_PASSWORD` | secreto | — | sí | Contraseña de la cuenta de servicio. |
+| `CM_LDAP__USER_SEARCH_BASE` | texto | vacío | sí | DN desde el que se buscan los usuarios (obligatorio con LDAP). |
+| `CM_LDAP__USER_SEARCH_FILTER` | texto | `(uid={username})` | sí | AD: (sAMAccountName={username}) o (userPrincipalName={username}). |
+| `CM_LDAP__DISPLAY_NAME_ATTRIBUTE` | texto | `cn` | sí | Atributo con el nombre a mostrar (AD: displayName). |
+| `CM_LDAP__EMAIL_ATTRIBUTE` | texto | `mail` | sí | Atributo con el correo. |
+| `CM_LDAP__EXTRA_ATTRIBUTES` | lista, por comas | — | sí | Atributos que se guardan en el usuario (p. ej. para reglas de fila). |
+| `CM_LDAP__GROUP_SEARCH_BASE` | texto | — | sí | Sin valor no se leen grupos (ni se sincronizan roles). |
+| `CM_LDAP__GROUP_FILTER` | texto | `(\|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=group))` | sí | Filtro de los objetos que son grupos. |
+| `CM_LDAP__GROUP_MEMBER_ATTRIBUTE` | texto | `member` | sí | Atributo del grupo con los DN de sus miembros. |
+| `CM_LDAP__GROUP_NAME_ATTRIBUTE` | texto | `cn` | sí | Atributo con el nombre del grupo (el que se asocia a roles). |
+| `CM_LDAP__NESTED_GROUPS` | `true` · `false` | `true` | sí | Incluir grupos de grupos (búsqueda recursiva, hasta 10 niveles). |
+| `CM_LDAP__AD_MATCHING_RULE_IN_CHAIN` | `true` · `false` | `false` | sí | AD: resolver grupos anidados en el servidor (LDAP_MATCHING_RULE_IN_CHAIN). |
+| `CM_LDAP__REQUIRED_GROUP` | texto | — | sí | Solo pueden entrar los miembros de este grupo (DN o nombre). |
+| `CM_LDAP__AUTO_CREATE_USERS` | `true` · `false` | `true` | sí | Alta automática en el primer acceso; si no, hay que darlos de alta antes. |
 
 ## Secretos
 
@@ -426,26 +435,29 @@ Funciones con LLM a través de un proxy LiteLLM (API compatible con OpenAI).
 Desactivadas por defecto. Sin `proxy` se usan `HTTPS_PROXY` / `NO_PROXY`; `ca_file`
 añade una CA propia a las del sistema (que ya incluyen las montadas en `/certs`).
 
-| Variable | Tipo | Por defecto | Descripción |
-| --- | --- | --- | --- |
-| `CM_LLM__ENABLED` | `true` · `false` | `false` | Activa las funciones con LLM. |
-| `CM_LLM__BASE_URL` | texto | — | URL del proxy LiteLLM, p. ej. https://litellm.empresa.local |
-| `CM_LLM__API_KEY` | secreto | — | Clave virtual de LiteLLM. |
-| `CM_LLM__MODEL` | texto | — | Modelo por defecto (nombre del modelo en LiteLLM). |
-| `CM_LLM__MODEL_SQL` | texto | — | Modelo del asistente de consultas. |
-| `CM_LLM__MODEL_DASHBOARD` | texto | — | Modelo del asistente de cuadros de mando. |
-| `CM_LLM__MODEL_ANALYSIS` | texto | — | Modelo del análisis de datos. |
-| `CM_LLM__TIMEOUT_SECONDS` | número, > 0 y ≤ 1800 | `120` | Tiempo máximo de una respuesta del LLM. |
-| `CM_LLM__MAX_TOKENS` | entero, ≥ 1 y ≤ 200000 | `2000` | Tokens de respuesta. |
-| `CM_LLM__TEMPERATURE` | número, ≥ 0 y ≤ 2 | `0.2` | Temperatura: más baja, respuestas más deterministas. |
-| `CM_LLM__PROXY` | texto | — | Proxy HTTP(S) solo para el LLM, p. ej. http://proxy:3128 |
-| `CM_LLM__CA_FILE` | ruta | — | CA en PEM del proxy LiteLLM. |
-| `CM_LLM__TLS_VERIFY` | `true` · `false` | `true` | Desactivar solo para pruebas. |
-| `CM_LLM__DATA_POLICY` | `strict` · `local` | `strict` | strict: los asistentes solo envían estructura y el análisis se permite dataset a dataset. local (modelo en la propia infraestructura): análisis permitido por defecto, muestras mayores y valores de ejemplo en los asistentes. |
-| `CM_LLM__SAMPLE_ROWS` | entero, ≥ 0 y ≤ 1000 | — | Filas de muestra del análisis de un dataset. Sin valor, el de la política: 20 (strict) o 100 (local). |
-| `CM_LLM__COMPONENT_ROWS` | entero, ≥ 1 y ≤ 5000 | — | Filas por componente al analizar un cuadro. Sin valor, el de la política: 50 (strict) o 200 (local). |
-| `CM_LLM__EXAMPLE_VALUES` | entero, ≥ 0 y ≤ 20 | — | Valores de ejemplo por columna en los asistentes (solo en modo local). Sin valor, el de la política: 0 (strict) o 5 (local). |
-| `CM_LLM__CONTEXT_CHARS` | entero, ≥ 1000 y ≤ 1000000 | — | Tamaño máximo del contexto del análisis. Sin valor, el de la política: 30000 (strict) o 60000 (local). |
+Las marcadas con «sí» en *Administración* se gestionan en *Administración → Configuración*: la variable solo da el valor inicial, que se copia a la BBDD en el primer arranque (ver [Configuración desde la administración](#configuración-desde-la-administración)).
+
+| Variable | Tipo | Por defecto | Administración | Descripción |
+| --- | --- | --- | --- | --- |
+| `CM_LLM__ENABLED` | `true` · `false` | `false` | sí | Activa las funciones con LLM. |
+| `CM_LLM__BASE_URL` | texto | — | sí | URL del proxy LiteLLM, p. ej. https://litellm.empresa.local |
+| `CM_LLM__API_KEY` | secreto | — | sí | Clave virtual de LiteLLM. |
+| `CM_LLM__MODEL` | texto | — | sí | Modelo por defecto (nombre del modelo en LiteLLM). |
+| `CM_LLM__MODEL_SQL` | texto | — | sí | Modelo del asistente de consultas. |
+| `CM_LLM__MODEL_DASHBOARD` | texto | — | sí | Modelo del asistente de cuadros de mando. |
+| `CM_LLM__MODEL_ANALYSIS` | texto | — | sí | Modelo del análisis de datos. |
+| `CM_LLM__TIMEOUT_SECONDS` | número, > 0 y ≤ 1800 | `120` | sí | Tiempo máximo de una respuesta del LLM. |
+| `CM_LLM__MAX_TOKENS` | entero, ≥ 1 y ≤ 200000 | `2000` | sí | Tokens de respuesta. |
+| `CM_LLM__TEMPERATURE` | número, ≥ 0 y ≤ 2 | `0.2` | sí | Temperatura: más baja, respuestas más deterministas. |
+| `CM_LLM__PROXY` | texto | — | sí | Proxy HTTP(S) solo para el LLM, p. ej. http://proxy:3128 |
+| `CM_LLM__CA_FILE` | ruta | — | no | CA en PEM del proxy LiteLLM. |
+| `CM_LLM__CA_PEM` | texto | — | sí | CA del proxy LiteLLM en PEM (el texto del certificado), además de ca_file. |
+| `CM_LLM__TLS_VERIFY` | `true` · `false` | `true` | sí | Desactivar solo para pruebas. |
+| `CM_LLM__DATA_POLICY` | `strict` · `local` | `strict` | sí | strict: los asistentes solo envían estructura y el análisis se permite dataset a dataset. local (modelo en la propia infraestructura): análisis permitido por defecto, muestras mayores y valores de ejemplo en los asistentes. |
+| `CM_LLM__SAMPLE_ROWS` | entero, ≥ 0 y ≤ 1000 | — | sí | Filas de muestra del análisis de un dataset. Sin valor, el de la política: 20 (strict) o 100 (local). |
+| `CM_LLM__COMPONENT_ROWS` | entero, ≥ 1 y ≤ 5000 | — | sí | Filas por componente al analizar un cuadro. Sin valor, el de la política: 50 (strict) o 200 (local). |
+| `CM_LLM__EXAMPLE_VALUES` | entero, ≥ 0 y ≤ 20 | — | sí | Valores de ejemplo por columna en los asistentes (solo en modo local). Sin valor, el de la política: 0 (strict) o 5 (local). |
+| `CM_LLM__CONTEXT_CHARS` | entero, ≥ 1000 y ≤ 1000000 | — | sí | Tamaño máximo del contexto del análisis. Sin valor, el de la política: 30000 (strict) o 60000 (local). |
 
 ## Variables de las imágenes
 

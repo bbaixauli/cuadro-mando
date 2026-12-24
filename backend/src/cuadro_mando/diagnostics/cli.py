@@ -28,6 +28,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from cuadro_mando.config import Settings
+from cuadro_mando.crypto import SecretBox
 from cuadro_mando.db.engine import engine_from_settings
 from cuadro_mando.diagnostics import Step, StepStatus
 from cuadro_mando.diagnostics.catalog import catalog_markdown
@@ -195,7 +196,8 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
         settings.redis.url.get_secret_value(), socket_timeout=5, socket_connect_timeout=5
     )
     env, stored = settings, _stored(engine)
-    settings = effective(env, stored)
+    box = SecretBox.from_settings(env.secrets)
+    settings = effective(env, stored, box)
     try:
         status = diagnose_system(SystemDeps(settings, engine, client, env=env), only)
     finally:
@@ -209,7 +211,7 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
         user_steps = diagnose_ldap(settings.ldap, args.ldap_user, password).diagnosis.steps
         user_section = Section("ldap", f"LDAP ({args.ldap_user})", Group.INTEGRATIONS, user_steps)
         sections = [s for s in sections if s.key != "ldap"] + [user_section]
-    issues = config_issues(settings, env=env, stored=stored)
+    issues = config_issues(settings, env=env, stored=stored, box=box)
     ok = all(s.ok for s in sections)
 
     if args.json:

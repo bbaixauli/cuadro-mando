@@ -5,13 +5,14 @@ Los valores anidados usan ``__`` como separador, p. ej. ``CM_DATABASE__URL``.
 
 from __future__ import annotations
 
+import ssl
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from cuadro_mando.datasets.retention import RetentionPolicy
@@ -138,6 +139,29 @@ def _split_list(value: object) -> object:
 CommaList = Annotated[list[str], NoDecode]
 
 
+def check_pem(value: str | None) -> str | None:
+    """Certificados de CA en PEM (texto): se comprueba que se pueden cargar."""
+    if value is None or not value.strip():
+        return None
+    try:
+        ssl.create_default_context(cadata=value.strip())
+    except (ssl.SSLError, ValueError) as exc:
+        msg = "No es un certificado de CA en PEM válido (-----BEGIN CERTIFICATE-----…)"
+        raise ValueError(msg) from exc
+    return value.strip() + "\n"
+
+
+def tls_context(ca_file: Path | None, ca_pem: str | None, *, verify: bool) -> ssl.SSLContext:
+    """Contexto TLS de cliente: las CA del sistema, la del fichero y la del PEM."""
+    context = ssl.create_default_context(cafile=str(ca_file) if ca_file else None)
+    if ca_pem:
+        context.load_verify_locations(cadata=ca_pem)
+    if not verify:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    return context
+
+
 class LdapSettings(BaseModel):
     """Autenticación contra LDAP / Active Directory."""
 
@@ -149,6 +173,10 @@ class LdapSettings(BaseModel):
     start_tls: bool = Field(default=False, description="StartTLS sobre ldap://.")
     ca_file: Path | None = Field(
         default=None, description="CA para validar el servidor (por defecto, las del sistema)."
+    )
+    ca_pem: str | None = Field(
+        default=None,
+        description="CA en PEM (el texto del certificado), además de las del sistema y ca_file.",
     )
     tls_verify: bool = Field(default=True, description="Desactivar solo para pruebas.")
     timeout_seconds: int = Field(
@@ -223,6 +251,11 @@ class LdapSettings(BaseModel):
                 if key in data:
                     data[key] = _split_list(data[key])
         return data
+
+    @field_validator("ca_pem")
+    @classmethod
+    def _pem(cls, value: str | None) -> str | None:
+        return check_pem(value)
 
     @model_validator(mode="after")
     def _check(self) -> LdapSettings:
@@ -494,6 +527,10 @@ class LlmSettings(BaseModel):
         default=None, description="Proxy HTTP(S) solo para el LLM, p. ej. http://proxy:3128"
     )
     ca_file: Path | None = Field(default=None, description="CA en PEM del proxy LiteLLM.")
+    ca_pem: str | None = Field(
+        default=None,
+        description="CA del proxy LiteLLM en PEM (el texto del certificado), además de ca_file.",
+    )
     tls_verify: bool = Field(default=True, description="Desactivar solo para pruebas.")
     data_policy: LlmDataPolicy = Field(
         default=LlmDataPolicy.STRICT,
@@ -528,6 +565,11 @@ class LlmSettings(BaseModel):
         le=1_000_000,
         description="Tamaño máximo del contexto del análisis." + _by_policy("context_chars"),
     )
+
+    @field_validator("ca_pem")
+    @classmethod
+    def _pem(cls, value: str | None) -> str | None:
+        return check_pem(value)
 
     @model_validator(mode="after")
     def _check(self) -> LlmSettings:

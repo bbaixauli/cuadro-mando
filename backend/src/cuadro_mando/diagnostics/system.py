@@ -123,7 +123,7 @@ def _settings(deps: SystemDeps) -> Section:
         with deps.sessions() as db:
             stored = runtime_settings.load(db)
         fixed = sum(len(values) for values in stored.values())
-        ignored = runtime_settings.ignored_env(deps.env or deps.settings, stored)
+        ignored = runtime_settings.ignored_env(deps.env or deps.settings, stored, deps.get_box())
         pending = [g for g in runtime_settings.EDITABLE if g not in stored]
         message = f"{fixed} valores fijados en la administración."
         if pending:
@@ -217,7 +217,10 @@ def _secrets(deps: SystemDeps) -> Section:
     def check() -> Done:
         box = deps.get_box()
         with deps.sessions() as db:
-            credentials = db.scalars(select(DbCredential.password_encrypted)).all()
+            credentials = [
+                (PASSWORD_PURPOSE, token)
+                for token in db.scalars(select(DbCredential.password_encrypted))
+            ] + runtime_settings.secret_tokens(db)
         if not box.configured:
             if credentials:
                 raise StepFailed(
@@ -232,9 +235,9 @@ def _secrets(deps: SystemDeps) -> Section:
                 "CM_SECRETS__MASTER_KEY (openssl rand -base64 32).",
             )
         unreadable, rotate = 0, 0
-        for token in credentials:
+        for token_purpose, token in credentials:
             try:
-                box.decrypt(token, PASSWORD_PURPOSE)
+                box.decrypt(token, token_purpose)
             except Exception:  # cualquier fallo: clave desconocida o dato dañado
                 unreadable += 1
                 continue
