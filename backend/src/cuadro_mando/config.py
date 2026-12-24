@@ -5,6 +5,7 @@ Los valores anidados usan ``__`` como separador, p. ej. ``CM_DATABASE__URL``.
 
 from __future__ import annotations
 
+import re
 import ssl
 from dataclasses import dataclass
 from enum import StrEnum
@@ -452,6 +453,102 @@ class AuditSettings(BaseModel):
     )
 
 
+class MailSecurity(StrEnum):
+    STARTTLS = "starttls"
+    """Conexión sin cifrar que pasa a TLS (puerto 587)."""
+    TLS = "tls"
+    """TLS desde el principio (puerto 465)."""
+    NONE = "none"
+    """Sin cifrar: solo para servidores internos de confianza."""
+
+
+class MailSettings(BaseModel):
+    """Correo: servidor SMTP de los envíos y enlaces públicos de los ficheros grandes (#100)."""
+
+    enabled: bool = Field(default=False, description="Permite los envíos por correo.")
+    host: str | None = Field(default=None, description="Servidor SMTP, p. ej. smtp.empresa.local")
+    port: int = Field(default=587, ge=1, le=65535, description="Puerto: 587 (STARTTLS), 465 (TLS).")
+    security: MailSecurity = Field(
+        default=MailSecurity.STARTTLS, description="starttls, tls o none (sin cifrar)."
+    )
+    username: str | None = Field(default=None, description="Usuario del servidor (si lo pide).")
+    password: SecretStr | None = Field(default=None, description="Contraseña del servidor SMTP.")
+    from_address: str | None = Field(
+        default=None, description="Remitente de los envíos, p. ej. cuadro-mando@empresa.es"
+    )
+    from_name: str = Field(default="Cuadro de mando", description="Nombre del remitente.")
+    ca_pem: str | None = Field(
+        default=None, description="CA del servidor SMTP en PEM, además de las del sistema."
+    )
+    tls_verify: bool = Field(default=True, description="Desactivar solo para pruebas.")
+    timeout_seconds: float = Field(
+        default=30, gt=0, le=600, description="Tiempo máximo de cada operación con el servidor."
+    )
+    max_attachment_mb: int = Field(
+        default=10,
+        ge=1,
+        le=100,
+        description="Tamaño máximo del adjunto; por encima, el correo lleva un enlace de descarga.",
+    )
+    allowed_domains: CommaList = Field(
+        default_factory=list,
+        description="Dominios a los que se puede enviar, separados por comas; vacío, cualquiera.",
+    )
+    public_url: str | None = Field(
+        default=None,
+        description="URL pública de la aplicación para los enlaces, p. ej. https://cuadro.empresa.es",
+    )
+    link_days: int = Field(
+        default=7, ge=1, le=90, description="Días que vale un enlace público de descarga."
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_lists(cls, data: object) -> object:
+        if isinstance(data, dict) and "allowed_domains" in data:
+            data["allowed_domains"] = _split_list(data["allowed_domains"])
+        return data
+
+    @field_validator("allowed_domains")
+    @classmethod
+    def _domains(cls, value: list[str]) -> list[str]:
+        domains = [d.strip().lower().lstrip("@") for d in value if d.strip()]
+        for domain in domains:
+            if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", domain):
+                raise ValueError(f"Dominio no válido: {domain}")
+        return domains
+
+    @field_validator("public_url")
+    @classmethod
+    def _url(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        value = value.strip().rstrip("/")
+        if not re.fullmatch(r"https?://[^\s/]+(/\S*)?", value):
+            raise ValueError("Debe empezar por https:// (o http://)")
+        return value
+
+    @field_validator("ca_pem")
+    @classmethod
+    def _pem(cls, value: str | None) -> str | None:
+        return check_pem(value)
+
+    @model_validator(mode="after")
+    def _check(self) -> MailSettings:
+        if self.enabled and not (self.host and self.from_address):
+            raise ValueError("Con el correo activado hay que indicar el servidor y el remitente")
+        if self.from_address and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", self.from_address):
+            raise ValueError(f"Remitente no válido: {self.from_address}")
+        return self
+
+    def allows(self, address: str) -> bool:
+        """``address`` está en un dominio permitido (o no hay lista)."""
+        if not self.allowed_domains:
+            return True
+        domain = address.rsplit("@", 1)[-1].lower()
+        return any(domain == d or domain.endswith("." + d) for d in self.allowed_domains)
+
+
 class LlmDataPolicy(StrEnum):
     """Qué datos se envían al LLM.
 
@@ -706,6 +803,7 @@ class Settings(BaseSettings):
     worker: WorkerSettings = WorkerSettings()
     audit: AuditSettings = AuditSettings()
     llm: LlmSettings = LlmSettings()
+    mail: MailSettings = MailSettings()
 
     @property
     def cookie_secure(self) -> bool:

@@ -23,13 +23,15 @@ from cuadro_mando.api.v1.ldap import (
     run_ldap_test,
 )
 from cuadro_mando.api.v1.llm import LlmTestResult, run_llm_test
-from cuadro_mando.audit import AuditAction, AuditDep
+from cuadro_mando.api.v1.schemas import StepOut
+from cuadro_mando.audit import AuditAction, AuditDep, AuditResult
 from cuadro_mando.auth.deps import require
 from cuadro_mando.auth.ldap import LdapAuthenticator, LdapUnavailableError
 from cuadro_mando.auth.permissions import Permission, Principal
-from cuadro_mando.config import LdapSettings, LlmSettings, Settings
+from cuadro_mando.config import LdapSettings, LlmSettings, MailSettings, Settings
 from cuadro_mando.crypto import SecretBox
 from cuadro_mando.db.models.user import AuthSource
+from cuadro_mando.deliveries.mail import diagnose_mail
 from cuadro_mando.diagnostics.llm import list_models
 
 log = structlog.get_logger(__name__)
@@ -104,6 +106,22 @@ class LdapDraftTest(SettingsUpdate, LdapTest):
     """Valores sin guardar con los que probar, y opcionalmente un usuario."""
 
 
+class MailDraftTest(SettingsUpdate):
+    """Valores sin guardar con los que probar y, opcionalmente, a quién enviar la prueba."""
+
+    to: str | None = Field(
+        default=None,
+        max_length=254,
+        description="Dirección a la que enviar un correo de prueba; vacía, solo se conecta.",
+    )
+
+
+class MailTestResult(BaseModel):
+    ok: bool
+    duration_ms: int
+    steps: list[StepOut]
+
+
 class ModelOut(BaseModel):
     id: str
     max_input_tokens: int | None
@@ -162,6 +180,7 @@ _TITLES = {
     rs.SettingsGroup.TABLES: "Tablas internas",
     rs.SettingsGroup.WORKER: "Planificador",
     rs.SettingsGroup.AUDIT: "Auditoría",
+    rs.SettingsGroup.MAIL: "Correo",
 }
 
 
@@ -450,3 +469,45 @@ def _llm_draft(db: Session, request: Request, body: SettingsUpdate) -> LlmSettin
 
 def _change(change: rs.Change) -> dict[str, Any]:
     return {"field": change.field, "before": change.before, "after": change.after}
+
+
+@router.post(
+    "/mail/test",
+    response_model=MailTestResult,
+    summary="Probar el correo con valores sin guardar",
+    description=(
+        "Revisa por pasos la configuración que quedaría al aplicar `values` y `reset` (sin "
+        "guardarla): DNS, TCP, TLS o STARTTLS, el inicio de sesión y, con `to`, el envío de un "
+        "correo de prueba. Los secretos que no vengan conservan el valor guardado."
+    ),
+)
+def test_mail_draft(
+    body: MailDraftTest,
+    request: Request,
+    db: SessionDep,
+    audit: AuditDep,
+    principal: SettingsAdmin,
+) -> MailTestResult:
+    settings = _draft(db, _env(request), rs.SettingsGroup.MAIL, body, _box(request)).after
+    if not isinstance(settings, MailSettings):  # pragma: no cover
+        raise TypeError(settings)
+    to = body.to.strip() if body.to and body.to.strip() else None
+    diagnosis = diagnose_mail(settings, to)
+    failed = diagnosis.failure
+    audit(
+        AuditAction.SETTINGS_TEST,
+        principal.user,
+        result=AuditResult.FAILURE if failed else AuditResult.SUCCESS,
+        detail={
+            "group": rs.SettingsGroup.MAIL.value,
+            "host": settings.host,
+            "to": to,
+            "step": failed.key if failed else None,
+            "error": failed.message if failed else None,
+        },
+    )
+    return MailTestResult(
+        ok=diagnosis.ok,
+        duration_ms=diagnosis.duration_ms,
+        steps=[StepOut.of(step) for step in diagnosis.steps],
+    )

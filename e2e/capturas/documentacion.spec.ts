@@ -477,6 +477,58 @@ test('consultas', async ({ page }) => {
   await captura(page, 'historial', true)
 })
 
+test('envíos por correo', async ({ page, baseURL }) => {
+  // La entrega llega tras la ejecución planificada del minuto siguiente.
+  test.setTimeout(240_000)
+  const api = await adminApi(baseURL!, ADMIN_STATE)
+  await ok(
+    await api.post(`/api/v1/queries/${datos.consulta}/deliveries`, {
+      data: {
+        name: 'Facturación a Dirección',
+        kind: 'email',
+        export_format: 'xlsx',
+        file_name: 'facturacion-{fecha:%Y%m%d}',
+        options: {
+          to: ['direccion@empresa.es'],
+          bcc: ['archivo@empresa.es'],
+          subject: 'Facturación mensual ({fecha:%d/%m/%Y})',
+          failure_emails: ['sistemas@empresa.es'],
+        },
+      },
+    }),
+  )
+  const plan = (cron: string) =>
+    api.put(`/api/v1/queries/${datos.consulta}/schedule`, {
+      data: { cron, enabled: true, values: { meses: 12 } },
+    })
+  await ok(await plan('* * * * *'))
+  try {
+    await expect
+      .poll(
+        async () => {
+          const runs = await (
+            await api.get(`/api/v1/queries/${datos.consulta}/deliveries/runs`)
+          ).json()
+          return runs[0]?.status
+        },
+        { timeout: 180_000 },
+      )
+      .toBe('success')
+  } finally {
+    await ok(await plan('0 6 * * 1-5'))
+  }
+  await api.dispose()
+
+  await page.goto(`/consultas/${datos.consulta}`)
+  await page.getByRole('tab', { name: 'Planificación' }).click()
+  await expect(page.getByRole('table', { name: 'Entregas' })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await page
+    .locator('.mantine-Card-root')
+    .filter({ has: page.getByRole('heading', { name: 'Envíos', exact: true }) })
+    .screenshot({ path: `${DIR}/envios.png` })
+})
+
 test('tablas internas y seguridad', async ({ page }) => {
   await page.goto(`/tablas/${datos.ventas.id}`)
   await expect(page.getByRole('heading', { name: 'Ventas mensuales' })).toBeVisible()

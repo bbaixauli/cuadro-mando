@@ -25,6 +25,7 @@ import {
 import { notifications } from '@mantine/notifications'
 import {
   IconAlertTriangle,
+  IconCheck,
   IconDeviceFloppy,
   IconListSearch,
   IconPlayerPlay,
@@ -45,8 +46,10 @@ import {
   useSettingsQuery,
   useTestLdapDraft,
   useTestLlmDraft,
+  useTestMailDraft,
 } from '../../api/settings'
 import { errorMessage } from '../../app/errorMessage'
+import { DiagnosisSteps } from '../../components/DiagnosisSteps'
 import { PageTitle } from '../../components/PageTitle'
 import { LdapTestOutcome } from './LdapTest'
 import { LlmTestOutcome } from './LlmTest'
@@ -123,7 +126,7 @@ function GroupPanel({ group }: { group: SettingsGroup }) {
   const [resetting, setResetting] = useState(false)
   const [testing, setTesting] = useState(false)
   const dirty = isDirty(draft)
-  const testable = group.group === 'ldap' || group.group === 'llm'
+  const testable = group.group === 'ldap' || group.group === 'llm' || group.group === 'mail'
 
   const update = (next: SettingsDraft, name: string) => {
     setDraft(next)
@@ -319,6 +322,8 @@ function GroupPanel({ group }: { group: SettingsGroup }) {
           {testing &&
             (group.group === 'ldap' ? (
               <LdapDraftTest draft={draft} />
+            ) : group.group === 'mail' ? (
+              <MailDraftTest draft={draft} />
             ) : (
               <LlmDraftTest draft={draft} />
             ))}
@@ -652,6 +657,67 @@ function LdapDraftTest({ draft }: { draft: SettingsDraft }) {
         {test.data && <LdapTestOutcome result={test.data} />}
         <Group justify="flex-end">
           <Button type="submit" loading={test.isPending}>
+            {t('ldapTest.run')}
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  )
+}
+
+function MailDraftTest({ draft }: { draft: SettingsDraft }) {
+  const { t } = useTranslation()
+  const test = useTestMailDraft()
+  const [to, setTo] = useState('')
+  const result = test.data
+  const warned = result?.steps.some((s) => s.status === 'warning')
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        test.mutate({ ...toChanges(draft), to: to.trim() || null })
+      }}
+    >
+      <Stack>
+        <Text size="sm" c="dimmed">
+          {t('settings.testIntro')} {t('settings.mailTest.intro')}
+        </Text>
+        <TextInput
+          type="email"
+          label={t('settings.mailTest.to')}
+          description={t('settings.mailTest.toHelp')}
+          autoComplete="off"
+          value={to}
+          onChange={(e) => setTo(e.currentTarget.value)}
+        />
+        {test.isError && (
+          <Alert color="red" role="alert">
+            {errorMessage(test.error, t)}
+          </Alert>
+        )}
+        {result &&
+          (result.ok ? (
+            <Alert
+              color={warned ? 'orange' : 'green'}
+              icon={<IconCheck size={18} />}
+              title={t(warned ? 'settings.mailTest.warnings' : 'settings.mailTest.ok')}
+            >
+              {t('settings.mailTest.duration', { ms: result.duration_ms })}
+            </Alert>
+          ) : (
+            <Alert
+              color="red"
+              icon={<IconAlertTriangle size={18} />}
+              title={t('settings.mailTest.failed')}
+              role="alert"
+            >
+              {result.steps.find((s) => s.status === 'failed')?.message}
+            </Alert>
+          ))}
+        {result && <DiagnosisSteps steps={result.steps} />}
+        <Group justify="flex-end">
+          <Button type="submit" leftSection={<IconPlayerPlay size={16} />} loading={test.isPending}>
             {t('ldapTest.run')}
           </Button>
         </Group>

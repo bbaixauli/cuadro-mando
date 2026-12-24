@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
 import pytest
+from dramatiq import Worker
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, delete, select, update
@@ -27,7 +28,9 @@ from cuadro_mando.db.models import (
     User,
     UserSession,
 )
+from cuadro_mando.jobs.tasks import Jobs
 from cuadro_mando.main import create_app
+from tests.integration.connectors.test_query import _params, _run
 from tests.support.containers import DbParams
 from tests.unit.api.conftest import make_settings
 
@@ -152,3 +155,35 @@ def login(client: TestClient, username: str, password: str) -> dict[str, object]
     body: dict[str, object] = response.json()
     client.headers["X-CSRF-Token"] = str(body["csrf_token"])
     return body
+
+
+# --- Worker (pruebas de la planificación y de los envíos) ---------------------------------------
+
+
+@pytest.fixture
+def fuente(postgres_db: DbParams) -> Iterator[DbParams]:
+    params = _params(postgres_db)
+    _run(
+        params,
+        "DROP SCHEMA IF EXISTS jobs_src CASCADE",
+        "CREATE SCHEMA jobs_src",
+        "CREATE TABLE jobs_src.numeros AS SELECT generate_series(1, 50) AS n",
+    )
+    yield postgres_db
+    _run(params, "DROP SCHEMA jobs_src CASCADE")
+
+
+@pytest.fixture
+def jobs(settings: Settings) -> Iterator[Jobs]:
+    """``Jobs`` de un worker (con su propio contexto: BBDD, almacenamiento y pools)."""
+    j = Jobs(settings)
+    yield j
+    j.close()
+
+
+@pytest.fixture
+def worker(jobs: Jobs, settings: Settings) -> Iterator[Worker]:
+    w = Worker(jobs.broker, queues={settings.worker.queue}, worker_threads=2, worker_timeout=100)
+    w.start()
+    yield w
+    w.stop(timeout=10_000)

@@ -15,6 +15,13 @@ from cuadro_mando.db.models.connection import (
 )
 from cuadro_mando.db.models.dashboard import Dashboard
 from cuadro_mando.db.models.dataset import Dataset, DatasetKind, DatasetSnapshot, SnapshotStatus
+from cuadro_mando.db.models.delivery import (
+    DeliveryKind,
+    DeliveryRun,
+    DeliveryStatus,
+    DeliveryTarget,
+    QueryDelivery,
+)
 from cuadro_mando.db.models.export import DatasetExport
 from cuadro_mando.db.models.query import SavedQuery, SavedQueryVersion
 from cuadro_mando.db.models.role import (
@@ -51,9 +58,14 @@ __all__ = [
     "DbConnection",
     "DbCredential",
     "DbServer",
+    "DeliveryKind",
+    "DeliveryRun",
+    "DeliveryStatus",
+    "DeliveryTarget",
     "InternalTable",
     "InternalTableRow",
     "ObjectGrant",
+    "QueryDelivery",
     "QuerySchedule",
     "Role",
     "RoleLdapGroup",

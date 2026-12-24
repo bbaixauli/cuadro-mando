@@ -39,6 +39,11 @@ export const SECTIONS: Partial<Record<SettingsGroupName, Record<string, string[]
     models: [...LLM_MODEL_FIELDS, 'max_tokens', 'temperature'],
     data: ['data_policy', 'sample_rows', 'component_rows', 'example_values', 'context_chars'],
   },
+  mail: {
+    server: ['enabled', 'host', 'port', 'security', 'tls_verify', 'ca_pem', 'timeout_seconds'],
+    account: ['username', 'password', 'from_address', 'from_name'],
+    limits: ['allowed_domains', 'max_attachment_mb', 'public_url', 'link_days'],
+  },
 }
 
 /** Campos de cada apartado, en orden; los que no estén en ninguno, al final del último. */

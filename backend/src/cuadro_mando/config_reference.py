@@ -53,6 +53,7 @@ SECTIONS: dict[str, str] = {
     "worker": "Planificador y workers",
     "audit": "Auditoría",
     "llm": "LLM",
+    "mail": "Correo",
 }
 
 #: Variables que solo usa docker compose (no la aplicación).

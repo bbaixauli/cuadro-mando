@@ -459,6 +459,32 @@ Las marcadas con «sí» en *Administración* se gestionan en *Administración �
 | `CM_LLM__EXAMPLE_VALUES` | entero, ≥ 0 y ≤ 20 | — | sí | Valores de ejemplo por columna en los asistentes (solo en modo local). Sin valor, el de la política: 0 (strict) o 5 (local). |
 | `CM_LLM__CONTEXT_CHARS` | entero, ≥ 1000 y ≤ 1000000 | — | sí | Tamaño máximo del contexto del análisis. Sin valor, el de la política: 30000 (strict) o 60000 (local). |
 
+## Correo
+
+Variables `CM_MAIL__*`.
+
+Correo: servidor SMTP de los envíos y enlaces públicos de los ficheros grandes (#100).
+
+Las marcadas con «sí» en *Administración* se gestionan en *Administración → Configuración*: la variable solo da el valor inicial, que se copia a la BBDD en el primer arranque (ver [Configuración desde la administración](#configuración-desde-la-administración)).
+
+| Variable | Tipo | Por defecto | Administración | Descripción |
+| --- | --- | --- | --- | --- |
+| `CM_MAIL__ENABLED` | `true` · `false` | `false` | sí | Permite los envíos por correo. |
+| `CM_MAIL__HOST` | texto | — | sí | Servidor SMTP, p. ej. smtp.empresa.local |
+| `CM_MAIL__PORT` | entero, ≥ 1 y ≤ 65535 | `587` | sí | Puerto: 587 (STARTTLS), 465 (TLS). |
+| `CM_MAIL__SECURITY` | `starttls` · `tls` · `none` | `starttls` | sí | starttls, tls o none (sin cifrar). |
+| `CM_MAIL__USERNAME` | texto | — | sí | Usuario del servidor (si lo pide). |
+| `CM_MAIL__PASSWORD` | secreto | — | sí | Contraseña del servidor SMTP. |
+| `CM_MAIL__FROM_ADDRESS` | texto | — | sí | Remitente de los envíos, p. ej. cuadro-mando@empresa.es |
+| `CM_MAIL__FROM_NAME` | texto | `Cuadro de mando` | sí | Nombre del remitente. |
+| `CM_MAIL__CA_PEM` | texto | — | sí | CA del servidor SMTP en PEM, además de las del sistema. |
+| `CM_MAIL__TLS_VERIFY` | `true` · `false` | `true` | sí | Desactivar solo para pruebas. |
+| `CM_MAIL__TIMEOUT_SECONDS` | número, > 0 y ≤ 600 | `30` | sí | Tiempo máximo de cada operación con el servidor. |
+| `CM_MAIL__MAX_ATTACHMENT_MB` | entero, ≥ 1 y ≤ 100 | `10` | sí | Tamaño máximo del adjunto; por encima, el correo lleva un enlace de descarga. |
+| `CM_MAIL__ALLOWED_DOMAINS` | lista, por comas | — | sí | Dominios a los que se puede enviar, separados por comas; vacío, cualquiera. |
+| `CM_MAIL__PUBLIC_URL` | texto | — | sí | URL pública de la aplicación para los enlaces, p. ej. https://cuadro.empresa.es |
+| `CM_MAIL__LINK_DAYS` | entero, ≥ 1 y ≤ 90 | `7` | sí | Días que vale un enlace público de descarga. |
+
 ## Variables de las imágenes
 
 Las leen los puntos de entrada de los contenedores al arrancar, no la aplicación.

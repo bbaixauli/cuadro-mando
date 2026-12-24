@@ -92,6 +92,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   'audit.view',
   'appearance.manage',
   'settings.manage',
+  'deliveries.manage',
 ]
 
 /**

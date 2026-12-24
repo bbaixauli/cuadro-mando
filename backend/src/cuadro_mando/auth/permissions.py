@@ -40,6 +40,8 @@ class Permission(StrEnum):
     """Configurar la apariencia: colores, logos, tipografía, pie y aviso de acceso."""
     SETTINGS_MANAGE = "settings.manage"
     """Configurar la aplicación: políticas, límites, LDAP y LLM (Administración → Configuración)."""
+    DELIVERIES_MANAGE = "deliveries.manage"
+    """Enviar los resultados de las consultas planificadas a otros sistemas (correo, carpetas…)."""
 
 
 class ObjectType(StrEnum):

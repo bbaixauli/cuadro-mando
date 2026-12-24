@@ -252,6 +252,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/mail/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probar el correo con valores sin guardar
+         * @description Revisa por pasos la configuración que quedaría al aplicar `values` y `reset` (sin guardarla): DNS, TCP, TLS o STARTTLS, el inicio de sesión y, con `to`, el envío de un correo de prueba. Los secretos que no vengan conservan el valor guardado.
+         */
+        post: operations["test_mail_draft_api_v1_settings_mail_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1473,6 +1493,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/queries/{query_id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Envíos de la consulta
+         * @description Con la última entrega de cada uno y lo que el formulario necesita del correo.
+         */
+        get: operations["list_deliveries_api_v1_queries__query_id__deliveries_get"];
+        put?: never;
+        /** Crear un envío */
+        post: operations["create_delivery_api_v1_queries__query_id__deliveries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/queries/{query_id}/deliveries/{delivery_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cambiar un envío */
+        put: operations["update_delivery_api_v1_queries__query_id__deliveries__delivery_id__put"];
+        post?: never;
+        /**
+         * Borrar un envío
+         * @description Borra también su historial de entregas y los ficheros de sus enlaces públicos.
+         */
+        delete: operations["delete_delivery_api_v1_queries__query_id__deliveries__delivery_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/queries/{query_id}/deliveries/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Historial de entregas
+         * @description Las más recientes primero, de todos los envíos de la consulta.
+         */
+        get: operations["list_runs_api_v1_queries__query_id__deliveries_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/queries/{query_id}/deliveries/runs/{run_id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revocar el enlace público de una entrega
+         * @description Borra el fichero: el enlace del correo deja de funcionar (responde 410).
+         */
+        delete: operations["revoke_link_api_v1_queries__query_id__deliveries_runs__run_id__link_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tables": {
         parameters: {
             query?: never;
@@ -1961,6 +2063,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/files/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descargar el fichero de un enlace público
+         * @description Sin iniciar sesión. 404 si el enlace no existe; 410 si ha caducado o se ha revocado.
+         */
+        get: operations["download_public_file_api_v1_public_files__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2366,7 +2488,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.restore" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "dataset.create" | "dataset.update" | "dataset.delete" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request" | "ldap.test" | "appearance.update" | "appearance.reset" | "appearance.import" | "appearance.image_update" | "appearance.image_delete" | "settings.update" | "settings.reset" | "settings.seed";
+        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.restore" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "dataset.create" | "dataset.update" | "dataset.delete" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request" | "ldap.test" | "appearance.update" | "appearance.reset" | "appearance.import" | "appearance.image_update" | "appearance.image_delete" | "settings.update" | "settings.reset" | "settings.seed" | "settings.test" | "delivery.create" | "delivery.update" | "delivery.delete" | "delivery.send" | "delivery.resend" | "delivery.download" | "delivery.link_revoke";
         /** AuditCatalog */
         AuditCatalog: {
             /** Actions */
@@ -2416,7 +2538,7 @@ export interface components {
          * AuditObjectType
          * @enum {string}
          */
-        AuditObjectType: "user" | "role" | "token" | "db_server" | "db_credential" | "connection" | "query" | "dataset" | "dashboard" | "table";
+        AuditObjectType: "user" | "role" | "token" | "db_server" | "db_credential" | "connection" | "query" | "dataset" | "dashboard" | "table" | "delivery";
         /**
          * AuditResult
          * @enum {string}
@@ -3248,6 +3370,144 @@ export interface components {
             /** Snapshot Finished At */
             snapshot_finished_at: string | null;
         };
+        /** DeliveriesOut */
+        DeliveriesOut: {
+            /** Items */
+            items: components["schemas"]["DeliveryOut"][];
+            /**
+             * Can Manage
+             * @description Si el usuario tiene «Programar envíos».
+             */
+            can_manage: boolean;
+            /**
+             * Scheduled
+             * @description Si la consulta tiene una planificación activa.
+             */
+            scheduled: boolean;
+            /**
+             * Parameters
+             * @description Parámetros de la consulta, para las plantillas.
+             */
+            parameters: string[];
+            mail: components["schemas"]["MailInfo"];
+        };
+        /** DeliveryIn */
+        DeliveryIn: {
+            /** Name */
+            name: string;
+            /** @description De momento, solo «email». */
+            kind: components["schemas"]["DeliveryKind"];
+            export_format: components["schemas"]["ExportFormat"];
+            /**
+             * File Name
+             * @description Plantilla del nombre del fichero, sin extensión: {consulta}, {fecha}, {fecha:%Y%m%d}, {filas} y {param.<nombre>}. Vacía, el de las descargas.
+             */
+            file_name?: string | null;
+            /**
+             * Options
+             * @description En el correo: to, cc, bcc, subject y body (plantillas); en todos: csv_delimiter, zip y failure_emails.
+             */
+            options?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Skip Empty
+             * @description No entregar si el resultado no tiene filas.
+             * @default false
+             */
+            skip_empty: boolean;
+        };
+        /**
+         * DeliveryKind
+         * @enum {string}
+         */
+        DeliveryKind: "email" | "smb" | "ftp" | "sftp" | "rest";
+        /** DeliveryOut */
+        DeliveryOut: {
+            /** Id */
+            id: number;
+            /** Query Id */
+            query_id: number;
+            /** Name */
+            name: string;
+            kind: components["schemas"]["DeliveryKind"];
+            export_format: components["schemas"]["ExportFormat"];
+            /** File Name */
+            file_name: string | null;
+            /** Options */
+            options: {
+                [key: string]: unknown;
+            };
+            /** Enabled */
+            enabled: boolean;
+            /** Skip Empty */
+            skip_empty: boolean;
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            last_run: components["schemas"]["DeliveryRunOut"] | null;
+        };
+        /** DeliveryRunOut */
+        DeliveryRunOut: {
+            /** Id */
+            id: number;
+            /** Delivery Id */
+            delivery_id: number;
+            /** Delivery Name */
+            delivery_name: string;
+            /** Kind */
+            kind: string;
+            /** Snapshot Id */
+            snapshot_id: number;
+            status: components["schemas"]["DeliveryStatus"];
+            /** Attempt */
+            attempt: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** File Name */
+            file_name: string | null;
+            /** Row Count */
+            row_count: number | null;
+            /** Size Bytes */
+            size_bytes: number | null;
+            /** Truncated */
+            truncated: boolean;
+            /** Error */
+            error: string | null;
+            /** Detail */
+            detail: {
+                [key: string]: unknown;
+            } | null;
+            /** Triggered By */
+            triggered_by: string | null;
+            link: components["schemas"]["LinkOut"] | null;
+        };
+        /**
+         * DeliveryStatus
+         * @enum {string}
+         */
+        DeliveryStatus: "queued" | "running" | "success" | "failed" | "skipped";
         /** DuplicateRequest */
         DuplicateRequest: {
             /** Name */
@@ -3670,6 +3930,18 @@ export interface components {
              */
             exists: boolean;
         };
+        /** LinkOut */
+        LinkOut: {
+            /** Expires At */
+            expires_at: string | null;
+            /** Downloads */
+            downloads: number;
+            /**
+             * Active
+             * @description Si se puede descargar (no ha caducado ni se ha revocado).
+             */
+            active: boolean;
+        };
         /** LlmAccessIn */
         LlmAccessIn: {
             /**
@@ -3794,6 +4066,57 @@ export interface components {
             username: string;
             /** Password */
             password: string;
+        };
+        /**
+         * MailDraftTest
+         * @description Valores sin guardar con los que probar y, opcionalmente, a quién enviar la prueba.
+         */
+        MailDraftTest: {
+            /**
+             * Values
+             * @description Campos que se fijan.
+             */
+            values?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Reset
+             * @description Campos que vuelven a su valor por defecto.
+             */
+            reset?: string[];
+            /**
+             * To
+             * @description Dirección a la que enviar un correo de prueba; vacía, solo se conecta.
+             */
+            to?: string | null;
+        };
+        /**
+         * MailInfo
+         * @description Lo que el formulario necesita saber del servidor de correo (sin secretos).
+         */
+        MailInfo: {
+            /** Enabled */
+            enabled: boolean;
+            /** Allowed Domains */
+            allowed_domains: string[];
+            /** Max Attachment Mb */
+            max_attachment_mb: number;
+            /**
+             * Public Url
+             * @description Si hay URL pública para los enlaces de descarga.
+             */
+            public_url: boolean;
+            /** Link Days */
+            link_days: number;
+        };
+        /** MailTestResult */
+        MailTestResult: {
+            /** Ok */
+            ok: boolean;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Steps */
+            steps: components["schemas"]["StepOut"][];
         };
         /** MeResponse */
         MeResponse: {
@@ -4008,7 +4331,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "users.manage" | "roles.manage" | "connections.manage" | "queries.create" | "dashboards.create" | "tables.manage" | "audit.view" | "appearance.manage" | "settings.manage";
+        Permission: "users.manage" | "roles.manage" | "connections.manage" | "queries.create" | "dashboards.create" | "tables.manage" | "audit.view" | "appearance.manage" | "settings.manage" | "deliveries.manage";
         /**
          * PolicyOut
          * @description Seguridad de datos que se aplica al usuario actual.
@@ -4900,7 +5223,7 @@ export interface components {
          * @description Grupos editables (las claves de :data:`EDITABLE`).
          * @enum {string}
          */
-        SettingsGroup: "auth" | "connections" | "datasets" | "tables" | "worker" | "audit" | "ldap" | "llm";
+        SettingsGroup: "auth" | "connections" | "datasets" | "tables" | "worker" | "audit" | "ldap" | "llm" | "mail";
         /** SettingsGroupOut */
         SettingsGroupOut: {
             group: components["schemas"]["SettingsGroup"];
@@ -6352,6 +6675,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerModelsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_mail_draft_api_v1_settings_mail_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailDraftTest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailTestResult"];
                 };
             };
             /** @description Bad Request */
@@ -12997,6 +13371,474 @@ export interface operations {
             };
         };
     };
+    list_deliveries_api_v1_queries__query_id__deliveries_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveriesOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_delivery_api_v1_queries__query_id__deliveries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_delivery_api_v1_queries__query_id__deliveries__delivery_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: number;
+                delivery_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_delivery_api_v1_queries__query_id__deliveries__delivery_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: number;
+                delivery_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_runs_api_v1_queries__query_id__deliveries_runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                delivery_id?: number | null;
+            };
+            header?: never;
+            path: {
+                query_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryRunOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_link_api_v1_queries__query_id__deliveries_runs__run_id__link_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: number;
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryRunOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_tables_api_v1_tables_get: {
         parameters: {
             query?: never;
@@ -15608,6 +16450,71 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    download_public_file_api_v1_public_files__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

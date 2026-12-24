@@ -82,10 +82,24 @@ const llm: SettingsGroup = {
   ],
 }
 
+const mail: SettingsGroup = {
+  group: 'mail',
+  title: 'Correo',
+  stored: true,
+  fields: [
+    field('host', {
+      value: 'smtp.empresa.es',
+      default: null,
+      source: 'admin',
+      spec: { kind: 'string', nullable: true, multiline: false },
+    }),
+  ],
+}
+
 function api(extra: Record<string, (request: Request) => Response | Promise<Response>> = {}) {
   return {
     ...sessionHandlers(admin, ['settings.manage']),
-    'GET /api/v1/settings': () => jsonResponse([auth, ldap, llm]),
+    'GET /api/v1/settings': () => jsonResponse([auth, ldap, llm, mail]),
     ...extra,
   }
 }
@@ -215,6 +229,47 @@ describe('configuración', () => {
       username: null,
       password: null,
     })
+  })
+
+  it('prueba el correo y envía un correo de prueba', async () => {
+    const requests = mockFetch(
+      api({
+        'POST /api/v1/settings/mail/test': () =>
+          jsonResponse({
+            ok: false,
+            duration_ms: 40,
+            steps: [
+              {
+                key: 'session',
+                title: 'Inicio de sesión SMTP',
+                status: 'failed',
+                message: 'El servidor no acepta el usuario o la contraseña',
+                hint: 'Revisa el usuario y la contraseña.',
+                code: 'CORREO-auth',
+                duration_ms: 40,
+                detail: {},
+              },
+            ],
+          }),
+      }),
+    )
+    renderApp({ path: '/admin/configuracion?grupo=mail' })
+
+    expect(await screen.findByText('Servidor SMTP')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Probar con estos valores' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await userEvent.type(
+      dialog.getByRole('textbox', { name: /Enviar un correo de prueba a/ }),
+      'ana@empresa.es',
+    )
+    await userEvent.click(dialog.getByRole('button', { name: 'Probar' }))
+
+    expect(await dialog.findByText('El servidor de correo no funciona')).toBeVisible()
+    expect(
+      dialog.getAllByText('El servidor no acepta el usuario o la contraseña'),
+    ).not.toHaveLength(0)
+    const test = requests.find((r) => r.url.endsWith('/settings/mail/test'))
+    expect(await test?.json()).toEqual({ values: {}, reset: [], to: 'ana@empresa.es' })
   })
 
   it('la clave del LLM es de solo escritura y los modelos salen del servidor', async () => {

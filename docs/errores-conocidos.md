@@ -39,6 +39,12 @@ Las pruebas por pasos (servidores y conexiones de BBDD, LDAP, LLM, estado del si
 | `LLM-modelo` | El modelo no existe o la clave no puede usarlo. |
 | `LLM-clave` | La clave virtual de LiteLLM está bloqueada o caducada. |
 | `LLM-tiempo` | El LLM no responde a tiempo. |
+| `CORREO-config` | Configuración del correo incompleta (CM_MAIL__HOST o CM_MAIL__FROM_ADDRESS). |
+| `CORREO-dominio` | La dirección no está en los dominios permitidos (CM_MAIL__ALLOWED_DOMAINS). |
+| `CORREO-starttls` | El servidor SMTP no acepta STARTTLS en ese puerto. |
+| `CORREO-auth` | El servidor SMTP no acepta el usuario o la contraseña, o no admite AUTH. |
+| `CORREO-remitente` | El servidor SMTP no deja enviar en nombre del remitente. |
+| `CORREO-destinatario` | El servidor SMTP rechaza la dirección (p. ej. no permite el reenvío). |
 | `PROXY-407` | El proxy HTTP pide usuario y contraseña. |
 | `BBDD-migraciones` | La BBDD interna no tiene las migraciones al día. |
 | `CLAVE-maestra` | Hay credenciales cifradas, pero no hay clave maestra. |
@@ -108,6 +114,13 @@ Se busca el primer patrón (expresión regular, sin distinguir mayúsculas) que 
 | `LDAP-49` | `invalidCredentials\|\b49\b` | Credenciales no válidas. | Revisa el DN y la contraseña (de la cuenta de servicio o del usuario). |
 | `LDAP-32` | `noSuchObject\|\b32\b` | La base de búsqueda no existe en el directorio. | Revisa CM_LDAP__USER_SEARCH_BASE y CM_LDAP__GROUP_SEARCH_BASE (p. ej. OU=Usuarios,DC=empresa,DC=local). |
 | `LDAP-8` | `strongerAuthRequired\|confidentiality required` | El directorio exige una conexión cifrada. | Usa ldaps:// o CM_LDAP__START_TLS=true. |
+
+### Correo (SMTP)
+
+| Código | Mensaje | Causa | Qué revisar |
+|---|---|---|---|
+| `CORREO-relay` | `relay(ing)? (access )?(denied\|not permitted)\|not permitted to relay\|5\.7\.1` | El servidor SMTP no reenvía a esa dirección. | El servidor solo entrega a sus propios dominios si no se inicia sesión: indica usuario y contraseña, o pide que permitan el reenvío desde la aplicación. |
+| `CORREO-cerrada` | `Connection unexpectedly closed\|server not connected` | El servidor SMTP cierra la conexión sin responder. | Suele ser la seguridad equivocada para el puerto: 465 usa «tls» y 587 «starttls». |
 
 ### Red y TLS (todas las integraciones)
 

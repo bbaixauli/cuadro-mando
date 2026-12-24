@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 import structlog
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy import select, true
 
 from cuadro_mando.audit import purge
@@ -24,6 +25,7 @@ from cuadro_mando.datasets.snapshots import queue_snapshot
 from cuadro_mando.datasets.system import refresh_audit_dataset
 from cuadro_mando.db.models import QuerySchedule, SavedQuery
 from cuadro_mando.db.types import utcnow
+from cuadro_mando.deliveries import links
 from cuadro_mando.jobs.tasks import Jobs
 
 log = structlog.get_logger(__name__)
@@ -140,6 +142,15 @@ class Scheduler:
             )
             db.commit()
 
+    def purge_links(self) -> int:
+        """Borra los ficheros de los enlaces públicos caducados de los envíos (#100)."""
+        with self.jobs.context.session() as db:
+            purged = links.purge_expired(db, self.jobs.context.storage)
+            db.commit()
+        if purged:
+            log.info("enlaces_caducados_borrados", enlaces=purged)
+        return purged
+
     def plan_system_jobs(self) -> None:
         """Purga de la auditoría y dataset de uso, según la configuración actual.
 
@@ -188,6 +199,13 @@ class Scheduler:
     def start(self) -> None:
         self._scheduler = BackgroundScheduler(timezone=self.jobs.settings.worker.timezone)
         self.plan_system_jobs()
+        self._scheduler.add_job(
+            self.purge_links,
+            IntervalTrigger(hours=1),
+            id="purga-enlaces",
+            coalesce=True,
+            max_instances=1,
+        )
         self._scheduler.start(paused=True)
 
     def stop(self) -> None:

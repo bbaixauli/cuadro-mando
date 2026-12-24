@@ -79,6 +79,8 @@ _CATEGORIES = {
     "query.preview": "Ejecución",
     "api.call": "API",
     "llm.request": "LLM",
+    "delivery.send": "Envío",
+    "delivery.download": "Descarga",
 }
 
 

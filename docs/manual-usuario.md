@@ -149,6 +149,37 @@ aplicación la lanza en segundo plano y guarda el resultado.
   la duración, las filas, la versión de la consulta con que se hizo y por qué se conserva. Una ejecución en cola o en
   curso se puede cancelar. Si una falla, los cuadros siguen mostrando el último resultado correcto.
 
+### Envíos por correo
+
+El resultado de las ejecuciones **planificadas** se puede enviar por correo sin que nadie lo
+descargue. Se configura en el apartado *Envíos* de la pestaña *Planificación*. Hace falta poder
+editar la consulta y el permiso *Programar envíos*. Quien solo puede editarla ve los envíos y sus
+entregas, pero no los cambia.
+
+![Envíos de una consulta](img/envios.png)
+
+- **Qué se envía**: el resultado completo de la ejecución planificada, con los valores de los
+  parámetros de la planificación y las etiquetas y formatos de las columnas. Se puede elegir
+  Excel, CSV (separado por punto y coma o por comas) o JSON, y comprimirlo en ZIP. *Ejecutar
+  ahora* no envía nada.
+- **A quién**: *Para*, *Copia* y *Copia oculta*. La administración puede limitar los dominios a
+  los que se envía.
+- **Asunto, texto y nombre del fichero**: admiten variables: `{consulta}`, `{fecha}` (o con
+  formato, `{fecha:%Y%m%d}`), `{filas}` y el valor de cada parámetro, `{param.provincia}`. Por
+  ejemplo, `ventas-{param.provincia}-{fecha:%Y%m%d}`. Sin nombre, el fichero se llama como en las
+  descargas.
+- **Ficheros grandes**: hasta el tamaño máximo (10 MB por defecto) el fichero va adjunto. Si es
+  mayor, el correo lleva un **enlace de descarga** que caduca a los días configurados (7 por
+  defecto). **Cualquiera que tenga el enlace puede descargar el fichero**, sin iniciar sesión: no
+  lo reenvíes. Desde el historial de entregas se puede **revocar** el enlace.
+- **Sin filas**: el correo se envía igualmente, salvo que se marque *No enviar si el resultado no
+  tiene filas*.
+- **Avisar si la ejecución falla**: direcciones a las que avisar si la ejecución planificada falla
+  después de los reintentos. Ese día no se envía nada más.
+- **Entregas**: cada envío con su estado (*Entregado*, *Fallido*, *Omitido*…), el fichero, las
+  filas, el tamaño y, si lo hay, el enlace con sus descargas. Si falla el servidor de correo, la
+  entrega se reintenta; si rechaza una dirección, no.
+
 ### Versiones
 
 Cada vez que se guarda un cambio en el nombre, la descripción, la conexión, el SQL, los parámetros

@@ -21,13 +21,15 @@ cuadros de mando con filtros, descargas y una API.
 - **Seguridad**: usuarios locales o del directorio (LDAP / Active Directory), roles y permisos por
   objeto, seguridad de fila y agregación obligatoria, auditoría de todo.
 - **Descargas** CSV, Excel y JSON, y una **API** con tokens para integraciones.
+- **Envíos por correo** del resultado de las consultas planificadas, con enlace de descarga para
+  los ficheros grandes y dominios permitidos.
 - **LLM opcional** (a través de LiteLLM, también con modelos locales): asistentes de consultas y de
   cuadros y análisis de datos, con control de qué se envía.
 - **Diagnóstico** de cada integración (BBDD, LDAP, LLM…) con errores explicados.
 - **Apariencia configurable** (nombre, logotipos, colores, tipografía, pie) con comprobación de
   contraste WCAG 2.1 AA; la interfaz se revisa con axe-core en las pruebas.
-- **Configuración desde la administración**: políticas, límites, LDAP y LLM se cambian sin
-  reiniciar, con prueba previa de LDAP y del LLM.
+- **Configuración desde la administración**: políticas, límites, LDAP, LLM y correo se cambian
+  sin reiniciar, con prueba previa de LDAP, del LLM y del correo.
 
 ## Arranque rápido
 
