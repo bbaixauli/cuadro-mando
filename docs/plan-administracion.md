@@ -61,27 +61,36 @@ El criterio:
 
 ## Diseño
 
-### Prioridad entre entorno y administración
+### Prioridad entre la administración y el entorno
 
-Cada valor sale de, por orden:
+**Manda la administración.** El entorno solo da el valor inicial:
 
-1. **El entorno**, si la variable está definida. En la pantalla aparece **fijado por el entorno**, en
-   solo lectura, con el nombre de la variable.
-2. **La administración**, si se ha cambiado allí.
-3. **El valor por defecto**.
+1. **Primer arranque** con esta versión (también en una instalación nueva): se copian a la BBDD los
+   valores editables que estén definidos en el entorno. Lo hace la orden de migración
+   (`cuadro-mando-db upgrade`, la del servicio `migrate` o `CM_MIGRATE_ON_START`), una sola vez por
+   grupo: si ya existe la fila `settings.<grupo>` no se toca. En la auditoría queda
+   `settings.seed` con las variables copiadas.
+2. **Después**, cada valor sale de la administración o, si no se ha fijado nunca, del valor por
+   defecto. Las variables editables que sigan en el `.env` **se ignoran**.
+3. Para que eso no pase sin avisar, si una variable editable sigue definida en el entorno con un
+   valor distinto del efectivo:
+   - se registra un aviso al arrancar;
+   - aparece en *Estado del sistema* y en `diag` («`CM_LDAP__URLS` está en el entorno pero manda la
+     administración»);
+   - el campo lo indica en la pantalla.
 
-Así quien despliega puede seguir forzando valores (por ejemplo, la política de contraseñas o la
-URL del LDAP), y nadie cambia en la pantalla algo que el `.env` pisaría. Una instalación que ya
-existe no cambia nada al actualizar: lo que tiene en el `.env` sigue mandando. Para gestionarlo
-desde la pantalla basta con quitar la variable.
+   El manual de despliegue explica que, tras el primer arranque, se pueden quitar del `.env`.
+
+Una instalación que ya existe no cambia de comportamiento al actualizar: lo que tenía en el `.env`
+pasa a la BBDD con el mismo valor.
 
 ### Guardado
 
 - Una fila de `app_config` por grupo (`settings.auth`, `settings.ldap`…) con **solo los valores
   cambiados**. No hace falta migración.
 - Se valida con los mismos modelos de `config.py`: tipos, rangos y reglas entre campos (por
-  ejemplo, LDAP en modo *search* exige cuenta de servicio). La validación se hace con el entorno y
-  los valores por defecto ya combinados, así que no se guarda nunca una combinación inválida.
+  ejemplo, LDAP en modo *search* exige cuenta de servicio). La validación se hace con el grupo
+  completo (lo guardado más los valores por defecto), así que no se guarda nunca una combinación inválida.
 - **Secretos** (contraseña de la cuenta LDAP y clave del LLM): cifrados con `SecretBox`, de solo
   escritura. La API devuelve si están puestos, nunca el valor.
   `rotate-secrets` los incluye.
@@ -105,13 +114,25 @@ desde la pantalla basta con quitar la variable.
 *Administración → Configuración*, con una pestaña por grupo. Cada campo muestra:
 
 - su valor, su ayuda (la misma de la referencia) y el valor por defecto;
-- de dónde sale: *por defecto*, *administración* o *entorno* (este último en solo lectura, con la
-  variable);
+- de dónde sale: *por defecto* o *administración*, y el aviso si la variable sigue en el entorno
+  con otro valor;
 - *Restablecer* para volver al valor por defecto.
 
 Las pestañas de LDAP y LLM tienen **Probar con estos valores**: las comprobaciones de *Probar LDAP*
 y *Probar LLM* con lo que hay en el formulario, antes de guardar. Así un error en la URL o en la
-cuenta de servicio no deja a nadie sin entrar.
+cuenta de servicio no deja a nadie sin entrar. Comprueban **todo lo que se pueda** sin iniciar
+sesión. A lo que ya hacen se añade:
+
+| Prueba | Ya comprueba | Se añade |
+| --- | --- | --- |
+| LDAP | Configuración; DNS, TCP, TLS y servidor de cada URL; cuenta de servicio; bases de usuarios y grupos; con un usuario, su DN, contraseña, grupos y grupo requerido | Caducidad y nombre del certificado de cada servidor; que el filtro de usuarios es válido y encuentra usuarios; que el filtro de grupos encuentra grupos; que el grupo requerido existe (también sin usuario); que existen los grupos asociados a roles; que los atributos de nombre, correo y extra están en las entradas; con un usuario, los valores de esos atributos y los roles que recibiría |
+| LLM | Configuración, ruta (proxy), DNS, TCP, TLS, API y que existen los modelos | Caducidad y nombre del certificado; que la clave es válida y a qué modelos da acceso; para cada modelo configurado, una respuesta corta con su tiempo y tokens; que `MAX_TOKENS` y el contexto del análisis caben en el modelo, si el servidor publica sus límites (LiteLLM `/model/info`) |
+
+**Modelos del LLM con selector**: en cuanto hay URL (y clave, si hace falta), la pantalla pide al
+servidor la lista de modelos (`/v1/models`, el estándar de OpenAI que sigue LiteLLM; con
+`/model/info`, también sus límites) y los cuatro campos de modelo pasan a ser un selector con
+búsqueda. La petición la hace el backend con los valores del formulario, así la clave no llega al
+navegador. Si el servidor no da la lista, el campo sigue siendo de texto libre, con el motivo.
 
 **Para no quedarse fuera**: no se puede guardar LDAP con un *grupo requerido* del que no sea
 miembro quien está guardando, si es un usuario del directorio. Los usuarios locales siguen entrando
@@ -129,7 +150,8 @@ siempre aunque el LDAP falle.
 Tres PR, cada una con sus pruebas y su documentación:
 
 1. **Configuración efectiva en el servidor**:
-   - proveedor con caché, prioridad entorno → administración → defecto;
+   - proveedor con caché, prioridad administración → defecto;
+   - copia inicial desde el entorno en la migración y aviso de las variables que se ignoran;
    - API `GET/PUT/DELETE /api/v1/settings/{grupo}` con el origen de cada valor;
    - secretos cifrados y en `rotate-secrets`;
    - permiso y auditoría;
@@ -139,27 +161,24 @@ Tres PR, cada una con sus pruebas y su documentación:
 2. **LDAP y LLM**:
    - reconstrucción del autenticador y del cliente;
    - CA como PEM;
-   - *Probar con estos valores* en la API;
+   - *Probar con estos valores* en la API, con las comprobaciones nuevas;
+   - lista de modelos del servidor LLM;
    - la protección contra quedarse fuera;
    - E2E con el OpenLDAP y el LLM falso del stack de pruebas.
 3. **Pantalla** *Administración → Configuración*:
    - pestañas, origen de cada valor, restablecer, probar;
+   - selector de modelos del LLM;
    - axe en claro y oscuro;
    - captura;
    - manuales y referencia generada. Cierra #98.
 
-## Decisiones pendientes
+## Decisiones
 
-1. **Permiso**: propongo uno nuevo, `settings.manage` («Configurar la aplicación»), aparte de
-   *Gestionar conexiones*. Quien lo tiene puede cambiar el LDAP o la política de contraseñas, que
-   es casi tanto como ser superusuario, así que lo dejaría claro en su ayuda. La alternativa es
-   reservar LDAP y LLM a los superusuarios y dar el permiso solo para lo demás.
-2. **Prioridad**: propongo que **el entorno mande** y bloquee el campo en la pantalla. La
-   alternativa es que el entorno sea solo el valor inicial y la administración lo pise. Es más
-   cómodo, pero un cambio en el `.env` dejaría de tener efecto sin avisar.
-3. **Alcance**: ¿están bien las listas de arriba? En particular, LDAP y LLM completos en la
-   administración (lo más útil, pero lo más delicado), y DuckDB y los hilos del worker en el
-   entorno.
-4. **Valores en el `.env` de instalaciones existentes**: propongo no migrarlos (siguen mandando) y
-   que la pantalla los muestre como fijados por el entorno. La alternativa es una orden que los
-   copie a la BBDD para poder quitarlos del `.env`.
+Aprobadas el 24/12/2026:
+
+1. **Permiso**: uno nuevo, `settings.manage` («Configurar la aplicación»), aparte de *Gestionar
+   conexiones*. Su ayuda advierte que permite cambiar el LDAP y la política de contraseñas.
+2. **Prioridad**: manda la administración; el entorno solo da el valor inicial.
+3. **Alcance**: las listas de arriba. Además, las pruebas de LDAP y LLM comprueban todo lo que
+   puedan, y los modelos del LLM se eligen de la lista que da su servidor.
+4. **Instalaciones existentes**: la primera vez se copian a la BBDD los valores del `.env`.
