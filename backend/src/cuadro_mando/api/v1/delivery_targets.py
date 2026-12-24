@@ -50,14 +50,16 @@ class InvalidTargetError(AppError):
 class TargetIn(BaseModel):
     name: Annotated[str, Name]
     description: Annotated[str, Description] | None = None
-    kind: DeliveryKind = Field(description="De momento, solo «smb» (carpeta de red).")
+    kind: DeliveryKind = Field(description="«smb» (carpeta de red), «ftp» o «sftp».")
     address: Annotated[str, Field(min_length=1, max_length=2000)] = Field(
-        description="Carpeta de red: \\\\servidor\\recurso o \\\\servidor\\recurso\\carpeta."
+        description="Carpeta de red: \\\\servidor\\recurso[\\carpeta]; FTP: "
+        "ftp://servidor[:puerto]/carpeta; SFTP: sftp://servidor[:puerto]/carpeta."
     )
     credential_id: int
     options: dict[str, Any] = Field(
         default_factory=dict,
-        description="Carpeta de red: port (445) y encrypt (exigir cifrado SMB 3).",
+        description="Carpeta de red: port y encrypt. FTP: tls, tls_verify, ca_pem y passive. "
+        "SFTP: host_key (huella SHA256:… aceptada; sin ella no se entrega).",
     )
     is_active: bool = True
 
@@ -156,8 +158,9 @@ def _ensure_name_free(db: Session, name: str, exclude: int | None) -> None:
         raise ConflictError("Ya existe otro destino con ese nombre", code="name_taken")
 
 
-def _checked(body: TargetIn | TargetTest) -> tuple[str, dict[str, Any]]:
+def _checked(body: TargetIn | TargetTest, credential: DbCredential) -> tuple[str, dict[str, Any]]:
     try:
+        targets.check_credential(body.kind, credential)
         return targets.check_target(body.kind, body.address, body.options)
     except ValueError as exc:
         raise InvalidTargetError(str(exc)) from exc
@@ -203,13 +206,11 @@ def _diagnose(  # noqa: PLR0917 (lo que se prueba)
     credential: DbCredential | None,
 ) -> TargetTestResult:
     try:
-        username, password = targets.secret_for(box, credential)
+        secret = targets.secret_for(box, credential, kind)
     except targets.TargetError as exc:
         raise InvalidTargetError(str(exc)) from exc
     timeout = settings.connections.test_timeout_seconds
-    return TargetTestResult.of(
-        targets.diagnose(kind, address, options, username, password, timeout)
-    )
+    return TargetTestResult.of(targets.diagnose(kind, address, options, secret, timeout))
 
 
 def _test_detail(result: TargetTestResult) -> dict[str, Any] | None:
@@ -218,7 +219,8 @@ def _test_detail(result: TargetTestResult) -> dict[str, Any] | None:
 
 
 _TEST_DESCRIPTION = (
-    "Por pasos: DNS, conexión, inicio de sesión y escritura de un fichero de prueba, que se borra."
+    "Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de "
+    "prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint."
 )
 
 
@@ -263,13 +265,14 @@ def create_target(
     body: TargetIn, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep
 ) -> TargetOut:
     _ensure_name_free(db, body.name, None)
-    address, options = _checked(body)
+    credential = _credential(db, body.credential_id)
+    address, options = _checked(body, credential)
     target = DeliveryTarget(
         name=body.name.strip(),
         description=body.description or None,
         kind=body.kind,
         address=address,
-        credential=_credential(db, body.credential_id),
+        credential=credential,
         options=options,
         is_active=body.is_active,
     )
@@ -304,7 +307,8 @@ def update_target(
 ) -> TargetOut:
     target = _target(db, target_id)
     _ensure_name_free(db, body.name, target.id)
-    address, options = _checked(body)
+    credential = _credential(db, body.credential_id)
+    address, options = _checked(body, credential)
     if body.kind != target.kind and _usage(db).get(target.id):
         raise ConflictError("No se puede cambiar el tipo de un destino en uso", code="in_use")
     before = _config(target)
@@ -312,7 +316,7 @@ def update_target(
     target.description = body.description or None
     target.kind = body.kind
     target.address = address
-    target.credential = _credential(db, body.credential_id)
+    target.credential = credential
     target.options = options
     target.is_active = body.is_active
     db.flush()

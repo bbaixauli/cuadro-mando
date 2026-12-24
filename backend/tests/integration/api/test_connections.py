@@ -293,15 +293,39 @@ def test_rotacion_de_la_clave_maestra(
         SecretsSettings.model_validate({"master_key": generate_key(), "previous_keys": MASTER_KEY})
     )
 
+    # Una credencial con clave SSH: se rotan la clave y su frase de paso (vacía, también cifrada).
+    from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
+    from cryptography.hazmat.primitives.asymmetric import ed25519  # noqa: PLC0415
+
+    from cuadro_mando.connections import private_key_of  # noqa: PLC0415
+
+    pem = (
+        ed25519.Ed25519PrivateKey.generate()
+        .private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.OpenSSH,
+            serialization.NoEncryption(),
+        )
+        .decode()
+    )
+    clave = admin.post(
+        "/api/v1/db-credentials",
+        json={"name": "Clave", "kind": "ssh_key", "username": "u", "private_key": pem},
+    )
+    assert clave.status_code == 201, clave.text
+
     with Session(migrated_engine) as db, db.begin():
-        assert rotate_secrets(db, nueva) == 1
+        assert rotate_secrets(db, nueva) == 3
     with Session(migrated_engine) as db, db.begin():
         assert rotate_secrets(db, nueva) == 0
+        guardada = db.get(DbCredential, clave.json()["id"])
+        assert guardada is not None
+        assert private_key_of(nueva, guardada) == pem
 
     # La aplicación con la clave antigua ve que hay que rotar; con la nueva, la conexión funciona.
-    assert admin.get("/api/v1/db-credentials").json()[0]["needs_rotation"] is True
+    assert all(c["needs_rotation"] for c in admin.get("/api/v1/db-credentials").json())
     app.state.secret_box = nueva
-    assert admin.get("/api/v1/db-credentials").json()[0]["needs_rotation"] is False
+    assert not any(c["needs_rotation"] for c in admin.get("/api/v1/db-credentials").json())
     assert admin.post(f"/api/v1/connections/{conexion['id']}/test").json()["ok"] is True
 
 

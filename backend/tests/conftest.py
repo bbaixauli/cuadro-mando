@@ -112,3 +112,9 @@ def s3_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[containers.S
 def smb_server() -> Iterator[containers.SmbParams]:
     with containers.smb() as params:
         yield params
+
+
+@pytest.fixture(scope="session")
+def sftp_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[containers.SftpParams]:
+    with containers.sftp(tmp_path_factory.mktemp("sftp")) as params:
+        yield params

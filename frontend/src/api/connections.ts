@@ -10,6 +10,7 @@ export type TlsMode = components['schemas']['TlsMode']
 export type Credential = components['schemas']['CredentialOut']
 export type CredentialCreate = components['schemas']['CredentialCreate']
 export type CredentialUpdate = components['schemas']['CredentialUpdate']
+export type CredentialKind = components['schemas']['CredentialKind']
 export type Connection = components['schemas']['ConnectionOut']
 export type ConnectionCreate = components['schemas']['ConnectionCreate']
 export type ConnectionUpdate = components['schemas']['ConnectionUpdate']
@@ -25,9 +26,10 @@ export type DeliveryTargetTest = components['schemas']['TargetTest']
 export type DeliveryTargetSummary = components['schemas']['TargetSummary']
 export type TargetKind = components['schemas']['DeliveryKind']
 
-/** Tipos de destino disponibles (FTP, SFTP y REST llegarán más adelante). */
-export const TARGET_KINDS: TargetKind[] = ['smb']
-export const DEFAULT_SMB_PORT = 445
+/** Tipos de destino disponibles (REST llegará más adelante). */
+export const TARGET_KINDS = ['smb', 'ftp', 'sftp'] as const satisfies readonly TargetKind[]
+export type FileTargetKind = (typeof TARGET_KINDS)[number]
+export const DEFAULT_TARGET_PORTS: Record<FileTargetKind, number> = { smb: 445, ftp: 21, sftp: 22 }
 
 export const ENGINES: ServerEngine[] = ['postgresql', 'oracle', 'mysql', 'rest']
 export const TLS_MODES: TlsMode[] = ['disable', 'verify', 'require']
@@ -135,13 +137,15 @@ export function useSaveServer() {
 export function useSaveCredential() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async ({ id, body }: { id?: number; body: CredentialCreate | CredentialUpdate }) =>
-      id === undefined
-        ? unwrap(await api.POST('/api/v1/db-credentials', { body: body as CredentialCreate }))
+    mutationFn: async (
+      save: { id?: undefined; body: CredentialCreate } | { id: number; body: CredentialUpdate },
+    ) =>
+      save.id === undefined
+        ? unwrap(await api.POST('/api/v1/db-credentials', { body: save.body }))
         : unwrap(
             await api.PATCH('/api/v1/db-credentials/{credential_id}', {
-              params: { path: { credential_id: id } },
-              body,
+              params: { path: { credential_id: save.id } },
+              body: save.body,
             }),
           ),
     onSuccess: invalidate,

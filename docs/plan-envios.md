@@ -10,8 +10,8 @@ planificada se exporte en Excel, CSV o JSON y se entregue:
 3. en un servidor **FTP o SFTP**;
 4. a un **servicio web REST**.
 
-**Progreso**: decisiones tomadas el 24/12/2026 (al final). Fases 1 (base y correo) y 2
-(destinos y carpetas de red) hechas; quedan las fases 3 y 4.
+**Progreso**: decisiones tomadas el 24/12/2026 (al final). Fases 1 (base y correo), 2
+(destinos y carpetas de red) y 3 (FTP, FTPS y SFTP) hechas; queda la fase 4.
 
 ## Estado actual
 

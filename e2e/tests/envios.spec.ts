@@ -13,7 +13,10 @@ interface MailpitSummary {
 /** Carpeta de red del stack de pruebas (servicio «samba» de deploy/tests/compose.e2e.yaml). */
 const SAMBA = { address: '\\\\samba\\envios', username: 'envios', password: 'secreto-e2e' }
 
-test('envía el resultado de la ejecución planificada por correo y a una carpeta de red', async ({
+/** Servidor SFTP del stack de pruebas (servicio «sftp» de deploy/tests/compose.e2e.yaml). */
+const SFTP = { address: 'sftp://sftp/subidas', username: 'envios', password: 'secreto-e2e' }
+
+test('envía el resultado de la ejecución planificada por correo, a una carpeta de red y por SFTP', async ({
   page,
   baseURL,
 }) => {
@@ -44,6 +47,35 @@ test('envía el resultado de la ejecución planificada por correo y a una carpet
   await targetDialog.getByRole('button', { name: 'Guardar' }).click()
   await expect(targetDialog).toBeHidden()
   await expect(page.getByText(targetName, { exact: true })).toBeVisible()
+
+  // Un servidor SFTP: la primera prueba enseña la huella del servidor y hay que aceptarla.
+  const sftpCredential = await api.post('/api/v1/db-credentials', {
+    data: { name: unique('SFTP'), username: SFTP.username, password: SFTP.password },
+  })
+  expect(sftpCredential.status(), await sftpCredential.text()).toBe(201)
+  const sftpCredentialName = (await sftpCredential.json()).name as string
+  const sftpName = unique('Servidor SFTP')
+  await page.getByRole('button', { name: 'Nuevo destino' }).click()
+  await targetDialog.getByRole('textbox', { name: 'Nombre' }).fill(sftpName)
+  await targetDialog.getByRole('combobox', { name: /^Tipo/ }).click()
+  await page.getByRole('option', { name: 'SFTP' }).click()
+  await targetDialog.getByRole('textbox', { name: /^Dirección/ }).fill(SFTP.address)
+  await targetDialog.getByRole('combobox', { name: /^Credencial/ }).click()
+  await page.getByRole('option', { name: new RegExp(sftpCredentialName) }).click()
+  await targetDialog.getByRole('button', { name: 'Probar destino' }).click()
+  const accept = targetDialog.getByRole('button', { name: /^Aceptar la huella SHA256:/ })
+  await expect(accept).toBeVisible({ timeout: 30_000 })
+  await accept.click()
+  await expect(targetDialog.getByRole('textbox', { name: /^Huella del servidor/ })).toHaveValue(
+    /^SHA256:/,
+  )
+  await targetDialog.getByRole('button', { name: 'Probar destino' }).click()
+  await expect(targetDialog.getByText(/^El destino funciona/)).toBeVisible({ timeout: 30_000 })
+  await expectAccessible(page, 'formulario de destino SFTP')
+  await targetDialog.getByRole('button', { name: 'Guardar' }).click()
+  await expect(targetDialog).toBeHidden()
+  await expect(page.getByText(sftpName, { exact: true })).toBeVisible()
+
   const name = unique('Envío')
   const created = await api.post('/api/v1/queries', {
     data: { name, connection_id: connection.id, sql: 'SELECT name FROM app_role ORDER BY name' },
@@ -81,9 +113,20 @@ test('envía el resultado de la ejecución planificada por correo y a una carpet
   await smbDialog.getByRole('button', { name: 'Guardar el envío' }).click()
   await expect(smbDialog).toBeHidden()
 
+  // Y al servidor SFTP, en la carpeta del destino.
+  await page.getByRole('button', { name: 'Nuevo envío' }).click()
+  await page.getByRole('menuitem', { name: 'A un servidor SFTP' }).click()
+  const sftpDialog = page.getByRole('dialog', { name: 'Nuevo envío a un servidor SFTP' })
+  await sftpDialog.getByRole('textbox', { name: 'Nombre del envío' }).fill('Roles por SFTP')
+  await sftpDialog.getByRole('combobox', { name: /^Destino/ }).click()
+  await page.getByRole('option', { name: new RegExp(sftpName) }).click()
+  await sftpDialog.getByRole('button', { name: 'Guardar el envío' }).click()
+  await expect(sftpDialog).toBeHidden()
+
   const envios = page.getByRole('table', { name: 'Envíos' })
   await expect(envios.getByText('ana@e2e.local')).toBeVisible()
   await expect(envios.getByText(targetName)).toBeVisible()
+  await expect(envios.getByText(sftpName)).toBeVisible()
   await expect(page.getByText(/no tiene una planificación activa/)).toBeVisible()
 
   // Cada minuto: el planificador la lanza en cuanto lee la planificación.
@@ -95,9 +138,10 @@ test('envía el resultado de la ejecución planificada por correo y a una carpet
     await page.reload()
     await page.getByRole('tab', { name: 'Planificación' }).click()
     const entregas = page.getByRole('table', { name: 'Entregas' })
-    await expect(entregas.getByText('Entregado')).toHaveCount(2, { timeout: 180_000 })
+    await expect(entregas.getByText('Entregado')).toHaveCount(3, { timeout: 180_000 })
     await expect(entregas.getByText('Adjunto').first()).toBeVisible()
     await expect(entregas.getByText(/^\\\\samba\\envios\\e2e\\\d{6}\\.+\.xlsx$/)).toBeVisible()
+    await expect(entregas.getByText(/^sftp:\/\/sftp\/subidas\/.+\.xlsx$/)).toBeVisible()
     await expectAccessible(page, 'envíos e historial de entregas')
   } finally {
     await api.delete(`/api/v1/queries/${query.id}/schedule`)

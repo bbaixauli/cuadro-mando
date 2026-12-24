@@ -993,7 +993,7 @@ export interface paths {
         put?: never;
         /**
          * Probar un destino sin guardarlo
-         * @description Por pasos: DNS, conexión, inicio de sesión y escritura de un fichero de prueba, que se borra.
+         * @description Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint.
          */
         post: operations["try_unsaved_target_api_v1_delivery_targets_test_post"];
         delete?: never;
@@ -1031,7 +1031,7 @@ export interface paths {
         put?: never;
         /**
          * Probar un destino
-         * @description Por pasos: DNS, conexión, inicio de sesión y escritura de un fichero de prueba, que se borra.
+         * @description Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint.
          */
         post: operations["try_saved_target_api_v1_delivery_targets__target_id__test_post"];
         delete?: never;
@@ -3087,11 +3087,29 @@ export interface components {
             name: string;
             /** Description */
             description?: string | null;
+            /**
+             * @description «password» (usuario y contraseña) o «ssh_key» (clave privada SSH, solo para destinos SFTP).
+             * @default password
+             */
+            kind: components["schemas"]["CredentialKind"];
             /** Username */
             username: string;
-            /** Password */
-            password: string;
+            /**
+             * Password
+             * @description Obligatoria con «password»; con «ssh_key», la frase de paso de la clave (si la tiene).
+             */
+            password?: string | null;
+            /**
+             * Private Key
+             * @description Con «ssh_key»: la clave privada (OpenSSH, PEM o PKCS#8). No se vuelve a mostrar.
+             */
+            private_key?: string | null;
         };
+        /**
+         * CredentialKind
+         * @enum {string}
+         */
+        CredentialKind: "password" | "ssh_key";
         /** CredentialOut */
         CredentialOut: {
             /** Id */
@@ -3100,6 +3118,7 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
+            kind: components["schemas"]["CredentialKind"];
             /** Username */
             username: string;
             /** Connection Count */
@@ -3139,9 +3158,20 @@ export interface components {
             username?: string | null;
             /**
              * Password
-             * @description Sin valor se mantiene la actual.
+             * @description Sin valor se mantiene la actual. En una clave SSH, la frase de paso.
              */
             password?: string | null;
+            /**
+             * Private Key
+             * @description Solo en «ssh_key». Sin valor se mantiene la actual.
+             */
+            private_key?: string | null;
+            /**
+             * Clear Passphrase
+             * @description Solo en «ssh_key»: la clave nueva no tiene frase de paso.
+             * @default false
+             */
+            clear_passphrase: boolean;
         };
         /** DashboardAnalysisRequest */
         DashboardAnalysisRequest: {
@@ -5682,18 +5712,18 @@ export interface components {
             name: string;
             /** Description */
             description?: string | null;
-            /** @description De momento, solo «smb» (carpeta de red). */
+            /** @description «smb» (carpeta de red), «ftp» o «sftp». */
             kind: components["schemas"]["DeliveryKind"];
             /**
              * Address
-             * @description Carpeta de red: \\servidor\recurso o \\servidor\recurso\carpeta.
+             * @description Carpeta de red: \\servidor\recurso[\carpeta]; FTP: ftp://servidor[:puerto]/carpeta; SFTP: sftp://servidor[:puerto]/carpeta.
              */
             address: string;
             /** Credential Id */
             credential_id: number;
             /**
              * Options
-             * @description Carpeta de red: port (445) y encrypt (exigir cifrado SMB 3).
+             * @description Carpeta de red: port y encrypt. FTP: tls, tls_verify, ca_pem y passive. SFTP: host_key (huella SHA256:… aceptada; sin ella no se entrega).
              */
             options?: {
                 [key: string]: unknown;

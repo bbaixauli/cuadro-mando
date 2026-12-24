@@ -25,6 +25,7 @@ const credential: Credential = {
   id: 2,
   name: 'Lectura',
   description: null,
+  kind: 'password',
   username: 'lector',
   connection_count: 1,
   target_count: 0,
@@ -299,7 +300,12 @@ describe('conexiones', () => {
 
     await waitFor(() => expect(requests.some((r) => r.method === 'PATCH')).toBe(true))
     const patch = requests.find((r) => r.method === 'PATCH')
-    expect(await patch?.json()).toEqual({ name: 'Lectura', description: null, username: 'lector' })
+    expect(await patch?.json()).toEqual({
+      name: 'Lectura',
+      description: null,
+      username: 'lector',
+      clear_passphrase: false,
+    })
   })
 
   it('prueba una conexión guardada y muestra el resultado', async () => {
@@ -585,5 +591,114 @@ describe('destinos de los envíos', () => {
       options: { port: 445, encrypt: false },
       is_active: true,
     })
+  })
+})
+
+// Partida para que los detectores de claves no la tomen por una clave de verdad.
+const CABECERA_CLAVE = `-----BEGIN OPENSSH ${'PRIVATE'} KEY-----`
+
+describe('credenciales con clave SSH y destinos SFTP', () => {
+  it('crea una credencial con clave SSH', async () => {
+    const requests = mockFetch(
+      connectionsApi({ 'POST /api/v1/db-credentials': () => jsonResponse({}, 201) }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Credenciales' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Nueva credencial' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Nueva credencial' }))
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Nombre' }), 'SFTP Contabilidad')
+    await userEvent.click(dialog.getByRole('radio', { name: 'Clave SSH' }))
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Usuario' }), 'envios')
+    expect(dialog.getByLabelText(/^Frase de paso/)).toBeInTheDocument()
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Clave privada/ }), CABECERA_CLAVE)
+    await userEvent.click(dialog.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(requests.some((r) => r.method === 'POST')).toBe(true))
+    const post = requests.find((r) => r.method === 'POST')!
+    expect(await post.json()).toEqual({
+      name: 'SFTP Contabilidad',
+      description: null,
+      kind: 'ssh_key',
+      username: 'envios',
+      private_key: CABECERA_CLAVE,
+    })
+  })
+
+  it('prueba un destino SFTP y acepta la huella del servidor', async () => {
+    const huella = 'SHA256:i3q8IHvJzudpheyqtx9ViO0xvyLM1pbdT++q8HrWalI'
+    const requests = mockFetch(
+      connectionsApi({
+        'GET /api/v1/db-credentials': () =>
+          jsonResponse([
+            credential,
+            { ...credential, id: 4, name: 'Clave SFTP', kind: 'ssh_key', username: 'envios' },
+          ]),
+        'POST /api/v1/delivery-targets/test': () =>
+          jsonResponse({
+            ok: true,
+            duration_ms: 40,
+            steps: [
+              step('dns', 'DNS', 'ok', 'sftp → 10.0.0.9'),
+              step('tcp', 'Conexión TCP', 'ok', 'Puerto 22 abierto'),
+              {
+                ...step('host_key', 'Huella del servidor', 'warning', `Huella: ${huella}.`),
+                detail: { fingerprint: huella, key_type: 'ssh-ed25519' },
+              },
+              step('session', 'Inicio de sesión', 'ok', 'Sesión SFTP iniciada'),
+              step('write', 'Escritura en la carpeta', 'ok', 'Fichero de prueba escrito'),
+            ],
+          }),
+        'POST /api/v1/delivery-targets': () => jsonResponse({}, 201),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Destinos' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Nuevo destino' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Nuevo destino' }))
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Nombre' }), 'SFTP Conta')
+    await userEvent.click(dialog.getByRole('combobox', { name: /^Tipo/ }))
+    await userEvent.click(await screen.findByRole('option', { name: 'SFTP' }))
+    await userEvent.type(
+      dialog.getByRole('textbox', { name: /^Dirección/ }),
+      'sftp://sftp.empresa.es/entrada',
+    )
+    await userEvent.click(dialog.getByRole('combobox', { name: /^Credencial/ }))
+    expect(await screen.findByRole('option', { name: /Clave SFTP/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('option', { name: /Clave SFTP/ }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Probar destino' }))
+    await userEvent.click(
+      await dialog.findByRole('button', { name: `Aceptar la huella ${huella}` }),
+    )
+    expect(dialog.getByRole('textbox', { name: /^Huella del servidor/ })).toHaveValue(huella)
+    expect(dialog.getByText(/Huella aceptada/)).toBeInTheDocument()
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() =>
+      expect(requests.some((r) => r.method === 'POST' && r.url.endsWith('/delivery-targets'))).toBe(
+        true,
+      ),
+    )
+    const post = requests.find((r) => r.method === 'POST' && r.url.endsWith('/delivery-targets'))!
+    expect(await post.json()).toMatchObject({
+      kind: 'sftp',
+      address: 'sftp://sftp.empresa.es/entrada',
+      credential_id: 4,
+      options: { host_key: huella },
+    })
+  })
+
+  it('no ofrece claves SSH en una carpeta de red', async () => {
+    mockFetch(
+      connectionsApi({
+        'GET /api/v1/db-credentials': () =>
+          jsonResponse([credential, { ...credential, id: 4, name: 'Clave SFTP', kind: 'ssh_key' }]),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Destinos' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Nuevo destino' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Nuevo destino' }))
+    await userEvent.click(dialog.getByRole('combobox', { name: /^Credencial/ }))
+    expect(await screen.findByRole('option', { name: 'Lectura (lector)' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Clave SFTP/ })).not.toBeInTheDocument()
   })
 })

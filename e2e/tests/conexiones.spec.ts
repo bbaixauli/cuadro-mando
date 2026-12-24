@@ -39,8 +39,8 @@ test('alta de servidor, credencial y conexión, y prueba contra PostgreSQL', asy
   await page.getByRole('button', { name: 'Nueva credencial' }).click()
   const dialogoCredencial = page.getByRole('dialog', { name: 'Nueva credencial' })
   await dialogoCredencial.getByLabel('Nombre').fill(credencial)
-  await dialogoCredencial.getByLabel('Usuario').fill('cuadro_mando')
-  await dialogoCredencial.getByLabel('Contraseña').fill('cuadro_mando')
+  await dialogoCredencial.getByRole('textbox', { name: 'Usuario' }).fill('cuadro_mando')
+  await dialogoCredencial.getByLabel('Contraseña', { exact: true }).fill('cuadro_mando')
   await dialogoCredencial.getByRole('button', { name: 'Guardar' }).click()
   await expect(page.getByRole('row', { name: new RegExp(credencial) })).toBeVisible()
 

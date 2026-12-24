@@ -152,9 +152,10 @@ aplicación la lanza en segundo plano y guarda el resultado.
 ### Envíos de los resultados
 
 El resultado de las ejecuciones **planificadas** se puede enviar **por correo** o dejar en una
-**carpeta de red** sin que nadie lo descargue. Se configura en el apartado *Envíos* de la pestaña
-*Planificación*, con *Nuevo envío* y el tipo. Hace falta poder editar la consulta y el permiso
-*Programar envíos*. Quien solo puede editarla ve los envíos y sus entregas, pero no los cambia.
+**carpeta de red** o un **servidor FTP o SFTP** sin que nadie lo descargue. Se configura en el
+apartado *Envíos* de la pestaña *Planificación*, con *Nuevo envío* y el tipo. Hace falta poder
+editar la consulta y el permiso *Programar envíos*. Quien solo puede editarla ve los envíos y sus
+entregas, pero no los cambia.
 
 ![Envíos de una consulta](img/envios.png)
 
@@ -164,11 +165,12 @@ El resultado de las ejecuciones **planificadas** se puede enviar **por correo** 
   ahora* no envía nada.
 - **Por correo, a quién**: *Para*, *Copia* y *Copia oculta*. La administración puede limitar los
   dominios a los que se envía.
-- **A una carpeta de red, dónde**: uno de los **destinos** que define la administración (por
-  ejemplo, la carpeta compartida de Contabilidad) y, si se quiere, una **subcarpeta** dentro de la
-  suya, separada por `/`, que se crea si no existe: `ventas/{param.provincia}/{fecha:%Y}`. El
-  fichero se escribe con la extensión `.part` y se renombra al terminar, para que quien lo recoge no
-  lea uno a medias. Si ya hay uno con el mismo nombre, se sustituye.
+- **A una carpeta de red o a un servidor FTP o SFTP, dónde**: uno de los **destinos** que define la
+  administración (por ejemplo, la carpeta compartida de Contabilidad) y, si se quiere, una
+  **subcarpeta** dentro de la suya, separada por `/`, que se crea si no existe:
+  `ventas/{param.provincia}/{fecha:%Y}`. El fichero se escribe con la extensión `.part` y se
+  renombra al terminar, para que quien lo recoge no lea uno a medias. Si ya hay uno con el mismo
+  nombre, se sustituye.
 - **Asunto, texto, nombre del fichero y subcarpeta**: admiten variables: `{consulta}`, `{fecha}` (o con
   formato, `{fecha:%Y%m%d}`), `{filas}` y el valor de cada parámetro, `{param.provincia}`. Por
   ejemplo, `ventas-{param.provincia}-{fecha:%Y%m%d}`. Sin nombre, el fichero se llama como en las

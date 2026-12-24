@@ -7,6 +7,7 @@ from cuadro_mando.db.base import Base
 from cuadro_mando.db.models.app_config import AppConfig
 from cuadro_mando.db.models.audit import AuditEvent
 from cuadro_mando.db.models.connection import (
+    CredentialKind,
     DbConnection,
     DbCredential,
     DbServer,
@@ -48,6 +49,7 @@ __all__ = [
     "AuditEvent",
     "AuthSource",
     "Base",
+    "CredentialKind",
     "Dashboard",
     "Dataset",
     "DatasetAggRule",
