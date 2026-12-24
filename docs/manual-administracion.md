@@ -70,14 +70,14 @@ Los permisos se dan a **roles** y los roles a usuarios. Hay dos clases de permis
 | --- | --- |
 | Gestionar usuarios | Crear y modificar usuarios, asignarles roles y *ver como* |
 | Gestionar roles | Crear y modificar roles y sus permisos |
-| Gestionar conexiones | Servidores, credenciales y conexiones; *Estado del sistema*; probar el LLM |
+| Gestionar conexiones | Servidores, credenciales, conexiones y destinos de los envíos; *Estado del sistema*; probar el LLM |
 | Crear consultas | Definir consultas nuevas sobre las conexiones activas |
 | Crear cuadros de mando | Diseñar cuadros de mando nuevos |
 | Gestionar tablas internas | Crear tablas internas y modificar su estructura |
 | Ver auditoría | Consultar la auditoría y el cuadro de uso |
 | Configurar la apariencia | Colores, logos, tipografía, pie y aviso de la pantalla de acceso |
 | Configurar la aplicación | Políticas de contraseñas y sesiones, LDAP, LLM, correo, límites, retenciones, planificador y auditoría, sin reiniciar. En la práctica es casi como ser superusuario: dalo solo a quien administra la aplicación |
-| Programar envíos | Enviar por correo el resultado de las consultas planificadas que puede editar (ver [Envíos de resultados](#envíos-de-resultados)). Saca datos de la aplicación: dalo a pocos |
+| Programar envíos | Enviar por correo o a una carpeta de red el resultado de las consultas planificadas que puede editar (ver [Envíos de resultados](#envíos-de-resultados)). Saca datos de la aplicación: dalo a pocos |
 
 **Sobre cada objeto** (consultas, datasets, tablas internas y cuadros de mando), desde el diálogo
 *Compartir* del propio objeto:
@@ -146,16 +146,18 @@ env` debe mostrar las `CM_LDAP__*`.
 
 ## Conexiones a las fuentes de datos
 
-*Administración → Conexiones* (permiso *Gestionar conexiones*) tiene tres pestañas:
+*Administración → Conexiones* (permiso *Gestionar conexiones*) tiene cuatro pestañas:
 
 - **Servidores**: motor, host, puerto, base de datos o servicio, y TLS. También los servicios REST
   (ver [Fuentes REST](#fuentes-rest)).
 - **Credenciales**: usuario y contraseña, que se guarda cifrada y no se vuelve a mostrar. Una misma
-  credencial puede servir para varios servidores.
+  credencial puede servir para varios servidores y para los destinos de los envíos.
 - **Conexiones**: un servidor y una credencial, con un esquema por defecto opcional y sus límites.
   Solo las conexiones **activas** se pueden usar en consultas.
+- **Destinos**: a dónde se pueden enviar los resultados de las consultas planificadas (ver
+  [Destinos de los envíos](#destinos-de-los-envíos)).
 
-No se puede borrar un servidor ni una credencial que use alguna conexión.
+No se puede borrar un servidor ni una credencial que use alguna conexión o destino.
 
 ![Conexiones](img/conexiones.png)
 
@@ -338,13 +340,16 @@ Las consultas se ejecutan en segundo plano, en los **workers**, y su resultado s
 
 ### Envíos de resultados
 
-El resultado de las ejecuciones planificadas se puede enviar por **correo** (ver
-[Envíos por correo](manual-usuario.md#envíos-por-correo)). Es la única vía por la que los datos
-salen de la aplicación sin que un usuario los descargue, así que tiene controles propios:
+El resultado de las ejecuciones planificadas se puede enviar por **correo** o dejar en una
+**carpeta de red** (ver [Envíos de los resultados](manual-usuario.md#envíos-de-los-resultados)).
+Es la única vía por la que los datos salen de la aplicación sin que un usuario los descargue, así
+que tiene controles propios:
 
 - **Permiso**: además de poder editar la consulta, hace falta *Programar envíos*. Quien edita una
   consulta ya ve todos sus datos: el envío no aplica seguridad de fila.
 - **Servidor de correo**: uno para toda la aplicación, en *Configuración → Correo*.
+- **Destinos**: las carpetas de red las define quien tiene *Gestionar conexiones*, con su
+  credencial; quien programa envíos solo elige uno de los activos y una subcarpeta.
 - **Dominios permitidos**: si hay lista, solo se envía a esos dominios (y sus subdominios); se
   comprueba al guardar el envío y al enviar.
 - **Ficheros grandes**: por encima del tamaño máximo de los adjuntos, el fichero se guarda en la
@@ -352,12 +357,31 @@ salen de la aplicación sin que un usuario los descargue, así que tiene control
   iniciar sesión hasta que caduca. Solo se guarda la huella del token. Cada descarga queda en la
   auditoría con la IP, y el enlace se puede revocar desde el historial de entregas. Hace falta la
   *URL pública* de la aplicación; sin ella, esas entregas fallan.
-- **Reintentos**: un fallo pasajero del servidor de correo (sin conexión, código 4xx) se reintenta
-  como las ejecuciones (`CM_WORKER__*`). Una dirección rechazada o un dominio no permitido, no.
+- **Reintentos**: un fallo pasajero (sin conexión con el servidor de correo o la carpeta, código
+  SMTP 4xx) se reintenta como las ejecuciones (`CM_WORKER__*`). Una dirección rechazada, un dominio
+  no permitido o una contraseña incorrecta, no.
 - **Auditoría**: `delivery.create`, `delivery.update` y `delivery.delete` (la configuración del
   envío), `delivery.send` (cada entrega: direcciones, fichero, filas, bytes y resultado, nunca los
-  datos), `delivery.download` y `delivery.link_revoke`. El cuadro de uso muestra las entregas como
-  «Envío».
+  datos), `delivery.download` y `delivery.link_revoke`; y `delivery_target.create`, `.update`,
+  `.test` y `.delete` para los destinos. El cuadro de uso muestra las entregas como «Envío».
+
+#### Destinos de los envíos
+
+En *Administración → Conexiones → Destinos*. Cada destino tiene un nombre, un tipo, una dirección
+y una credencial, y lo pueden usar los envíos de cualquier consulta. Un destino **inactivo** no se
+ofrece en los envíos nuevos, y los envíos que ya lo usan fallan. No se puede borrar uno en uso.
+
+![Destinos de los envíos](img/destinos.png)
+
+- **Carpeta de red** (SMB 2 y 3): `\\servidor\recurso` o `\\servidor\recurso\carpeta`, con el
+  puerto (445) y, si se quiere, *Exigir cifrado SMB 3*. La credencial es un usuario con permiso
+  para crear, renombrar y borrar ficheros en la carpeta; si es de un dominio, `DOMINIO\usuario` o
+  `usuario@dominio` (NTLM; sin Kerberos). La carpeta del destino debe existir; las subcarpetas de
+  cada envío se crean solas.
+- **Probar destino**: DNS, conexión TCP, inicio de sesión y escritura de un fichero de prueba
+  (`.cuadro-mando-prueba-….txt`), que se borra. Si falla, indica el paso y qué revisar
+  (`SMB-auth`, `SMB-recurso`, `SMB-escritura`, `SMB-cifrado`; ver
+  [errores conocidos](errores-conocidos.md)).
 
 ### Retención de resultados
 

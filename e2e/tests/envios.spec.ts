@@ -10,11 +10,40 @@ interface MailpitSummary {
   To: { Address: string }[]
 }
 
-test('envía por correo el resultado de la ejecución planificada', async ({ page, baseURL }) => {
+/** Carpeta de red del stack de pruebas (servicio «samba» de deploy/tests/compose.e2e.yaml). */
+const SAMBA = { address: '\\\\samba\\envios', username: 'envios', password: 'secreto-e2e' }
+
+test('envía el resultado de la ejecución planificada por correo y a una carpeta de red', async ({
+  page,
+  baseURL,
+}) => {
   // El planificador lanza la consulta en el minuto siguiente: hay que esperar hasta 2 minutos.
-  test.setTimeout(240_000)
+  test.setTimeout(300_000)
   const api = await adminApi(baseURL!, ADMIN_STATE)
   const connection = await createStackConnection(api)
+  const credential = await api.post('/api/v1/db-credentials', {
+    data: { name: unique('Samba'), username: SAMBA.username, password: SAMBA.password },
+  })
+  expect(credential.status(), await credential.text()).toBe(201)
+  const credentialName = (await credential.json()).name as string
+
+  // La administración define el destino en Conexiones → Destinos y lo prueba.
+  const targetName = unique('Carpeta compartida')
+  await page.goto('/admin/conexiones')
+  await page.getByRole('tab', { name: 'Destinos' }).click()
+  await page.getByRole('button', { name: 'Nuevo destino' }).click()
+  const targetDialog = page.getByRole('dialog', { name: 'Nuevo destino' })
+  await targetDialog.getByRole('textbox', { name: 'Nombre' }).fill(targetName)
+  await targetDialog.getByRole('textbox', { name: /^Dirección/ }).fill(SAMBA.address)
+  await targetDialog.getByRole('combobox', { name: /^Credencial/ }).click()
+  await page.getByRole('option', { name: new RegExp(credentialName) }).click()
+  await targetDialog.getByRole('button', { name: 'Probar destino' }).click()
+  await expect(targetDialog.getByText(/^El destino funciona/)).toBeVisible({ timeout: 30_000 })
+  await expect(targetDialog.getByText(/Se ha escrito y borrado un fichero de prueba/)).toBeVisible()
+  await expectAccessible(page, 'formulario de destino')
+  await targetDialog.getByRole('button', { name: 'Guardar' }).click()
+  await expect(targetDialog).toBeHidden()
+  await expect(page.getByText(targetName, { exact: true })).toBeVisible()
   const name = unique('Envío')
   const created = await api.post('/api/v1/queries', {
     data: { name, connection_id: connection.id, sql: 'SELECT name FROM app_role ORDER BY name' },
@@ -25,7 +54,8 @@ test('envía por correo el resultado de la ejecución planificada', async ({ pag
   await page.goto(`/consultas/${query.id}`)
   await page.getByRole('tab', { name: 'Planificación' }).click()
   await expect(page.getByText('La consulta no tiene envíos.')).toBeVisible()
-  await page.getByRole('button', { name: 'Nuevo envío por correo' }).click()
+  await page.getByRole('button', { name: 'Nuevo envío' }).click()
+  await page.getByRole('menuitem', { name: 'Por correo' }).click()
 
   const dialog = page.getByRole('dialog', { name: 'Nuevo envío por correo' })
   await dialog.getByRole('textbox', { name: 'Nombre del envío' }).fill('Roles a Ana')
@@ -39,8 +69,21 @@ test('envía por correo el resultado de la ejecución planificada', async ({ pag
   await dialog.getByRole('button', { name: 'Guardar el envío' }).click()
   await expect(dialog).toBeHidden()
 
+  // Y otro a la carpeta de red, en una subcarpeta con la fecha.
+  await page.getByRole('button', { name: 'Nuevo envío' }).click()
+  await page.getByRole('menuitem', { name: 'A una carpeta de red' }).click()
+  const smbDialog = page.getByRole('dialog', { name: 'Nuevo envío a una carpeta de red' })
+  await smbDialog.getByRole('textbox', { name: 'Nombre del envío' }).fill('Roles al NAS')
+  await smbDialog.getByRole('combobox', { name: /^Destino/ }).click()
+  await page.getByRole('option', { name: new RegExp(targetName) }).click()
+  await smbDialog.getByRole('textbox', { name: /^Subcarpeta/ }).fill('e2e/{fecha:%Y%m}')
+  await expectAccessible(page, 'formulario de envío a carpeta')
+  await smbDialog.getByRole('button', { name: 'Guardar el envío' }).click()
+  await expect(smbDialog).toBeHidden()
+
   const envios = page.getByRole('table', { name: 'Envíos' })
   await expect(envios.getByText('ana@e2e.local')).toBeVisible()
+  await expect(envios.getByText(targetName)).toBeVisible()
   await expect(page.getByText(/no tiene una planificación activa/)).toBeVisible()
 
   // Cada minuto: el planificador la lanza en cuanto lee la planificación.
@@ -52,8 +95,9 @@ test('envía por correo el resultado de la ejecución planificada', async ({ pag
     await page.reload()
     await page.getByRole('tab', { name: 'Planificación' }).click()
     const entregas = page.getByRole('table', { name: 'Entregas' })
-    await expect(entregas.getByText('Entregado').first()).toBeVisible({ timeout: 180_000 })
+    await expect(entregas.getByText('Entregado')).toHaveCount(2, { timeout: 180_000 })
     await expect(entregas.getByText('Adjunto').first()).toBeVisible()
+    await expect(entregas.getByText(/^\\\\samba\\envios\\e2e\\\d{6}\\.+\.xlsx$/)).toBeVisible()
     await expectAccessible(page, 'envíos e historial de entregas')
   } finally {
     await api.delete(`/api/v1/queries/${query.id}/schedule`)

@@ -14,7 +14,7 @@ x-e2e-env: &e2e-env
   CM_MAIL__SECURITY: none
   CM_MAIL__FROM_ADDRESS: cuadro@e2e.local
   CM_MAIL__PUBLIC_URL: http://localhost:${HTTP_PORT:-8080}
-  NO_PROXY: ${NO_PROXY:-localhost},127.0.0.1,localhost,postgres,redis,oracle,ldap,api,frontend,fake-llm,mailpit
+  NO_PROXY: ${NO_PROXY:-localhost},127.0.0.1,localhost,postgres,redis,oracle,ldap,api,frontend,fake-llm,mailpit,samba
 
 services:
   # Todos los procesos del backend con el mismo entorno, como con el .env (migrate copia la
@@ -33,12 +33,26 @@ services:
     depends_on:
       mailpit:
         condition: service_healthy
+      samba:
+        condition: service_healthy
   mailpit:
     image: docker.io/axllent/mailpit:v1.27
     ports:
       - "127.0.0.1:${MAILPIT_PORT:-18025}:8025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  # Carpeta de red de los envíos (#100): recurso «envios» con el usuario envios / secreto-e2e.
+  samba:
+    image: docker.io/dockurr/samba:4.21
+    environment:
+      NAME: envios
+      USER: envios
+      PASS: secreto-e2e
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "445"]
       interval: 5s
       timeout: 3s
       retries: 10

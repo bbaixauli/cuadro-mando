@@ -10,6 +10,7 @@ usar servicios del CI o una BBDD real (p. ej. Oracle 19c) sin levantar contenedo
 - ``TEST_S3_URL``: ``http://clave:secreto@host:puerto/bucket`` (S3 compatible).
 - ``TEST_LDAP_URL`` (+ ``TEST_LDAP_BIND_DN``, ``TEST_LDAP_BIND_PASSWORD``, ``TEST_LDAP_BASE_DN``,
   ``TEST_LDAP_CA_FILE``).
+- ``TEST_SMB_URL``: ``smb://usuario:contraseña@host:445/recurso`` (carpeta de red).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import socket
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -43,6 +45,7 @@ IMAGES = {
     "ldap": os.environ.get("TEST_LDAP_IMAGE", "docker.io/osixia/openldap:1.5.0"),
     # Servidor S3 compatible (MinIO ya no publica imágenes).
     "s3": os.environ.get("TEST_S3_IMAGE", "docker.io/chrislusf/seaweedfs:4.59"),
+    "smb": os.environ.get("TEST_SMB_IMAGE", "docker.io/dockurr/samba:4.21"),
 }
 
 
@@ -359,3 +362,64 @@ def _wait_for_postgres(db: DbParams, timeout: float = 60) -> None:
             time.sleep(0.5)
         else:
             return
+
+
+@dataclass(frozen=True)
+class SmbParams:
+    """Carpeta de red (Samba) de prueba."""
+
+    host: str
+    port: int
+    share: str
+    username: str
+    password: str
+
+    @property
+    def address(self) -> str:
+        return f"\\\\{self.host}\\{self.share}"
+
+
+@contextmanager
+def smb() -> Iterator[SmbParams]:
+    """Samba con un recurso de lectura y escritura para un usuario."""
+    if url := os.environ.get("TEST_SMB_URL"):
+        parts = urlsplit(url)
+        yield SmbParams(
+            host=parts.hostname or "localhost",
+            port=parts.port or 445,
+            share=parts.path.strip("/"),
+            username=unquote(parts.username or ""),
+            password=unquote(parts.password or ""),
+        )
+        return
+    container = (
+        DockerContainer(
+            IMAGES["smb"], _wait_strategy=LogMessageWaitStrategy(re.compile(r"smbd version"))
+        )
+        .with_env("NAME", "envios")
+        .with_env("USER", "envios")
+        .with_env("PASS", "secreto")
+        .with_exposed_ports(445)
+    )
+    with container as c:
+        params = SmbParams(
+            host=_container_host(c),
+            port=int(c.get_exposed_port(445)),
+            share="envios",
+            username="envios",
+            password="secreto",
+        )
+        _wait_for_tcp(params.host, params.port)
+        yield params
+
+
+def _wait_for_tcp(host: str, port: int, timeout: float = 30) -> None:
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            with socket.create_connection((host, port), timeout=2):
+                return
+        except OSError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.5)

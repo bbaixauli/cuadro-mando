@@ -133,3 +133,31 @@ def check(template: str, params: Iterable[str], mode: Mode) -> None:
         params=dict.fromkeys(params, "valor"),
     )
     render(template, sample, mode)
+
+
+def render_folder(template: str, ctx: TemplateContext) -> list[str]:
+    """Subcarpeta (``ventas/{param.provincia}/{fecha:%Y}``) como lista de nombres limpios.
+
+    Se parte por ``/`` o ``\\`` antes de sustituir: un valor no puede añadir ni subir carpetas, y
+    los trozos que quedan vacíos (o ``..``) se descartan.
+    """
+    parts = []
+    for raw in re.split(r"[\\/]+", template):
+        if not raw.strip():
+            continue
+        _check_braces(raw)
+        text = clean_part(_PATTERN.sub(lambda m: _replace(m, ctx, Mode.FILE), raw))
+        if text:
+            parts.append(text[:MAX_FILE_NAME])
+    return parts
+
+
+def check_folder(template: str, params: Iterable[str]) -> None:
+    """Valida la plantilla de la subcarpeta al guardar el envío."""
+    sample = TemplateContext(
+        query="consulta",
+        when=dt.datetime(2026, 1, 31, 9, 30, tzinfo=dt.UTC),
+        rows=1,
+        params=dict.fromkeys(params, "valor"),
+    )
+    render_folder(template, sample)

@@ -27,6 +27,7 @@ const credential: Credential = {
   description: null,
   username: 'lector',
   connection_count: 1,
+  target_count: 0,
   needs_rotation: false,
   updated_at: '2026-12-01T10:00:00Z',
 }
@@ -70,6 +71,7 @@ function connectionsApi(extra: Record<string, (r: Request) => Response | Promise
     'GET /api/v1/db-servers': () => jsonResponse([server]),
     'GET /api/v1/db-credentials': () => jsonResponse([credential]),
     'GET /api/v1/connections': () => jsonResponse([connection]),
+    'GET /api/v1/delivery-targets': () => jsonResponse([]),
     'GET /api/v1/llm/status': () =>
       jsonResponse({
         enabled: false,
@@ -504,5 +506,84 @@ describe('conexiones', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Borrar' }))
 
     expect(await within(dialog).findByText(/lo usa alguna conexión/)).toBeInTheDocument()
+  })
+})
+
+describe('destinos de los envíos', () => {
+  it('lista, prueba y crea un destino', async () => {
+    const requests = mockFetch(
+      connectionsApi({
+        'GET /api/v1/delivery-targets': () =>
+          jsonResponse([
+            {
+              id: 5,
+              name: 'NAS Urbanismo',
+              description: null,
+              kind: 'smb',
+              address: '\\\\nas\\urbanismo',
+              credential: { id: 2, name: 'Lectura', username: 'lector' },
+              options: { port: 445, encrypt: false },
+              is_active: true,
+              delivery_count: 2,
+              updated_at: '2026-12-01T10:00:00Z',
+            },
+          ]),
+        'POST /api/v1/delivery-targets/test': () =>
+          jsonResponse({
+            ok: false,
+            duration_ms: 12,
+            steps: [
+              step('dns', 'DNS', 'ok', 'nas → 10.0.0.5'),
+              step('tcp', 'Conexión TCP', 'ok', 'Puerto 445 abierto'),
+              step(
+                'session',
+                'Inicio de sesión',
+                'failed',
+                'El servidor no acepta el usuario o la contraseña.',
+                'SMB-auth',
+              ),
+              step('write', 'Escritura en la carpeta', 'skipped', ''),
+            ],
+          }),
+        'POST /api/v1/delivery-targets': () => jsonResponse({}, 201),
+      }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Destinos' }))
+    expect(await screen.findByText('NAS Urbanismo')).toBeInTheDocument()
+    expect(screen.getByText('\\\\nas\\urbanismo')).toBeInTheDocument()
+    expect(screen.getByText('2 envíos')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Nuevo destino' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Nuevo destino' }))
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Nombre' }), 'NAS Conta')
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Dirección/ }), 'nas/conta')
+    await userEvent.click(dialog.getByRole('button', { name: 'Probar destino' }))
+    expect(await dialog.findByText(/Debe ser/)).toBeInTheDocument()
+
+    const address = dialog.getByRole('textbox', { name: /^Dirección/ })
+    await userEvent.clear(address)
+    await userEvent.type(address, '\\\\nas\\conta')
+    await userEvent.click(dialog.getByRole('combobox', { name: /^Credencial/ }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Lectura (lector)' }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Probar destino' }))
+    expect(await dialog.findByText('No se puede entregar en el destino')).toBeInTheDocument()
+    expect(dialog.getByText('SMB-auth')).toBeInTheDocument()
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() =>
+      expect(requests.some((r) => r.method === 'POST' && r.url.endsWith('/delivery-targets'))).toBe(
+        true,
+      ),
+    )
+    const post = requests.find((r) => r.method === 'POST' && r.url.endsWith('/delivery-targets'))!
+    expect(await post.json()).toMatchObject({
+      name: 'NAS Conta',
+      kind: 'smb',
+      address: '\\\\nas\\conta',
+      credential_id: 2,
+      options: { port: 445, encrypt: false },
+      is_active: true,
+    })
   })
 })

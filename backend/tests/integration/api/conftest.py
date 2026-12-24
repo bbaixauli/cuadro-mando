@@ -22,6 +22,7 @@ from cuadro_mando.db.models import (
     DbConnection,
     DbCredential,
     DbServer,
+    DeliveryTarget,
     InternalTable,
     Role,
     SavedQuery,
@@ -71,6 +72,7 @@ def clean_users(migrated_engine: Engine) -> None:
         db.execute(delete(User))
         db.execute(delete(DbConnection))
         db.execute(delete(DbServer))
+        db.execute(delete(DeliveryTarget))  # tras las consultas, que borran sus envíos
         db.execute(delete(DbCredential))
         db.execute(delete(AuditEvent))  # borrado masivo: no pasa por la protección del ORM
         db.execute(delete(AppConfig).where(AppConfig.name.like("appearance%")))

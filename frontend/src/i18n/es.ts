@@ -233,6 +233,10 @@ export const es = {
       'delivery.resend': 'Reenvío de una entrega',
       'delivery.download': 'Descarga por enlace público',
       'delivery.link_revoke': 'Enlace público revocado',
+      'delivery_target.create': 'Alta de destino de envíos',
+      'delivery_target.update': 'Modificación de destino de envíos',
+      'delivery_target.test': 'Prueba de destino de envíos',
+      'delivery_target.delete': 'Borrado de destino de envíos',
       'db_server.delete': 'Borrado de servidor',
       'db_credential.create': 'Alta de credencial',
       'db_credential.update': 'Modificación de credencial',
@@ -287,6 +291,7 @@ export const es = {
       dashboard: 'Cuadro de mando',
       table: 'Tabla',
       delivery: 'Envío',
+      delivery_target: 'Destino de envíos',
     },
   },
   explorer: {
@@ -1177,9 +1182,14 @@ export const es = {
   },
   connections: {
     title: 'Conexiones',
-    tabs: { connections: 'Conexiones', servers: 'Servidores', credentials: 'Credenciales' },
+    tabs: {
+      connections: 'Conexiones',
+      servers: 'Servidores',
+      credentials: 'Credenciales',
+      targets: 'Destinos',
+    },
     intro:
-      'Una conexión une un servidor y una credencial. Una misma credencial puede servir para varios servidores.',
+      'Una conexión une un servidor y una credencial. Una misma credencial puede servir para varios servidores y para los destinos de los envíos.',
     name: 'Nombre',
     description: 'Descripción',
     actions: 'Acciones',
@@ -1302,6 +1312,33 @@ export const es = {
       passwordHelp: 'Se guarda cifrada y no se vuelve a mostrar.',
       needsRotation: 'Cifrada con una clave anterior',
     },
+    target: {
+      intro:
+        'Sitios a los que las consultas planificadas pueden enviar su resultado. Quien tiene «Programar envíos» elige uno de los activos en cada envío.',
+      create: 'Nuevo destino',
+      edit: 'Editar destino',
+      kind: 'Tipo',
+      address: 'Dirección',
+      addressHelp:
+        'Carpeta de red: \\\\servidor\\recurso o \\\\servidor\\recurso\\carpeta. La carpeta debe existir; las subcarpetas de cada envío se crean solas.',
+      addressInvalid: 'Debe ser \\\\servidor\\recurso o \\\\servidor\\recurso\\carpeta',
+      credentialHelp:
+        'Usuario con permiso para crear, renombrar y borrar ficheros. Si es de un dominio: DOMINIO\\usuario o usuario@dominio.',
+      encrypt: 'Exigir cifrado SMB 3',
+      encryptHelp: 'Falla si el servidor no cifra la conexión.',
+      activeHelp: 'Los envíos a un destino inactivo fallan; no se puede elegir en envíos nuevos.',
+      active: 'Activo',
+      inactive: 'Inactivo',
+      deliveries: 'Envíos',
+      deliveryCount_one: '{{count}} envío',
+      deliveryCount_other: '{{count}} envíos',
+      usedBy_one: 'y {{count}} destino',
+      usedBy_other: 'y {{count}} destinos',
+      test: 'Probar destino',
+      testOk: 'El destino funciona ({{ms}} ms)',
+      testWarnings: 'El destino funciona, con avisos ({{ms}} ms)',
+      testFailed: 'No se puede entregar en el destino',
+    },
   },
   permissions: {
     'users.manage': {
@@ -1314,7 +1351,7 @@ export const es = {
     },
     'connections.manage': {
       label: 'Gestionar conexiones',
-      help: 'Servidores, credenciales y conexiones a bases de datos.',
+      help: 'Servidores, credenciales y conexiones a las fuentes de datos, y destinos de los envíos.',
     },
     'queries.create': { label: 'Crear consultas', help: 'Definir consultas nuevas.' },
     'dashboards.create': {
@@ -1657,7 +1694,9 @@ export const es = {
       'Cuando una ejecución planificada termina bien, su resultado (con los valores de la planificación) se envía a estos destinos. «Ejecutar ahora» no envía nada.',
     loading: 'Cargando envíos…',
     none: 'La consulta no tiene envíos.',
-    newEmail: 'Nuevo envío por correo',
+    new: 'Nuevo envío',
+    newKinds: { email: 'Por correo', smb: 'A una carpeta de red' },
+    targetInactive: 'Destino desactivado',
     notScheduled:
       'La consulta no tiene una planificación activa: los envíos no se harán hasta que la tenga.',
     mailDisabled:
@@ -1677,7 +1716,13 @@ export const es = {
     history: 'Entregas',
     noRuns: 'Aún no hay entregas.',
     truncated: '(truncado)',
-    kinds: { email: 'Correo' },
+    kinds: {
+      email: 'Correo',
+      smb: 'Carpeta de red',
+      ftp: 'FTP',
+      sftp: 'SFTP',
+      rest: 'Servicio REST',
+    },
     formats: { xlsx: 'Excel', csv: 'CSV', json: 'JSON' },
     status: {
       queued: 'En cola',
@@ -1688,7 +1733,7 @@ export const es = {
     },
     columns: {
       name: 'Envío',
-      recipients: 'Destinatarios',
+      recipients: 'Destino',
       format: 'Formato',
       last: 'Última entrega',
     },
@@ -1700,7 +1745,7 @@ export const es = {
       file: 'Fichero',
       rows: 'Filas',
       size: 'Tamaño',
-      link: 'Adjunto o enlace',
+      link: 'Dónde',
     },
     link: {
       attached: 'Adjunto',
@@ -1711,7 +1756,20 @@ export const es = {
       revoke: 'Revocar el enlace',
     },
     form: {
-      newTitle: 'Nuevo envío por correo',
+      newTitles: {
+        email: 'Nuevo envío por correo',
+        smb: 'Nuevo envío a una carpeta de red',
+      },
+      target: 'Destino',
+      targetHelp: 'Los define la administración en Administración → Conexiones → Destinos.',
+      noTargets:
+        'No hay destinos de este tipo. Pide a la administración que lo cree en Administración → Conexiones → Destinos.',
+      folder: 'Subcarpeta',
+      folderHelp:
+        'Dentro de la carpeta del destino, separada por /; se crea si no existe. Admite las variables. Vacía, la del destino.',
+      folderPlaceholder: 'ventas/{param.provincia}/{fecha:%Y}',
+      atomic:
+        'El fichero se escribe con la extensión .part y se renombra al terminar. Si ya hay uno con el mismo nombre, se sustituye.',
       editTitle: 'Editar el envío',
       name: 'Nombre del envío',
       to: 'Para',
@@ -1731,7 +1789,7 @@ export const es = {
       fileNameHelp:
         'Sin extensión. Vacío, el mismo que las descargas (nombre de la consulta y fecha).',
       fileNamePlaceholder: 'ventas-{param.provincia}-{fecha:%Y%m%d}',
-      variables: 'Variables del nombre, el asunto y el texto: {{variables}}',
+      variables: 'Variables: {{variables}}',
       sizeLink:
         'Hasta {{mb}} MB el fichero va adjunto; si es mayor, el correo lleva un enlace de descarga que vale {{days}} días (cualquiera con el enlace puede descargarlo).',
       sizeNoLink:

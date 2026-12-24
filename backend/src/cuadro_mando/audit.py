@@ -106,6 +106,10 @@ class AuditAction(StrEnum):
     DELIVERY_RESEND = "delivery.resend"
     DELIVERY_DOWNLOAD = "delivery.download"
     DELIVERY_LINK_REVOKE = "delivery.link_revoke"
+    DELIVERY_TARGET_CREATE = "delivery_target.create"
+    DELIVERY_TARGET_UPDATE = "delivery_target.update"
+    DELIVERY_TARGET_TEST = "delivery_target.test"
+    DELIVERY_TARGET_DELETE = "delivery_target.delete"
 
 
 class AuditResult(StrEnum):
@@ -128,6 +132,7 @@ class AuditObjectType(StrEnum):
     DASHBOARD = "dashboard"
     TABLE = "table"
     DELIVERY = "delivery"
+    DELIVERY_TARGET = "delivery_target"
 
 
 @dataclass(frozen=True, slots=True)

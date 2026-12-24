@@ -106,3 +106,9 @@ def postgres_tls(tmp_path_factory: pytest.TempPathFactory) -> Iterator[container
 def s3_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[containers.S3Params]:
     with containers.s3(tmp_path_factory.mktemp("s3")) as params:
         yield params
+
+
+@pytest.fixture(scope="session")
+def smb_server() -> Iterator[containers.SmbParams]:
+    with containers.smb() as params:
+        yield params

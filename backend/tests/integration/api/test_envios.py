@@ -314,9 +314,12 @@ def test_permisos_y_validacion(  # noqa: PLR0917
         assert respuesta.status_code == 422, (cambio, respuesta.text)
         assert respuesta.json()["error"]["code"] == "invalid_delivery"
         assert problema in str(respuesta.json()["error"]["detail"]), respuesta.text
+    rest = client.post(base, json=cuerpo | {"kind": "rest"})
+    assert rest.status_code == 422
+    assert "aún no está disponible" in rest.text
     smb = client.post(base, json=cuerpo | {"kind": "smb"})
     assert smb.status_code == 422
-    assert "aún no está disponible" in smb.text
+    assert "Elige el destino" in smb.text
 
     creado = client.post(base, json=cuerpo)
     assert creado.status_code == 201, creado.text

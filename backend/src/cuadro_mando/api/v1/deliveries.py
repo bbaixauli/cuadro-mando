@@ -29,15 +29,16 @@ from cuadro_mando.db.models import (
     DeliveryKind,
     DeliveryRun,
     DeliveryStatus,
+    DeliveryTarget,
     QueryDelivery,
     QuerySchedule,
     SavedQuery,
 )
 from cuadro_mando.deliveries import links
 from cuadro_mando.deliveries.mail import check_addresses
-from cuadro_mando.deliveries.options import EmailOptions
-from cuadro_mando.deliveries.service import SUPPORTED_KINDS
-from cuadro_mando.deliveries.templates import Mode, TemplateError, check
+from cuadro_mando.deliveries.options import EmailOptions, FileOptions
+from cuadro_mando.deliveries.service import SUPPORTED_KINDS, options_model
+from cuadro_mando.deliveries.templates import Mode, TemplateError, check, check_folder
 
 router = APIRouter(
     prefix="/queries/{query_id}/deliveries",
@@ -59,7 +60,10 @@ class InvalidDeliveryError(AppError):
 
 class DeliveryIn(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=100)]
-    kind: DeliveryKind = Field(description="De momento, solo «email».")
+    kind: DeliveryKind = Field(description="De momento, «email» o «smb» (carpeta de red).")
+    target_id: int | None = Field(
+        default=None, description="Destino (Administración → Conexiones); vacío en el correo."
+    )
     export_format: ExportFormat
     file_name: Annotated[str | None, Field(max_length=300)] = Field(
         default=None,
@@ -68,8 +72,8 @@ class DeliveryIn(BaseModel):
     )
     options: dict[str, Any] = Field(
         default_factory=dict,
-        description="En el correo: to, cc, bcc, subject y body (plantillas); en todos: "
-        "csv_delimiter, zip y failure_emails.",
+        description="En el correo: to, cc, bcc, subject y body (plantillas); en las carpetas: "
+        "folder (subcarpeta, plantilla); en todos: csv_delimiter, zip y failure_emails.",
     )
     enabled: bool = True
     skip_empty: bool = Field(
@@ -134,11 +138,20 @@ class DeliveryRunOut(BaseModel):
         )
 
 
+class TargetRef(BaseModel):
+    id: int
+    name: str
+    kind: DeliveryKind
+    address: str
+    is_active: bool
+
+
 class DeliveryOut(BaseModel):
     id: int
     query_id: int
     name: str
     kind: DeliveryKind
+    target: TargetRef | None
     export_format: ExportFormat
     file_name: str | None
     options: dict[str, Any]
@@ -200,11 +213,21 @@ def _last_runs(db: Session, delivery_ids: list[int]) -> dict[int, DeliveryRun]:
 
 
 def _out(delivery: QueryDelivery, last: DeliveryRun | None) -> DeliveryOut:
+    t = delivery.target
     return DeliveryOut(
         id=delivery.id,
         query_id=delivery.query_id,
         name=delivery.name,
         kind=DeliveryKind(delivery.kind),
+        target=TargetRef(
+            id=t.id,
+            name=t.name,
+            kind=DeliveryKind(t.kind),
+            address=t.address,
+            is_active=t.is_active,
+        )
+        if t
+        else None,
         export_format=ExportFormat(delivery.export_format),
         file_name=delivery.file_name,
         options=delivery.options or {},
@@ -217,28 +240,48 @@ def _out(delivery: QueryDelivery, last: DeliveryRun | None) -> DeliveryOut:
     )
 
 
-def _validated(body: DeliveryIn, query: SavedQuery, mail: MailSettings) -> dict[str, Any]:
-    """Opciones normalizadas; ``InvalidDeliveryError`` con los problemas si no valen."""
+def _target_for(db: Session, body: DeliveryIn) -> DeliveryTarget | None:
     if body.kind not in SUPPORTED_KINDS:
         raise InvalidDeliveryError(f"El tipo de envío «{body.kind}» aún no está disponible")
+    if body.kind == DeliveryKind.EMAIL:
+        return None
+    if body.target_id is None:
+        raise InvalidDeliveryError("Elige el destino del envío")
+    target = db.get(DeliveryTarget, body.target_id)
+    if target is None:
+        raise InvalidDeliveryError("El destino no existe")
+    if target.kind != body.kind:
+        raise InvalidDeliveryError(f"El destino «{target.name}» no es de tipo «{body.kind}»")
+    return target
+
+
+def _validated(body: DeliveryIn, query: SavedQuery, mail: MailSettings) -> dict[str, Any]:
+    """Opciones normalizadas; ``InvalidDeliveryError`` con los problemas si no valen."""
     try:
-        options = EmailOptions.model_validate(body.options)
+        options = options_model(body.kind).model_validate(body.options)
     except ValidationError as exc:
         problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]
         raise InvalidDeliveryError("Opciones del envío no válidas", detail=problems) from exc
-    problems = check_addresses(mail, [*options.recipients, *options.failure_emails])
+    recipients = options.recipients if isinstance(options, EmailOptions) else []
+    problems = check_addresses(mail, [*recipients, *options.failure_emails])
     params = _parameters(query)
-    for label, template, mode in (
-        ("Nombre del fichero", body.file_name, Mode.FILE),
-        ("Asunto", options.subject, Mode.SUBJECT),
-        ("Texto", options.body, Mode.TEXT),
-    ):
+    templates: list[tuple[str, str | None, Mode]] = [
+        ("Nombre del fichero", body.file_name, Mode.FILE)
+    ]
+    if isinstance(options, EmailOptions):
+        templates += [("Asunto", options.subject, Mode.SUBJECT), ("Texto", options.body, Mode.TEXT)]
+    for label, template, mode in templates:
         if not template:
             continue
         try:
             check(template, params, mode)
         except TemplateError as exc:
             problems.append(f"{label}: {exc}")
+    if isinstance(options, FileOptions) and options.folder:
+        try:
+            check_folder(options.folder, params)
+        except TemplateError as exc:
+            problems.append(f"Subcarpeta: {exc}")
     if problems:
         raise InvalidDeliveryError("Revisa el envío", detail=problems)
     return options.model_dump()
@@ -248,6 +291,7 @@ def _config(delivery: QueryDelivery) -> dict[str, Any]:
     return {
         "name": delivery.name,
         "kind": delivery.kind,
+        "target_id": delivery.target_id,
         "export_format": delivery.export_format,
         "file_name": delivery.file_name,
         "options": delivery.options,
@@ -312,6 +356,7 @@ def create_delivery(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
         query_id=query.id,
         name=body.name.strip(),
         kind=body.kind,
+        target=_target_for(db, body),
         export_format=body.export_format,
         file_name=(body.file_name or "").strip() or None,
         options=_validated(body, query, settings.mail),
@@ -351,6 +396,7 @@ def update_delivery(  # noqa: PLR0917 (ruta, cuerpo y dependencias)
     query = _query(db, query_id)
     delivery = _delivery(db, query_id, delivery_id)
     before = _config(delivery)
+    delivery.target = _target_for(db, body)
     delivery.options = _validated(body, query, settings.mail)
     delivery.name = body.name.strip()
     delivery.kind = body.kind
