@@ -10,6 +10,7 @@ export const DELIVERY_KINDS = [
   'smb',
   'ftp',
   'sftp',
+  'rest',
 ] as const satisfies readonly DeliveryKind[]
 export type CreatableKind = (typeof DELIVERY_KINDS)[number]
 
@@ -106,6 +107,8 @@ export function bodyOf(form: DeliveryForm): DeliveryIn {
           body: form.body,
           ...common,
         }
-      : { folder: form.folder.trim(), ...common },
+      : form.kind === 'rest'
+        ? common
+        : { folder: form.folder.trim(), ...common },
   }
 }

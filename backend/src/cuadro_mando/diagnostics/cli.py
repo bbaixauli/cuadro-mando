@@ -34,7 +34,14 @@ from cuadro_mando.diagnostics import Step, StepStatus
 from cuadro_mando.diagnostics.catalog import catalog_markdown
 from cuadro_mando.diagnostics.config import ConfigIssue, Level, config_issues
 from cuadro_mando.diagnostics.ldap import diagnose_ldap
-from cuadro_mando.diagnostics.system import SOURCES, Group, Section, SystemDeps, diagnose_system
+from cuadro_mando.diagnostics.system import (
+    SOURCES,
+    TARGETS,
+    Group,
+    Section,
+    SystemDeps,
+    diagnose_system,
+)
 from cuadro_mando.runtime_settings import Stored, effective
 from cuadro_mando.runtime_settings import load as load_stored
 
@@ -48,6 +55,7 @@ SECTIONS = [
     "ldap",
     "llm",
     SOURCES,
+    TARGETS,
 ]
 SYMBOLS = {
     StepStatus.OK: "✔",
@@ -65,6 +73,7 @@ GROUP_TITLES = {
     Group.APP: "Aplicación",
     Group.INTEGRATIONS: "Integraciones",
     Group.SOURCES: "Fuentes de datos",
+    Group.TARGETS: "Destinos de los envíos",
 }
 
 

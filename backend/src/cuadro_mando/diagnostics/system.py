@@ -23,23 +23,33 @@ import redis
 import sqlalchemy as sa
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, func, select, true
 from sqlalchemy.orm import Session, sessionmaker
 
 from cuadro_mando import runtime_settings
 from cuadro_mando.config import Settings, StorageBackend
-from cuadro_mando.connections import PASSWORD_PURPOSE, connection_params
+from cuadro_mando.connections import PASSWORD_PURPOSE, connection_params, rest_source_for
 from cuadro_mando.connectors import ConnectionParams
 from cuadro_mando.connectors.errors import describe
+from cuadro_mando.connectors.rest import RestSource
 from cuadro_mando.crypto import SecretBox
 from cuadro_mando.datasets.storage import Storage, storage_from_settings
 from cuadro_mando.db.migrate import alembic_config
-from cuadro_mando.db.models import DbConnection, DbCredential, QuerySchedule
+from cuadro_mando.db.models import (
+    DbConnection,
+    DbCredential,
+    DeliveryKind,
+    DeliveryTarget,
+    QuerySchedule,
+    ServerEngine,
+)
+from cuadro_mando.deliveries import targets
 from cuadro_mando.diagnostics import Diagnosis, Done, Step, StepFailed, StepStatus
 from cuadro_mando.diagnostics.catalog import Kind
 from cuadro_mando.diagnostics.databases import diagnose_connection
 from cuadro_mando.diagnostics.ldap import diagnose_ldap
 from cuadro_mando.diagnostics.llm import diagnose_llm
+from cuadro_mando.diagnostics.rest import probe_rest
 from cuadro_mando.jobs import heartbeat
 
 LOW_DISK_BYTES = 1024**3
@@ -51,6 +61,7 @@ class Group(StrEnum):
     APP = "app"
     INTEGRATIONS = "integrations"
     SOURCES = "sources"
+    TARGETS = "targets"
 
 
 @dataclass(slots=True)
@@ -343,6 +354,10 @@ def _llm(deps: SystemDeps) -> Section:
     return Section("llm", "LLM", Group.INTEGRATIONS, diagnose_llm(s).diagnosis.steps)
 
 
+_Probe = ConnectionParams | tuple[RestSource, str] | Exception
+"""Lo que se prueba de una conexión: sus parámetros, la fuente REST con su ruta, o el error."""
+
+
 def _connection_checks(deps: SystemDeps) -> list[Callable[[], Section]]:
     try:
         box = deps.get_box()
@@ -350,16 +365,27 @@ def _connection_checks(deps: SystemDeps) -> list[Callable[[], Section]]:
             connections = db.scalars(
                 select(DbConnection).where(DbConnection.is_active).order_by(DbConnection.name)
             ).all()
-            params: list[tuple[DbConnection, ConnectionParams | Exception]] = []
+            params: list[tuple[DbConnection, _Probe]] = []
             for c in connections:
                 try:
-                    params.append((c, connection_params(box, c, deps.settings.connections)))
+                    if c.server.engine == ServerEngine.REST:
+                        # Las fuentes REST se prueban como en «Probar conexión»: su ruta de prueba.
+                        source = rest_source_for(
+                            box,
+                            c.server,
+                            c.credential,
+                            timeout_seconds=deps.settings.connections.test_timeout_seconds,
+                        )
+                        path = (c.server.rest_options or {}).get("check_path") or ""
+                        params.append((c, (source, path)))
+                    else:
+                        params.append((c, connection_params(box, c, deps.settings.connections)))
                 except Exception as exc:  # p. ej. la credencial no se puede descifrar
                     params.append((c, exc))
     except Exception:  # sin BBDD interna: ya lo dice su apartado
         return []
 
-    def check(c: DbConnection, p: ConnectionParams | Exception) -> Callable[[], Section]:
+    def check(c: DbConnection, p: _Probe) -> Callable[[], Section]:
         def run() -> Section:
             key, title = f"connection:{c.id}", c.name
             if isinstance(p, Exception):
@@ -371,12 +397,50 @@ def _connection_checks(deps: SystemDeps) -> list[Callable[[], Section]]:
                     "Revisa la clave maestra (apartado «Cifrado de credenciales»).",
                 )
                 return Section(key, title, Group.SOURCES, [step])
+            if isinstance(p, tuple):
+                return Section(key, title, Group.SOURCES, probe_rest(*p).steps)
             diagnosis, _ = diagnose_connection(p, p.timeout_seconds)
             return Section(key, title, Group.SOURCES, diagnosis.steps)
 
         return run
 
     return [check(c, p) for c, p in params]
+
+
+def _target_checks(deps: SystemDeps) -> list[Callable[[], Section]]:
+    """Cada destino activo de los envíos, con su prueba (escribe y borra un fichero de prueba)."""
+    try:
+        box = deps.get_box()
+        with deps.sessions() as db:
+            found = db.scalars(
+                select(DeliveryTarget)
+                .where(DeliveryTarget.is_active == true())
+                .order_by(DeliveryTarget.name)
+            ).all()
+            prepared: list[tuple[DeliveryTarget, targets.Secret | Exception]] = []
+            for t in found:
+                try:
+                    secret = targets.secret_for(box, t.credential, DeliveryKind(t.kind), t.options)
+                except Exception as exc:  # credencial que no se puede descifrar o que no sirve
+                    prepared.append((t, exc))
+                else:
+                    prepared.append((t, secret))
+    except Exception:  # sin BBDD interna: ya lo dice su apartado
+        return []
+    timeout = deps.settings.connections.test_timeout_seconds
+
+    def check(t: DeliveryTarget, s: targets.Secret | Exception) -> Callable[[], Section]:
+        def run() -> Section:
+            key, title = f"target:{t.id}", t.name
+            if isinstance(s, Exception):
+                step = Step("credential", "Credencial", StepStatus.FAILED, str(s))
+                return Section(key, title, Group.TARGETS, [step])
+            diagnosis = targets.diagnose(DeliveryKind(t.kind), t.address, t.options, s, timeout)
+            return Section(key, title, Group.TARGETS, diagnosis.steps)
+
+        return run
+
+    return [check(t, s) for t, s in prepared]
 
 
 def _guard(key: str, title: str, group: Group, check: Callable[[], Section]) -> Section:
@@ -390,6 +454,8 @@ def _guard(key: str, title: str, group: Group, check: Callable[[], Section]) -> 
 
 SOURCES = "sources"
 """Nombre de ``only`` para las fuentes de datos (cada conexión activa)."""
+TARGETS = "targets"
+"""Nombre de ``only`` para los destinos de los envíos (cada destino activo)."""
 
 
 def diagnose_system(deps: SystemDeps, only: set[str] | None = None) -> SystemStatus:
@@ -407,11 +473,16 @@ def diagnose_system(deps: SystemDeps, only: set[str] | None = None) -> SystemSta
     ]
     checks = [c for c in checks if only is None or c[0] in only]
     sources = _connection_checks(deps) if only is None or SOURCES in only else []
+    target_checks = _target_checks(deps) if only is None or TARGETS in only else []
     with ThreadPoolExecutor(max_workers=MAX_PARALLEL) as pool:
         futures = [pool.submit(_guard, k, t, g, c) for k, t, g, c in checks]
         futures += [
             pool.submit(_guard, f"connection:{i}", "Conexión", Group.SOURCES, c)
             for i, c in enumerate(sources)
+        ]
+        futures += [
+            pool.submit(_guard, f"target:{i}", "Destino", Group.TARGETS, c)
+            for i, c in enumerate(target_checks)
         ]
         sections = [f.result() for f in futures]
     return SystemStatus(sections, round((time.perf_counter() - started) * 1000))

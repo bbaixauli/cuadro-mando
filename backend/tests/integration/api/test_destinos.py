@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -27,6 +28,7 @@ from tests.support.containers import DbParams, SftpParams, SmbParams
 from tests.support.ftp import PASSWORD as FTP_PASSWORD
 from tests.support.ftp import USERNAME as FTP_USER
 from tests.support.ftp import FakeFtp
+from tests.support.receiver import Receiver, receiver
 from tests.support.tls import create_server_cert
 
 AddUser = Callable[..., int]
@@ -552,3 +554,126 @@ def test_envios_a_sftp_y_ftps_tras_la_ejecucion_planificada(  # noqa: PLR0917
     assert runs["Sin huella"]["status"] == "failed"
     assert runs["Sin huella"]["attempt"] == 1
     assert "huella" in runs["Sin huella"]["error"]
+
+
+@pytest.fixture
+def servicio_rest() -> Iterator[Receiver]:
+    with receiver() as r:
+        yield r
+
+
+def test_destino_rest_sin_y_con_credencial(
+    programador: TestClient, servicio_rest: Receiver
+) -> None:
+    abierto = {"kind": "rest", "address": f"{servicio_rest.url}/api/ficheros"}
+    prueba = programador.post("/api/v1/delivery-targets/test", json=abierto).json()
+    assert prueba["ok"] is True, prueba
+    assert [s["key"] for s in prueba["steps"]] == ["dns", "tcp", "tls", "request"]
+    assert servicio_rest.requests == []  # sin ruta de prueba no se pide nada
+    creado = programador.post("/api/v1/delivery-targets", json={"name": "REST", **abierto})
+    assert creado.status_code == 201, creado.text
+    assert creado.json()["credential"] is None
+    assert creado.json()["options"]["method"] == "POST"
+
+    con_token = abierto | {"options": {"auth": "bearer", "test_path": "/salud"}}
+    sin_credencial = programador.post(
+        "/api/v1/delivery-targets", json={"name": "REST 2", **con_token}
+    )
+    assert sin_credencial.status_code == 422
+    assert "Elige la credencial" in sin_credencial.json()["error"]["message"]
+    token = programador.post(
+        "/api/v1/db-credentials",
+        json={"name": "Token REST", "username": "envios", "password": "tok-123"},
+    ).json()
+    prueba = programador.post(
+        "/api/v1/delivery-targets/test", json=con_token | {"credential_id": token["id"]}
+    ).json()
+    assert prueba["ok"] is True, prueba
+    assert servicio_rest.last.path == "/salud"
+    assert servicio_rest.last.headers["Authorization"] == "Bearer tok-123"
+    servicio_rest.reply(403)
+    prueba = programador.post(
+        "/api/v1/delivery-targets/test", json=con_token | {"credential_id": token["id"]}
+    ).json()
+    paso = next(s for s in prueba["steps"] if s["status"] == "failed")
+    assert (paso["key"], paso["code"]) == ("request", "REST-auth")
+
+
+def test_envio_rest_tras_la_ejecucion_planificada(  # noqa: PLR0917
+    programador: TestClient,
+    fuente: DbParams,
+    servicio_rest: Receiver,
+    jobs: Jobs,
+    worker: Worker,
+    migrated_engine: Engine,
+) -> None:
+    def destino(nombre: str, ruta: str, **opciones: Any) -> int:
+        respuesta = programador.post(
+            "/api/v1/delivery-targets",
+            json={
+                "name": nombre,
+                "kind": "rest",
+                "address": f"{servicio_rest.url}{ruta}",
+                "options": opciones,
+            },
+        )
+        assert respuesta.status_code == 201, respuesta.text
+        return int(respuesta.json()["id"])
+
+    cuerpo = destino("Cuerpo JSON", "/json", method="PUT", body="file")
+    caido = destino("Caído", "/caido")
+    qid = _query(programador, fuente)["id"]
+    con_carpeta = programador.post(
+        f"/api/v1/queries/{qid}/deliveries",
+        json={"name": "X", "kind": "rest", "target_id": cuerpo, "options": {"folder": "a"}},
+    )
+    assert con_carpeta.status_code == 422  # REST no tiene carpetas
+    for nombre, target_id in (("JSON", cuerpo), ("Caído", caido)):
+        respuesta = programador.post(
+            f"/api/v1/queries/{qid}/deliveries",
+            json={
+                "name": nombre,
+                "kind": "rest",
+                "target_id": target_id,
+                "export_format": "json",
+                "file_name": "numeros-{param.hasta}",
+            },
+        )
+        assert respuesta.status_code == 201, respuesta.text
+    # El servicio «caído» responde 503 en los dos intentos (max_retries=1).
+    for _ in range(2):
+        servicio_rest.reply(503, {"error": "mantenimiento"}, path="/caido")
+    _plan(programador, qid, hasta=3)
+
+    _fire(jobs, qid)
+    _wait(migrated_engine, qid, _finished)
+    runs = {r["delivery_name"]: r for r in _runs(programador, qid, lambda r: _terminadas(r, 2))}
+    assert runs["JSON"]["status"] == "success", runs["JSON"]["error"]
+    assert runs["JSON"]["detail"]["path"] == f"PUT {servicio_rest.url}/json → 201"
+    recibido = next(r for r in servicio_rest.requests if r.path == "/json")
+    assert recibido.headers["Content-Type"] == "application/json"
+    assert "numeros-3.json" in recibido.headers["Content-Disposition"]
+    filas = json.loads(recibido.body)
+    assert isinstance(filas, list)
+    assert len(filas) == 3
+    assert runs["Caído"]["status"] == "failed"
+    assert runs["Caído"]["attempt"] == 2
+    assert "503" in runs["Caído"]["error"]
+
+    # Reenviar: el servicio ya responde y la entrega nueva sale bien con el mismo resultado.
+    reenvio = programador.post(
+        f"/api/v1/queries/{qid}/deliveries/runs/{runs['Caído']['id']}/resend"
+    )
+    assert reenvio.status_code == 202, reenvio.text
+    nueva = reenvio.json()
+    assert nueva["status"] == "queued"
+    assert nueva["triggered_by"] == "programador"
+    assert nueva["snapshot_id"] == runs["Caído"]["snapshot_id"]
+    todas = _runs(programador, qid, lambda r: _terminadas(r, 3))
+    hecha = next(r for r in todas if r["id"] == nueva["id"])
+    assert hecha["status"] == "success", hecha["error"]
+    assert next(r for r in todas if r["id"] == runs["Caído"]["id"])["status"] == "failed"
+    eventos = _audit(migrated_engine, "delivery.resend")
+    assert (eventos[-1].detail or {}).get("resent_run_id") == runs["Caído"]["id"]
+    otra = programador.post(f"/api/v1/queries/{qid}/deliveries/runs/999999/resend")
+    assert otra.status_code == 404

@@ -279,6 +279,69 @@ describe('envíos de una consulta', () => {
     )
   })
 
+  it('crea un envío a un servicio REST, sin subcarpeta', async () => {
+    const requests = mockFetch(
+      api(list(), {
+        'GET /api/v1/delivery-targets/available': () =>
+          jsonResponse([
+            {
+              id: 5,
+              name: 'API de Contabilidad',
+              description: null,
+              kind: 'rest',
+              address: 'https://conta/api/ficheros',
+            },
+          ]),
+        'POST /api/v1/queries/7/deliveries': () => jsonResponse({ ...delivery, id: 6 }, 201),
+      }),
+    )
+    await openTab()
+    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo envío' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'A un servicio REST' }))
+    const form = within(
+      await screen.findByRole('dialog', { name: 'Nuevo envío a un servicio REST' }),
+    )
+    expect(form.queryByRole('textbox', { name: /^Subcarpeta/ })).not.toBeInTheDocument()
+    await userEvent.type(form.getByRole('textbox', { name: /^Nombre del envío/ }), 'A la API')
+    await userEvent.click(form.getByRole('combobox', { name: /^Destino/ }))
+    await userEvent.click(await screen.findByRole('option', { name: /API de Contabilidad/ }))
+    await userEvent.click(form.getByRole('button', { name: 'Guardar el envío' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const body = await requests.find((r) => r.method === 'POST')!.json()
+    expect(body).toMatchObject({ kind: 'rest', target_id: 5 })
+    expect(body.options).not.toHaveProperty('folder')
+  })
+
+  it('reenvía una entrega terminada', async () => {
+    const fallida = run({ id: 3, status: 'failed', error: 'El servicio respondió 503' })
+    const requests = mockFetch(
+      api(list({ items: [{ ...delivery, last_run: fallida }] }), {
+        'GET /api/v1/queries/7/deliveries/runs': () =>
+          jsonResponse([
+            run({ id: 4, status: 'queued', triggered_by: 'ana', finished_at: null }),
+            fallida,
+          ]),
+        'POST /api/v1/queries/7/deliveries/runs/3/resend': () =>
+          jsonResponse(run({ id: 5, status: 'queued', triggered_by: 'ana' }), 202),
+      }),
+    )
+    await openTab()
+    const historial = await screen.findByRole('table', { name: 'Entregas' })
+    expect(within(historial).getByText('Reenviada por ana')).toBeInTheDocument()
+    // Solo las terminadas: la que está en cola no se puede reenviar.
+    const botones = within(historial).getAllByRole('button', {
+      name: 'Reenviar Ventas a Dirección',
+    })
+    expect(botones).toHaveLength(1)
+    await userEvent.click(botones[0]!)
+    await waitFor(() =>
+      expect(requests.some((r) => r.method === 'POST' && r.url.endsWith('/runs/3/resend'))).toBe(
+        true,
+      ),
+    )
+    expect(await screen.findByText(/Entrega en cola/)).toBeInTheDocument()
+  })
+
   it('sin el permiso se ven los envíos pero no se pueden cambiar', async () => {
     mockFetch(api(list({ items: [delivery], can_manage: false }), {}, []))
     await openTab()

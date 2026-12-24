@@ -26,6 +26,7 @@ import {
   DEFAULT_PORTS,
   type DeletableKind,
   ENGINES,
+  REST_AUTHS,
   type RestAuth,
   type Server,
   type ServerEngine,
@@ -128,8 +129,6 @@ interface ServerValues {
   proxy: string
   check_path: string
 }
-
-const REST_AUTHS: RestAuth[] = ['none', 'basic', 'bearer', 'api_key', 'oauth2']
 
 export function ServerModal({ server, onClose }: { server: Editing<Server>; onClose: () => void }) {
   const { t } = useTranslation()

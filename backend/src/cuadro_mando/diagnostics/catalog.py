@@ -21,6 +21,7 @@ class Kind(StrEnum):
     SMB = "smb"
     FTP = "ftp"
     SFTP = "sftp"
+    REST = "rest"
     NETWORK = "network"
 
 
@@ -499,6 +500,9 @@ STEP_CODES: dict[str, str] = {
     "SFTP-auth": "El servidor SFTP no acepta el usuario, la contraseña o la clave.",
     "SFTP-carpeta": "No existe la carpeta del destino en el servidor SFTP.",
     "SFTP-escritura": "El usuario no puede crear, renombrar o borrar ficheros en la carpeta SFTP.",
+    "REST-token": "El servidor de OAuth2 no da el token (URL, client_id, secreto o ámbito).",
+    "REST-auth": "El servicio REST del destino rechaza la autenticación (401 o 403).",
+    "REST-respuesta": "La ruta de prueba del servicio REST no responde 2xx.",
     "PROXY-407": "El proxy HTTP pide usuario y contraseña.",
     "BBDD-migraciones": "La BBDD interna no tiene las migraciones al día.",
     "CLAVE-maestra": "Hay credenciales cifradas, pero no hay clave maestra.",
@@ -517,6 +521,7 @@ _KIND_TITLES = {
     Kind.SMB: "Carpeta de red (SMB)",
     Kind.FTP: "FTP y FTPS",
     Kind.SFTP: "SFTP",
+    Kind.REST: "Servicio REST (envíos)",
     Kind.NETWORK: "Red y TLS (todas las integraciones)",
 }
 

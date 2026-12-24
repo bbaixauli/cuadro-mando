@@ -50,16 +50,24 @@ class InvalidTargetError(AppError):
 class TargetIn(BaseModel):
     name: Annotated[str, Name]
     description: Annotated[str, Description] | None = None
-    kind: DeliveryKind = Field(description="«smb» (carpeta de red), «ftp» o «sftp».")
+    kind: DeliveryKind = Field(
+        description="«smb» (carpeta de red), «ftp», «sftp» o «rest» (servicio web)."
+    )
     address: Annotated[str, Field(min_length=1, max_length=2000)] = Field(
         description="Carpeta de red: \\\\servidor\\recurso[\\carpeta]; FTP: "
-        "ftp://servidor[:puerto]/carpeta; SFTP: sftp://servidor[:puerto]/carpeta."
+        "ftp://servidor[:puerto]/carpeta; SFTP: sftp://servidor[:puerto]/carpeta; REST: la "
+        "URL a la que se envía (http:// o https://)."
     )
-    credential_id: int
+    credential_id: int | None = Field(
+        default=None, description="Obligatoria salvo en REST sin autenticación."
+    )
     options: dict[str, Any] = Field(
         default_factory=dict,
         description="Carpeta de red: port y encrypt. FTP: tls, tls_verify, ca_pem y passive. "
-        "SFTP: host_key (huella SHA256:… aceptada; sin ella no se entrega).",
+        "SFTP: host_key (huella SHA256:… aceptada; sin ella no se entrega). REST: method, "
+        "body (multipart o file), field_name, auth (none, basic, bearer, api_key u oauth2), "
+        "api_key_name, api_key_in, token_url, scope, headers, proxy, tls_verify, ca_pem, "
+        "test_path y timeout_seconds.",
     )
     is_active: bool = True
 
@@ -67,7 +75,7 @@ class TargetIn(BaseModel):
 class TargetTest(BaseModel):
     kind: DeliveryKind
     address: Annotated[str, Field(min_length=1, max_length=2000)]
-    credential_id: int
+    credential_id: int | None = None
     options: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -134,7 +142,9 @@ def _target(db: Session, target_id: int) -> DeliveryTarget:
     return target
 
 
-def _credential(db: Session, credential_id: int) -> DbCredential:
+def _credential(db: Session, credential_id: int | None) -> DbCredential | None:
+    if credential_id is None:
+        return None
     credential = db.get(DbCredential, credential_id)
     if credential is None:
         raise NotFoundError("La credencial no existe")
@@ -158,12 +168,15 @@ def _ensure_name_free(db: Session, name: str, exclude: int | None) -> None:
         raise ConflictError("Ya existe otro destino con ese nombre", code="name_taken")
 
 
-def _checked(body: TargetIn | TargetTest, credential: DbCredential) -> tuple[str, dict[str, Any]]:
+def _checked(
+    body: TargetIn | TargetTest, credential: DbCredential | None
+) -> tuple[str, dict[str, Any]]:
     try:
-        targets.check_credential(body.kind, credential)
-        return targets.check_target(body.kind, body.address, body.options)
+        address, options = targets.check_target(body.kind, body.address, body.options)
+        targets.check_credential(body.kind, credential, options)
     except ValueError as exc:
         raise InvalidTargetError(str(exc)) from exc
+    return address, options
 
 
 def _config(target: DeliveryTarget) -> dict[str, Any]:
@@ -206,7 +219,7 @@ def _diagnose(  # noqa: PLR0917 (lo que se prueba)
     credential: DbCredential | None,
 ) -> TargetTestResult:
     try:
-        secret = targets.secret_for(box, credential, kind)
+        secret = targets.secret_for(box, credential, kind, options)
     except targets.TargetError as exc:
         raise InvalidTargetError(str(exc)) from exc
     timeout = settings.connections.test_timeout_seconds
@@ -220,7 +233,8 @@ def _test_detail(result: TargetTestResult) -> dict[str, Any] | None:
 
 _TEST_DESCRIPTION = (
     "Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de "
-    "prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint."
+    "prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint. "
+    "En REST no se envían datos: DNS, TCP, TLS, el token OAuth2 y un GET a test_path, si lo hay."
 )
 
 

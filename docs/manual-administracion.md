@@ -351,9 +351,9 @@ que tiene controles propios:
 - **Permiso**: además de poder editar la consulta, hace falta *Programar envíos*. Quien edita una
   consulta ya ve todos sus datos: el envío no aplica seguridad de fila.
 - **Servidor de correo**: uno para toda la aplicación, en *Configuración → Correo*.
-- **Destinos**: las carpetas de red y los servidores FTP y SFTP los define quien tiene *Gestionar
-  conexiones*, con su credencial; quien programa envíos solo elige uno de los activos y una
-  subcarpeta.
+- **Destinos**: las carpetas de red, los servidores FTP y SFTP y los servicios REST los define
+  quien tiene *Gestionar conexiones*, con su credencial; quien programa envíos solo elige uno de
+  los activos y, en las carpetas, una subcarpeta.
 - **Dominios permitidos**: si hay lista, solo se envía a esos dominios (y sus subdominios); se
   comprueba al guardar el envío y al enviar.
 - **Ficheros grandes**: por encima del tamaño máximo de los adjuntos, el fichero se guarda en la
@@ -361,12 +361,18 @@ que tiene controles propios:
   iniciar sesión hasta que caduca. Solo se guarda la huella del token. Cada descarga queda en la
   auditoría con la IP, y el enlace se puede revocar desde el historial de entregas. Hace falta la
   *URL pública* de la aplicación; sin ella, esas entregas fallan.
-- **Reintentos**: un fallo pasajero (sin conexión con el servidor de correo, la carpeta o el
-  servidor FTP o SFTP, código SMTP 4xx o FTP 4xx) se reintenta como las ejecuciones (`CM_WORKER__*`). Una dirección rechazada, un dominio
-  no permitido o una contraseña incorrecta, no.
+- **Reintentos**: un fallo pasajero (sin conexión con el servidor de correo, la carpeta, el
+  servidor FTP o SFTP o el servicio REST; código SMTP 4xx o FTP 4xx; HTTP 408, 429 o 5xx) se
+  reintenta como las ejecuciones (`CM_WORKER__*`). Una dirección rechazada, un dominio no
+  permitido o una contraseña incorrecta, no.
+- **Reenviar**: desde el historial de entregas, quien tiene *Programar envíos* puede repetir una
+  entrega terminada. Usa el mismo resultado (no vuelve a ejecutar la consulta) y la configuración
+  actual del envío; queda como una entrega nueva, «Reenviada por» quien la pidió. No se puede si
+  la retención ya ha borrado ese resultado.
 - **Auditoría**: `delivery.create`, `delivery.update` y `delivery.delete` (la configuración del
   envío), `delivery.send` (cada entrega: direcciones, fichero, filas, bytes y resultado, nunca los
-  datos), `delivery.download` y `delivery.link_revoke`; y `delivery_target.create`, `.update`,
+  datos), `delivery.resend`, `delivery.download` y `delivery.link_revoke`; y
+  `delivery_target.create`, `.update`,
   `.test` y `.delete` para los destinos. El cuadro de uso muestra las entregas como «Envío».
 
 #### Destinos de los envíos
@@ -401,6 +407,16 @@ ofrece en los envíos nuevos, y los envíos que ya lo usan fallan. No se puede b
   Otros códigos: `SFTP-auth`, `SFTP-carpeta` y `SFTP-escritura`.
 - En FTP y SFTP el fichero también se sube como `nombre.part` y se renombra al terminar,
   sustituyendo al que haya.
+- **Servicio REST**: la URL a la que se envía (`https://servicio/api/ficheros`), con POST o PUT. El
+  fichero va **en un formulario** (*multipart*, en el campo `file` o el que se indique) o **como
+  cuerpo** de la petición, con su tipo y su nombre en `Content-Disposition` (en JSON, el array de
+  filas). La autenticación es la de las fuentes REST: ninguna, básica, *token*, clave de API (en
+  una cabecera o en la URL) u OAuth2 *client credentials*, con el secreto en la credencial; sin
+  autenticación no hace falta credencial. También admite cabeceras fijas, un proxy, la CA propia y
+  el tiempo máximo de espera (120 s). Un 2xx es una entrega correcta; las redirecciones no se
+  siguen (llevarían la credencial a otro sitio). La prueba **no envía datos**: comprueba la red, el
+  TLS y el token OAuth2 y, si se indica una **ruta de prueba** (`/api/salud`), le hace un GET con la
+  autenticación del destino. Códigos `REST-token`, `REST-auth` y `REST-respuesta`.
 
 ### Retención de resultados
 
@@ -481,6 +497,7 @@ Lo ven quienes tienen *Ver auditoría* y se puede compartir con otros roles.
 | Workers y planificador | Que están vivos y los trabajos en cola |
 | LDAP y LLM | Los mismos pasos que *Probar LDAP* y *Probar LLM* |
 | Fuentes de datos | Cada conexión activa (los pasos de *Probar conexión*) |
+| Destinos de los envíos | Cada destino activo (los pasos de *Probar destino*: en carpetas, FTP y SFTP escribe y borra un fichero de prueba) |
 
 Los apartados que fallan se muestran abiertos, con la causa y qué revisar. Si la aplicación no
 arranca o no se puede entrar, la misma comprobación está en la línea de comandos (`diag`, ver el

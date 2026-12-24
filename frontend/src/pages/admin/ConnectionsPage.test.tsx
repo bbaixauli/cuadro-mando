@@ -702,3 +702,47 @@ describe('credenciales con clave SSH y destinos SFTP', () => {
     expect(screen.queryByRole('option', { name: /Clave SFTP/ })).not.toBeInTheDocument()
   })
 })
+
+describe('destinos REST', () => {
+  it('crea un destino REST sin credencial y pide la URL del token con OAuth2', async () => {
+    const requests = mockFetch(
+      connectionsApi({ 'POST /api/v1/delivery-targets': () => jsonResponse({}, 201) }),
+    )
+    renderApp({ path: '/admin/conexiones' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Destinos' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Nuevo destino' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Nuevo destino' }))
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Nombre' }), 'API Conta')
+    await userEvent.click(dialog.getByRole('combobox', { name: /^Tipo/ }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Servicio REST' }))
+    await userEvent.type(
+      dialog.getByRole('textbox', { name: /^Dirección/ }),
+      'https://conta.empresa.es/api/ficheros',
+    )
+    await userEvent.click(dialog.getByRole('combobox', { name: /^Autenticación/ }))
+    await userEvent.click(await screen.findByRole('option', { name: /^OAuth2/ }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Guardar' }))
+    expect(dialog.getAllByText('Obligatorio').length).toBeGreaterThan(0)
+
+    await userEvent.click(dialog.getByRole('combobox', { name: /^Autenticación/ }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Ninguna' }))
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Cabeceras fijas/ }), 'X-Origen: cm')
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Ruta de prueba/ }), '/salud')
+    await userEvent.click(dialog.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(requests.some((r) => r.method === 'POST')).toBe(true))
+    const body = await requests.find((r) => r.method === 'POST')!.json()
+    expect(body).toMatchObject({
+      kind: 'rest',
+      address: 'https://conta.empresa.es/api/ficheros',
+      credential_id: null,
+      options: {
+        method: 'POST',
+        body: 'multipart',
+        auth: 'none',
+        headers: { 'X-Origen': 'cm' },
+        test_path: '/salud',
+        tls_verify: true,
+      },
+    })
+  })
+})

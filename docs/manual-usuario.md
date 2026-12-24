@@ -152,10 +152,10 @@ aplicación la lanza en segundo plano y guarda el resultado.
 ### Envíos de los resultados
 
 El resultado de las ejecuciones **planificadas** se puede enviar **por correo** o dejar en una
-**carpeta de red** o un **servidor FTP o SFTP** sin que nadie lo descargue. Se configura en el
-apartado *Envíos* de la pestaña *Planificación*, con *Nuevo envío* y el tipo. Hace falta poder
-editar la consulta y el permiso *Programar envíos*. Quien solo puede editarla ve los envíos y sus
-entregas, pero no los cambia.
+**carpeta de red** o un **servidor FTP o SFTP**, o mandar a un **servicio web (REST)**, sin que
+nadie lo descargue. Se configura en el apartado *Envíos* de la pestaña *Planificación*, con *Nuevo
+envío* y el tipo. Hace falta poder editar la consulta y el permiso *Programar envíos*. Quien solo
+puede editarla ve los envíos y sus entregas, pero no los cambia.
 
 ![Envíos de una consulta](img/envios.png)
 
@@ -187,6 +187,10 @@ entregas, pero no los cambia.
   filas, el tamaño y dónde ha quedado: adjunto, el enlace con sus descargas o la ruta en la carpeta.
   Si el servidor de correo o la carpeta no responden, la entrega se reintenta; si rechazan una
   dirección o la contraseña, no.
+- **Reenviar** (con *Programar envíos*): repite una entrega terminada con el mismo resultado, sin
+  volver a ejecutar la consulta; por ejemplo, cuando el servidor de destino ya vuelve a funcionar.
+- **A un servicio REST**: se elige el destino y nada más; cómo se envía lo define la
+  administración en el destino. No tiene subcarpeta.
 
 ### Versiones
 

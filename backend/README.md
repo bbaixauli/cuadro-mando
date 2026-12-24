@@ -702,14 +702,17 @@ Las consultas se ejecutan **en segundo plano**, fuera de la API, con dos proceso
 ### Envíos de resultados
 
 `cuadro_mando/deliveries/` envía el resultado de las ejecuciones **planificadas** a otros
-sistemas (#100; de momento, por correo, a carpetas de red y a servidores FTP y SFTP). Tablas
+sistemas (#100): por correo, a carpetas de red, a servidores FTP y SFTP y a servicios REST. Tablas
 `query_delivery` (envíos de cada consulta), `delivery_run` (entregas) y `delivery_target`
-(destinos: carpetas de red, FTP, SFTP y, más adelante, REST).
+(destinos: carpetas de red, FTP, SFTP y REST).
 
 - **API** (`/api/v1/queries/{id}/deliveries`): `GET` (permiso de edición, con la última entrega de
   cada envío y lo que el formulario necesita del correo), `POST`, `PUT /{envío}` y
   `DELETE /{envío}` (además, permiso global `deliveries.manage`), `GET /runs` (historial) y
-  `DELETE /runs/{entrega}/link` (revocar un enlace). Las opciones van en `options`: `to`, `cc`,
+  `DELETE /runs/{entrega}/link` (revocar un enlace) y `POST /runs/{entrega}/resend` (reenviar: una
+  entrega nueva «en cola» con el mismo snapshot y `triggered_by`; 409 `in_progress` si la original
+  no ha terminado y `snapshot_gone` si la retención ya borró el resultado; audita
+  `delivery.resend`). Las opciones van en `options`: `to`, `cc`,
   `bcc`, `subject` y `body` en el correo, `folder` (subcarpeta, plantilla) en las carpetas, y en
   todos `csv_delimiter`, `zip` y `failure_emails`. Los envíos a una carpeta llevan `target_id`, de
   un destino del mismo tipo. Se validan al guardar (direcciones, dominios permitidos, destino y
@@ -757,6 +760,13 @@ sistemas (#100; de momento, por correo, a carpetas de red y a servidores FTP y S
   reintentos. Sube `.part` y lo renombra con `posix-rename` si el servidor lo admite. Prueba:
   DNS, TCP, huella (aviso con `detail.fingerprint` si no hay guardada; `SFTP-huella` si no
   coincide), sesión y escritura (códigos `SFTP-*`).
+- **REST** (`rest.py`): `Session` de las fuentes REST (#38), con su autenticación, cabeceras,
+  proxy y CA; `Session.request` admite `send` (lo que se envía, nuevo en cada intento por si se
+  renueva el token OAuth2) y `check=False`. El fichero va en *multipart* (`field_name`) o como
+  cuerpo con `Content-Type` y `Content-Disposition`. 2xx es correcto; 408, 425, 429, 5xx y los
+  fallos de red se reintentan (no un certificado no válido); las redirecciones no se siguen. La
+  credencial es opcional con `auth: none`. Prueba: DNS, TCP, TLS (salvo por proxy), token y GET a
+  `test_path` si lo hay (códigos `REST-*`).
 - **Enlaces públicos** (`links.py`): si el fichero supera `CM_MAIL__MAX_ATTACHMENT_MB`, se guarda en
   `deliveries/<entrega>/<fichero>` del almacenamiento y el correo lleva
   `{CM_MAIL__PUBLIC_URL}/api/v1/public/files/<token>`. El token tiene 256 bits y solo se guarda su
@@ -784,10 +794,12 @@ a la vez, en paralelo y por apartados independientes:
 | Workers y planificador | Latidos en Redis y trabajos en cola; error si no hay workers, o si no hay planificador y hay consultas planificadas |
 | LDAP y LLM | Los mismos pasos que «Probar LDAP» (sin usuario) y «Probar LLM», si están activados |
 | Fuentes de datos | Cada conexión activa, con su credencial (los pasos de «Probar conexión») |
+| Destinos de los envíos | Cada destino activo, con su credencial (los pasos de «Probar destino»; en carpetas, FTP y SFTP escribe y borra un fichero de prueba) |
 
 Cada apartado trae sus pasos con pistas; los que fallan se muestran abiertos.
 
-- **`cuadro-mando-diag`**: los mismos apartados desde la línea de comandos (`--only`, `--json`,
+- **`cuadro-mando-diag`**: los mismos apartados desde la línea de comandos (`--only`, con
+  `sources` y `targets` para las fuentes y los destinos; `--json`,
   `-v`; `--ldap-user U --ask-password` prueba además un usuario de LDAP). Ver
   [deploy/README.md](../docs/manual-despliegue.md#diagnóstico).
 - **Al arrancar**, la API registra `configuracion_revisable` por cada problema de configuración que

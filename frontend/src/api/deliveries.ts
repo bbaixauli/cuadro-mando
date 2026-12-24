@@ -69,6 +69,20 @@ export function useDeleteDelivery(queryId: number) {
   })
 }
 
+/** Repite una entrega terminada con el mismo resultado (crea una entrega nueva «en cola»). */
+export function useResendRun(queryId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (runId: number) =>
+      unwrap(
+        await api.POST('/api/v1/queries/{query_id}/deliveries/runs/{run_id}/resend', {
+          params: { path: { query_id: queryId, run_id: runId } },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(queryId) }),
+  })
+}
+
 export function useRevokeLink(queryId: number) {
   const queryClient = useQueryClient()
   return useMutation({
