@@ -8,8 +8,8 @@ cambia nada de la aplicación. La issue pide:
    favoritos, para lo que hace falta poder marcar favoritos.
 3. Para algunos roles, un resumen de las consultas planificadas ejecutadas.
 
-**Progreso**: decidido (ver [Decisiones](#decisiones)). Fases 1 (favoritos) y 2 (página de inicio)
-hechas; fase 3 pendiente.
+**Progreso**: hecho. Las tres fases (favoritos, página de inicio, destacados y bienvenida) están
+implementadas; ver los cambios de diseño en cada apartado.
 
 ## Estado actual
 
@@ -121,7 +121,8 @@ que mostrar o si el usuario puede actuar sobre él.
   pantalla avisa si algún rol elegido no tiene permiso para ver el objeto.
 - **Datos**: una tabla nueva `home_featured` (tipo de objeto, id, rol o vacío para todos,
   posición). Al borrar el objeto o el rol se borran sus filas.
-- **Auditoría**: los cambios se auditan como el resto de la apariencia (`appearance.update`).
+- **Auditoría**: los cambios se auditan como el resto de la apariencia (`appearance.update`, con
+  `section: home`).
 
 ### Texto de bienvenida
 
@@ -129,9 +130,10 @@ que mostrar o si el usuario puede actuar sobre él.
   con saltos de párrafo; sin HTML) y hasta **6 enlaces** (texto y URL, con las mismas reglas que
   los enlaces del pie).
 - Se muestra bajo el saludo, a todos los usuarios. Vacío, no aparece nada.
-- Se guarda con la apariencia, pero **no sale en la apariencia pública** (la que lee la pantalla
-  de acceso sin sesión): solo en `GET /api/v1/me/home`, por si incluye información interna.
-- Se exporta e importa con el resto de la apariencia.
+- **Cambio en la implementación**: se guarda aparte de la apariencia (`app_config` `home.welcome`,
+  con `GET`/`PUT /api/v1/home-settings`, junto con los destacados), no dentro de ella. Así no sale
+  nunca en la apariencia pública (la que lee la pantalla de acceso sin sesión) y tampoco se
+  exporta con ella, igual que los destacados, que apuntan a objetos de esta instalación.
 
 ### Otros cambios
 

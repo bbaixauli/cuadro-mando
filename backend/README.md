@@ -224,6 +224,14 @@ usados: los cuadros publicados más recientes), las **consultas planificadas que
 las que fallan, primero; 10 como mucho) y, con el permiso `system.status`, el **estado compacto**
 (las comprobaciones de `/health/ready` y los latidos de workers y planificador).
 
+Además, la **bienvenida** y los **destacados** que configura quien tiene `appearance.manage` con
+`GET` y `PUT /api/v1/home-settings`: el texto (2.000 caracteres, sin HTML) y hasta 6 enlaces se
+guardan en `app_config` (`home.welcome`), aparte de la apariencia pública; los destacados, en la
+tabla `home_featured` (una fila por rol, o sin rol para todos; se borran con el rol y, con
+`delete_object_grants`, con el objeto). Destacar no da permisos: `featured_for` filtra con
+`visible_objects`, y la respuesta de administración avisa de los roles sin permiso
+(`roles_without_access`) y de los cuadros sin publicar.
+
 ## Conexiones a fuentes de datos
 
 Con el permiso `connections.manage` se gestionan **servidores** (motor PostgreSQL, Oracle o

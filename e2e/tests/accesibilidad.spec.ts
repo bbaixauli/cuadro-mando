@@ -28,6 +28,7 @@ const PANTALLAS: [string, string, RegExp | string][] = [
   ['/admin/auditoria', 'auditoría', /Auditoría/],
   ['/admin/estado', 'estado', /Estado del sistema/],
   ['/admin/apariencia', 'apariencia', 'Apariencia'],
+  ['/admin/apariencia?pestana=inicio', 'página de inicio', 'Apariencia'],
   ['/admin/configuracion', 'configuración', 'Configuración'],
 ]
 

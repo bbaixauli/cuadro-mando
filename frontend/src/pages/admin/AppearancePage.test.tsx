@@ -200,3 +200,74 @@ describe('apariencia aplicada', () => {
     expect(screen.getByRole('img', { name: 'Ayuntamiento de Ejemplo' })).toBeVisible()
   })
 })
+
+describe('página de inicio', () => {
+  it('guarda la bienvenida y un destacado para un rol, y avisa si el rol no lo ve', async () => {
+    let guardado: unknown = null
+    const settings = {
+      welcome: { text: null, links: [] },
+      featured: [],
+      roles: [
+        { id: 3, name: 'Dirección' },
+        { id: 4, name: 'Lectores' },
+      ],
+    }
+    mockFetch({
+      ...sessionHandlers(admin),
+      'GET /api/v1/home-settings': () => jsonResponse(settings),
+      'PUT /api/v1/home-settings': async (request) => {
+        guardado = await request.json()
+        return jsonResponse({
+          ...settings,
+          welcome: { text: 'Hola a todos', links: [] },
+          featured: [
+            {
+              object_type: 'dashboard',
+              object_id: 7,
+              role_ids: [3],
+              name: 'Cuadro de la Dirección',
+              roles_without_access: [3],
+              unpublished: false,
+            },
+          ],
+        })
+      },
+      'GET /api/v1/dashboards': () =>
+        jsonResponse([
+          {
+            id: 7,
+            name: 'Cuadro de la Dirección',
+            description: null,
+            owner: null,
+            updated_at: '2026-12-01T10:00:00Z',
+            published_at: '2026-12-01T10:00:00Z',
+            unpublished_changes: false,
+            permissions: ['view', 'edit'],
+            system: false,
+          },
+        ]),
+      'GET /api/v1/queries': () => jsonResponse([]),
+      'GET /api/v1/tables': () => jsonResponse([]),
+      'GET /api/v1/datasets': () => jsonResponse([]),
+    })
+    renderApp({ path: '/admin/apariencia?pestana=inicio' })
+    const user = userEvent.setup()
+
+    await user.type(await screen.findByLabelText(/^Texto de bienvenida/), 'Hola a todos')
+    await user.click(screen.getByRole('combobox', { name: 'Destacar' }))
+    await user.click(await screen.findByRole('option', { name: 'Cuadro de la Dirección' }))
+    await user.click(
+      screen.getByRole('combobox', {
+        name: 'Roles para los que se destaca Cuadro de la Dirección',
+      }),
+    )
+    await user.click(await screen.findByRole('option', { name: 'Dirección' }))
+    await user.click(screen.getByRole('button', { name: 'Guardar la página de inicio' }))
+
+    expect(await screen.findByText(/No lo verán \(sin permiso sobre él\): Dirección/)).toBeVisible()
+    expect(guardado).toEqual({
+      welcome: { text: 'Hola a todos', links: [] },
+      featured: [{ object_type: 'dashboard', object_id: 7, role_ids: [3] }],
+    })
+  })
+})

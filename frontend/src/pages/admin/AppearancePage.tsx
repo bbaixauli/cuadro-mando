@@ -17,6 +17,7 @@ import {
   Select,
   SimpleGrid,
   Stack,
+  Tabs,
   Text,
   Textarea,
   TextInput,
@@ -35,6 +36,7 @@ import {
 } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
 import {
   type Appearance,
   type AppearanceSettings,
@@ -52,6 +54,7 @@ import { ApiError } from '../../api/errors'
 import { errorMessage } from '../../app/errorMessage'
 import { textOnFill } from '../../app/contrast'
 import { PageTitle } from '../../components/PageTitle'
+import { HomeSettingsPanel } from './HomeSettingsPanel'
 import {
   cleanSettings,
   type ContrastCheck,
@@ -72,6 +75,33 @@ const ratio = (value: number) => value.toLocaleString('es-ES', { maximumFraction
 
 /** Administración → Apariencia (#96). */
 export function AppearancePage() {
+  const { t } = useTranslation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = searchParams.get('pestana') === 'inicio' ? 'home' : 'appearance'
+  return (
+    <Stack>
+      <PageTitle>{t('appearance.title')}</PageTitle>
+      <Tabs
+        value={tab}
+        onChange={(value) => setSearchParams(value === 'home' ? { pestana: 'inicio' } : {})}
+        keepMounted={false}
+      >
+        <Tabs.List>
+          <Tabs.Tab value="appearance">{t('appearance.tabs.appearance')}</Tabs.Tab>
+          <Tabs.Tab value="home">{t('appearance.tabs.home')}</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="appearance" pt="md">
+          <AppearanceTab />
+        </Tabs.Panel>
+        <Tabs.Panel value="home" pt="md">
+          <HomeSettingsPanel />
+        </Tabs.Panel>
+      </Tabs>
+    </Stack>
+  )
+}
+
+function AppearanceTab() {
   const { t } = useTranslation()
   const query = useAppearanceQuery()
   if (!query.isSuccess || query.isPlaceholderData) {
@@ -157,8 +187,7 @@ function AppearanceForm({ appearance }: { appearance: Appearance }) {
   return (
     <form onSubmit={submit}>
       <Stack>
-        <Group justify="space-between">
-          <PageTitle>{t('appearance.title')}</PageTitle>
+        <Group justify="flex-end">
           <Group gap="xs">
             <Button variant="default" leftSection={<IconDownload size={16} />} onClick={download}>
               {t('appearance.export')}

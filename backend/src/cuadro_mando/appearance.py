@@ -40,7 +40,8 @@ ShortText = Annotated[str, StringConstraints(max_length=200, strip_whitespace=Tr
 _URL = re.compile(r"^(https?://\S+|/\S*|mailto:\S+)$")
 
 
-def _url(value: str | None) -> str | None:
+def url(value: str | None) -> str | None:
+    """Valida un enlace: http(s)://, mailto: o una ruta; vacío ⇒ ``None``."""
     if value is None or not value.strip():
         return None
     value = value.strip()
@@ -131,7 +132,7 @@ class Footer(BaseModel):
     @field_validator("accessibility_url", "support_url")
     @classmethod
     def _check_url(cls, value: str | None) -> str | None:
-        return _url(value)
+        return url(value)
 
 
 class Appearance(BaseModel):

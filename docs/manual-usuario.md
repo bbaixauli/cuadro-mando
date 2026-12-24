@@ -22,6 +22,8 @@ que le haya dado la administración (ver [manual de administración](manual-admi
 
 La página de inicio es un resumen para ti:
 
+- **Bienvenida** y **Destacados**: el texto, los enlaces y los cuadros, consultas, tablas o datos
+  combinados que la administración destaca para todos o para tu rol (solo los que puedes ver).
 - **Favoritos**: lo que has marcado con la estrella (ver [Favoritos](#favoritos)).
 - **Usados recientemente**: los últimos cuadros, consultas, tablas y datos combinados que has
   abierto, ejecutado o descargado. Si aún no has usado nada, en su lugar salen los últimos cuadros

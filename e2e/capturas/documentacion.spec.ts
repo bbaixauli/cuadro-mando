@@ -430,6 +430,21 @@ test.beforeAll(async ({ baseURL }) => {
   // Favoritos: la estrella de la cabecera del cuadro sale marcada y el inicio los muestra.
   expect((await api.put(`/api/v1/favorites/dashboard/${cuadro.id}`)).status()).toBe(204)
   expect((await api.put(`/api/v1/favorites/table/${ventas.id}`)).status()).toBe(204)
+  // Bienvenida y un destacado para todos en la página de inicio.
+  await expect(
+    await api.put('/api/v1/home-settings', {
+      data: {
+        welcome: {
+          text: 'Bienvenidos al cuadro de mando de la organización. Los datos se actualizan cada noche.',
+          links: [
+            { label: 'Manual de usuario', url: 'https://intranet.example.org/manual' },
+            { label: 'Soporte', url: 'mailto:soporte@example.org' },
+          ],
+        },
+        featured: [{ object_type: 'dashboard', object_id: cuadro.id, role_ids: [] }],
+      },
+    }),
+  ).toBeOK()
   await api.dispose()
   datos = { ventas, cuadro: cuadro.id, consulta: consulta.id, combinado: combinado.id }
 })
@@ -680,6 +695,10 @@ test('apariencia', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Apariencia' })).toBeVisible()
   await expect(page.getByLabel('Marca', { exact: true })).toBeVisible()
   await captura(page, 'apariencia', true)
+
+  await page.getByRole('tab', { name: 'Página de inicio' }).click()
+  await expect(page.getByRole('heading', { name: 'Destacados' })).toBeVisible()
+  await captura(page, 'pagina-inicio', true)
 })
 
 test('configuración', async ({ page }) => {

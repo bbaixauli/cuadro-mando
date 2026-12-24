@@ -114,7 +114,15 @@ export function sessionHandlers(
       jsonResponse({ name: 'cuadro-mando', version: '1.2.3', environment: 'test' }),
     'GET /api/v1/favorites': () => jsonResponse([]),
     'GET /api/v1/me/home': () =>
-      jsonResponse({ favorites: [], recent: [], suggested: [], scheduled: null, status: null }),
+      jsonResponse({
+        welcome: null,
+        featured: [],
+        favorites: [],
+        recent: [],
+        suggested: [],
+        scheduled: null,
+        status: null,
+      }),
     '/health/ready': () =>
       jsonResponse({
         status: 'ok',

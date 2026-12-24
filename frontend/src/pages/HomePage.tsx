@@ -44,7 +44,8 @@ const TYPE_ICONS: Record<FavoriteType, typeof IconChartBar> = {
   dataset: IconArrowsJoin,
 }
 
-/** Resumen personal: favoritos, usados recientemente, planificadas y, si procede, el estado. */
+/** Resumen personal: bienvenida, destacados, favoritos, usados recientemente, planificadas y,
+ * si procede, el estado. */
 export function HomePage() {
   const { t } = useTranslation()
   const can = useCan()
@@ -89,6 +90,14 @@ function HomeSections({ home, canSeeSystem }: { home: Home; canSeeSystem: boolea
   const { t } = useTranslation()
   return (
     <>
+      {home.welcome && <WelcomeCard welcome={home.welcome} />}
+
+      {home.featured.length > 0 && (
+        <Section title={t('home.featuredTitle')}>
+          <ObjectCards items={home.featured} />
+        </Section>
+      )}
+
       <Section title={t('home.favorites.title')}>
         {home.favorites.length === 0 ? (
           <Text c="dimmed" size="sm">
@@ -117,6 +126,36 @@ function HomeSections({ home, canSeeSystem }: { home: Home; canSeeSystem: boolea
 
       {home.status && <StatusLine checks={home.status} canSeeSystem={canSeeSystem} />}
     </>
+  )
+}
+
+/** Texto de la organización (sin HTML: un párrafo por línea) y sus enlaces. */
+function WelcomeCard({ welcome }: { welcome: NonNullable<Home['welcome']> }) {
+  const { t } = useTranslation()
+  const paragraphs = (welcome.text ?? '').split(/\n+/).filter((p) => p.trim())
+  return (
+    <Card withBorder padding="md" component="section" aria-label={t('home.welcomeLabel')}>
+      <Stack gap="xs">
+        {paragraphs.map((paragraph, index) => (
+          <Text key={index}>{paragraph}</Text>
+        ))}
+        {welcome.links.length > 0 && (
+          <Group gap="md">
+            {welcome.links.map((link) => (
+              <Anchor
+                key={link.url}
+                href={link.url}
+                {...(link.url.startsWith('http')
+                  ? { target: '_blank', rel: 'noopener noreferrer' }
+                  : {})}
+              >
+                {link.label}
+              </Anchor>
+            ))}
+          </Group>
+        )}
+      </Stack>
+    </Card>
   )
 }
 

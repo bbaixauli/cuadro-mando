@@ -31,8 +31,8 @@ A diciembre de 2026:
 - **#100 hecha**: envío de los resultados planificados a otros sistemas (correo, carpeta de red,
   FTP/SFTP y REST, con historial, reenvío y destinos en *Estado del sistema*;
   [plan](plan-envios.md)).
-- **En curso**: página de inicio útil (#121: favoritos, usados recientemente, planificadas,
-  destacados y bienvenida; [plan](plan-inicio.md)).
+- **#121 hecha**: página de inicio útil (favoritos, usados recientemente, planificadas, estado
+  compacto con permiso propio, destacados por rol y bienvenida; [plan](plan-inicio.md)).
 - **#98 hecha**: configuración desde la administración ([plan](plan-administracion.md)):
   políticas, límites, LDAP y LLM editables en *Administración → Configuración*, sin reiniciar, con
   secretos cifrados, pruebas con los valores del formulario y modelos del servidor LLM.

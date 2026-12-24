@@ -511,9 +511,10 @@ caben en los límites de cada modelo.
 
 ### Página de inicio
 
-Cada usuario ve en *Inicio* sus favoritos, lo que ha usado recientemente y las consultas
-planificadas que puede editar (ver el [manual de usuario](manual-usuario.md#inicio)). Para la
-administración:
+Cada usuario ve en *Inicio* la bienvenida y los destacados de la organización (ver
+[Bienvenida y destacados](#bienvenida-y-destacados)), sus favoritos, lo que ha usado recientemente y
+las consultas planificadas que puede editar (ver el [manual de usuario](manual-usuario.md#inicio)).
+Para la administración:
 
 - **Estado compacto**: con el permiso *Ver el estado del sistema en el inicio*, una línea con la
   BBDD interna, Redis, los workers y el planificador. Son comprobaciones ligeras (las de
@@ -559,6 +560,27 @@ genérica y conserva las imágenes. Todos los cambios quedan en la auditoría.
 
 Los valores del Ayuntamiento de Valladolid, con su JSON listo para importar, están en el
 [plan de estilos](plan-estilos.md#valores-para-el-ayuntamiento-de-valladolid).
+
+### Bienvenida y destacados
+
+La pestaña *Página de inicio* de *Apariencia* (mismo permiso) configura lo que ven todos en su
+inicio, además de lo suyo:
+
+![Página de inicio en Apariencia](img/pagina-inicio.png)
+
+- **Texto de bienvenida**: hasta 2.000 caracteres sin formato (cada salto de línea es un párrafo)
+  y hasta 6 enlaces (`https://`, `mailto:` o una ruta de la aplicación, como `/cuadros/12`). Vacío,
+  no se muestra nada. No sale en la pantalla de acceso, que es pública: solo la ven los usuarios
+  con sesión.
+- **Destacados**: cuadros, consultas, tablas o datos combinados **para todos** (sin roles) **o para
+  unos roles**, en el orden de la lista (flechas para subir y bajar). Se eligen entre los que puede
+  ver quien configura.
+- **Destacar no da permisos**: cada usuario solo ve los destacados que puede ver. Al guardar, la
+  lista avisa de los roles elegidos que no tienen ningún permiso sobre el objeto y de los cuadros
+  sin publicar; compártelos desde el propio objeto.
+- Al borrar un objeto o un rol, sus destacados desaparecen. Los cambios quedan en la auditoría
+  (`appearance.update`, apartado `home`). No se exportan con la apariencia: apuntan a objetos de
+  esta instalación.
 
 ## Configuración
 

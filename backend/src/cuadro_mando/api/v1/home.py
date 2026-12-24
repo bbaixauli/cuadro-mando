@@ -20,7 +20,14 @@ from cuadro_mando.auth.deps import CurrentPrincipal
 from cuadro_mando.auth.permissions import Permission
 from cuadro_mando.db.models import QuerySchedule
 from cuadro_mando.favorites import VisibleObject, list_favorites
-from cuadro_mando.home import recent_objects, scheduled_queries, suggested_dashboards
+from cuadro_mando.home import (
+    Welcome,
+    featured_for,
+    load_welcome,
+    recent_objects,
+    scheduled_queries,
+    suggested_dashboards,
+)
 from cuadro_mando.jobs import heartbeat
 
 log = structlog.get_logger(__name__)
@@ -90,6 +97,10 @@ class StatusCheckOut(BaseModel):
 
 
 class HomeOut(BaseModel):
+    welcome: Welcome | None = Field(description="Texto de bienvenida de la organización.")
+    featured: list[ObjectRef] = Field(
+        description="Destacados por la administración para todos o para sus roles (que puede ver)."
+    )
     favorites: list[FavoriteOut]
     recent: list[RecentOut]
     suggested: list[ObjectRef] = Field(
@@ -141,14 +152,17 @@ def _status(request: Request, db: Session) -> list[StatusCheckOut]:
     "/home",
     response_model=HomeOut,
     summary="Página de inicio",
-    description="Favoritos, usados recientemente (de la auditoría del usuario, 90 días), "
-    "consultas planificadas que puede editar y, con `system.status`, el estado compacto del "
-    "sistema (BBDD interna, Redis, workers y planificador).",
+    description="Bienvenida y destacados, favoritos, usados recientemente (de la auditoría del "
+    "usuario, 90 días), consultas planificadas que puede editar y, con `system.status`, el "
+    "estado compacto del sistema (BBDD interna, Redis, workers y planificador).",
 )
 def get_home(request: Request, db: SessionDep, principal: CurrentPrincipal) -> HomeOut:
     recent = recent_objects(db, principal)
     scheduled = scheduled_queries(db, principal)
+    welcome = load_welcome(db)
     return HomeOut(
+        welcome=None if welcome.empty else welcome,
+        featured=[_ref(o) for o in featured_for(db, principal)],
         favorites=[favorite_out(f) for f in list_favorites(db, principal)],
         recent=[RecentOut(**_ref(r.object).model_dump(), used_at=r.used_at) for r in recent],
         suggested=[] if recent else [_ref(o) for o in suggested_dashboards(db, principal)],

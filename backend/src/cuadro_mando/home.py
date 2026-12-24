@@ -1,10 +1,13 @@
-"""Página de inicio (#121): usados recientemente y consultas planificadas de cada usuario.
+"""Página de inicio (#121): usados recientemente, consultas planificadas, bienvenida y destacados.
 
 - **Usados recientemente**: los últimos objetos distintos que ha usado el usuario, desde su
   auditoría (sin tablas ni contadores propios). Las descargas de un dataset se atribuyen a su
   consulta, su tabla o el dato combinado.
 - **Planificadas**: las consultas planificadas que el usuario puede editar, con su última ejecución
   planificada, la próxima y sus envíos.
+- **Bienvenida y destacados**: los configura quien tiene ``appearance.manage``. La bienvenida se
+  guarda aparte de la apariencia, que es pública (la lee la pantalla de acceso). Destacar no da
+  permisos: cada uno solo ve los destacados que puede ver.
 """
 
 from __future__ import annotations
@@ -12,14 +15,18 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Annotated
 
-from sqlalchemy import desc, func, select
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from sqlalchemy import delete, desc, func, or_, select
 from sqlalchemy.orm import Session
 
+from cuadro_mando.appearance import url as appearance_url
 from cuadro_mando.audit import AuditAction, AuditResult
 from cuadro_mando.auth.authz import accessible_object_ids
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Principal
 from cuadro_mando.db.models import (
+    AppConfig,
     AuditEvent,
     Dashboard,
     Dataset,
@@ -27,6 +34,8 @@ from cuadro_mando.db.models import (
     DatasetSnapshot,
     DeliveryRun,
     DeliveryStatus,
+    HomeFeatured,
+    ObjectGrant,
     QueryDelivery,
     QuerySchedule,
     SavedQuery,
@@ -308,3 +317,137 @@ def scheduled_queries(
         failed_recently=_failed_recently(db, query_ids, dataset_ids, since) if dataset_ids else 0,
         items=items[:SCHEDULED_LIMIT],
     )
+
+
+# --- Bienvenida y destacados (los configura la administración) ------------------------------
+
+WELCOME_CONFIG = "home.welcome"
+MAX_FEATURED = 20
+
+
+class HomeLink(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: Annotated[str, StringConstraints(min_length=1, max_length=80, strip_whitespace=True)]
+    url: str = Field(description="http(s)://, mailto: o una ruta que empiece por /.")
+
+    @field_validator("url")
+    @classmethod
+    def _check_url(cls, value: str) -> str:
+        checked = appearance_url(value)
+        if checked is None:
+            raise ValueError("Falta la dirección del enlace")
+        return checked
+
+
+class Welcome(BaseModel):
+    """Texto de bienvenida de la página de inicio, con sus enlaces. Sin HTML: los saltos de línea
+    separan párrafos."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: Annotated[str, StringConstraints(max_length=2000, strip_whitespace=True)] | None = None
+    links: list[HomeLink] = Field(default=[], max_length=6)
+
+    @field_validator("text")
+    @classmethod
+    def _empty_is_none(cls, value: str | None) -> str | None:
+        return value or None
+
+    @property
+    def empty(self) -> bool:
+        return self.text is None and not self.links
+
+
+def load_welcome(db: Session) -> Welcome:
+    row = db.get(AppConfig, WELCOME_CONFIG)
+    return Welcome.model_validate(row.value) if row else Welcome()
+
+
+def save_welcome(db: Session, welcome: Welcome) -> None:
+    value = welcome.model_dump(mode="json")
+    row = db.get(AppConfig, WELCOME_CONFIG)
+    if welcome.empty:
+        if row is not None:
+            db.delete(row)
+    elif row is None:
+        db.add(AppConfig(name=WELCOME_CONFIG, value=value, description="Bienvenida del inicio"))
+    else:
+        row.value = value
+
+
+@dataclass(frozen=True, slots=True)
+class Featured:
+    object_type: ObjectType
+    object_id: int
+    role_ids: list[int]
+    """Vacía: para todos."""
+
+
+def load_featured(db: Session) -> list[Featured]:
+    """Destacados en su orden, con sus roles."""
+    rows = db.scalars(select(HomeFeatured).order_by(HomeFeatured.position, HomeFeatured.id))
+    items: dict[int, Featured] = {}
+    for row in rows:
+        item = items.setdefault(
+            row.position, Featured(ObjectType(row.object_type), row.object_id, [])
+        )
+        if row.role_id is not None:
+            item.role_ids.append(row.role_id)
+    return list(items.values())
+
+
+def save_featured(db: Session, items: list[Featured]) -> None:
+    db.execute(delete(HomeFeatured))
+    for position, item in enumerate(items):
+        role_ids: list[int | None] = [*sorted(set(item.role_ids))] or [None]
+        for role_id in role_ids:
+            db.add(
+                HomeFeatured(
+                    object_type=item.object_type,
+                    object_id=item.object_id,
+                    role_id=role_id,
+                    position=position,
+                )
+            )
+    db.flush()
+
+
+def roles_without_access(db: Session, item: Featured) -> list[int]:
+    """Roles del destacado que no pueden ver el objeto (no tienen ningún permiso sobre él)."""
+    if not item.role_ids:
+        return []
+    granted = set(
+        db.scalars(
+            select(ObjectGrant.role_id).where(
+                ObjectGrant.object_type == item.object_type,
+                ObjectGrant.object_id == item.object_id,
+                ObjectGrant.role_id.in_(item.role_ids),
+            )
+        )
+    )
+    return [r for r in item.role_ids if r not in granted]
+
+
+def featured_for(db: Session, principal: Principal) -> list[VisibleObject]:
+    """Destacados para el usuario (para todos o para alguno de sus roles) que puede ver."""
+    roles = or_(
+        HomeFeatured.role_id.is_(None),
+        HomeFeatured.role_id.in_(sorted(principal.role_ids or {-1})),
+    )
+    rows = db.execute(
+        select(HomeFeatured.object_type, HomeFeatured.object_id, HomeFeatured.position)
+        .where(roles)
+        .order_by(HomeFeatured.position)
+    ).all()
+    order: dict[tuple[ObjectType, int], int] = {}
+    for row in rows:
+        order.setdefault((ObjectType(row.object_type), row.object_id), row.position)
+    found: list[tuple[int, VisibleObject]] = []
+    for object_type in FAVORITE_TYPES:
+        ids = [i for t, i in order if t == object_type]
+        found.extend(
+            (order[object_type, obj.object_id], obj)
+            for obj in visible_objects(db, principal, object_type, ids).values()
+        )
+    return [obj for _, obj in sorted(found, key=lambda pair: pair[0])]
