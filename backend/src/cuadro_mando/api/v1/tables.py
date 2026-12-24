@@ -33,6 +33,7 @@ from cuadro_mando.auth.deps import require, require_object, require_scope
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Permission, Principal
 from cuadro_mando.auth.tokens import TokenScope
 from cuadro_mando.config import Settings
+from cuadro_mando.datasets.combined import ensure_not_combined
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import Dataset, DatasetRowRule, InternalTable, InternalTableRow
 from cuadro_mando.tables.schema import TableColumn, TableDefinition
@@ -319,8 +320,9 @@ def delete_table(
             "La tabla la usan reglas de seguridad de fila: quítalas antes de borrarla",
             code="table_in_use",
         )
-    _audit(audit, AuditAction.TABLE_DELETE, actor, table)
     dataset_id = db.scalar(select(Dataset.id).where(Dataset.table_id == table.id))
+    ensure_not_combined(db, dataset_id)
+    _audit(audit, AuditAction.TABLE_DELETE, actor, table)
     if dataset_id is not None:
         delete_object_grants(db, ObjectType.DATASET, dataset_id)
     delete_object_grants(db, ObjectType.TABLE, table.id)

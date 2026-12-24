@@ -40,6 +40,7 @@ from cuadro_mando.auth.permissions import (
 from cuadro_mando.config import Settings
 from cuadro_mando.connections import pool_for
 from cuadro_mando.connectors.errors import ConnectionInactiveError, SourceError
+from cuadro_mando.datasets.combined import ensure_not_combined
 from cuadro_mando.datasets.retention import RetentionPolicy
 from cuadro_mando.datasets.snapshots import delete_files, prune, retention_for
 from cuadro_mando.datasets.storage import Storage
@@ -673,6 +674,7 @@ def delete_query(
     request: Request, query_id: int, db: SessionDep, actor: QueryEditor, audit: AuditDep
 ) -> None:
     query = _get(db, query_id)
+    ensure_not_combined(db, db.scalar(select(Dataset.id).where(Dataset.query_id == query.id)))
     _audit(audit, AuditAction.QUERY_DELETE, actor, query)
     delete_object_grants(db, ObjectType.QUERY, query.id)
     delete_files(db, request.app.state.storage, query)

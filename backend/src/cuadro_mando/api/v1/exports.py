@@ -25,10 +25,11 @@ from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import ConflictError, ErrorResponse, NotFoundError
 from cuadro_mando.api.v1.datasets import (
     DataReader,
+    Resolved,
     SnapshotParam,
     _get,
-    _snapshot,
     query_error,
+    resolve,
 )
 from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
 from cuadro_mando.auth.deps import CurrentPrincipal
@@ -37,16 +38,14 @@ from cuadro_mando.config import Settings
 from cuadro_mando.datasets.export import ExportFormat, ExportStats
 from cuadro_mando.datasets.exporting import export_columns, file_name, iter_bytes, purge_expired
 from cuadro_mando.datasets.query import (
-    DataPolicy,
     DatasetQuery,
     DatasetQueryError,
     count,
     open_stream,
 )
-from cuadro_mando.datasets.security import data_policy
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.datasets.url_query import url_query
-from cuadro_mando.db.models import Dataset, DatasetExport, DatasetSnapshot, SnapshotStatus
+from cuadro_mando.db.models import Dataset, DatasetExport, SnapshotStatus
 from cuadro_mando.db.types import utcnow
 from cuadro_mando.jobs.tasks import Jobs
 
@@ -137,13 +136,20 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     snapshot_id: SnapshotParam = None,
 ) -> Any:
     dataset, granted = _get(db, principal, dataset_id, ObjectPermission.DOWNLOAD)
-    snapshot = _snapshot(db, dataset, snapshot_id)
-    assert snapshot.path is not None  # noqa: S101 (garantizado por _snapshot)
     cfg = settings.datasets
     storage: Storage = request.app.state.storage
+    resolved = resolve(
+        db,
+        storage,
+        principal,
+        dataset,
+        granted,
+        snapshot_id=snapshot_id,
+        wanted=ObjectPermission.DOWNLOAD,
+    )
     spec = DatasetQuery.model_validate(body.model_dump(exclude={"format", "csv_delimiter"}))
-    source = storage.dataset(snapshot.path)
-    policy = data_policy(db, principal, dataset, granted)
+    source = resolved.source
+    policy = resolved.policy
     try:
         rows = min(count(source, spec, cfg, policy), cfg.export_max_rows)
     except DatasetQueryError as exc:
@@ -163,8 +169,8 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
             export_format=body.format.value,
             status=SnapshotStatus.QUEUED,
             spec=spec.model_dump(mode="json"),
-            policy=policy.to_json(),
-            snapshot_id=snapshot.id,
+            policy=_stored_policy(resolved),
+            snapshot_id=resolved.snapshot.id if resolved.snapshot else None,
             file_name=name,
             truncated=False,
             expires_at=utcnow() + dt.timedelta(hours=cfg.export_ttl_hours),
@@ -187,10 +193,8 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
 
     return _stream_file(
         dataset=dataset,
-        snapshot=snapshot,
-        source=source,
+        resolved=resolved,
         spec=spec,
-        policy=policy,
         fmt=body.format,
         csv_delimiter=body.csv_delimiter,
         rows=rows,
@@ -202,13 +206,23 @@ def export_dataset(  # noqa: PLR0917 (petición, ruta, cuerpo y dependencias)
     )
 
 
+def _stored_policy(resolved: Resolved) -> dict[str, Any]:
+    """Política que guarda una exportación asíncrona; en un combinado, también el cruce."""
+    data = resolved.policy.to_json()
+    if resolved.combined is not None:
+        data["combined"] = resolved.combined.to_json() | {"meta": _meta(resolved)}
+    return data
+
+
+def _meta(resolved: Resolved) -> dict[str, dict[str, Any]]:
+    return {c.name: {"label": c.label, "format": c.format} for c in resolved.columns}
+
+
 def _stream_file(
     *,
     dataset: Dataset,
-    snapshot: DatasetSnapshot,
-    source: Any,
+    resolved: Resolved,
     spec: DatasetQuery,
-    policy: DataPolicy,
     fmt: ExportFormat,
     csv_delimiter: str,
     rows: int,
@@ -222,12 +236,22 @@ def _stream_file(
     """Descarga en *streaming* (auditada) de ``spec`` sobre el snapshot."""
     try:
         stream = open_stream(
-            source, spec, settings.datasets, max_rows=max_rows, policy=policy, offset=offset
+            resolved.source,
+            spec,
+            settings.datasets,
+            max_rows=max_rows,
+            policy=resolved.policy,
+            offset=offset,
         )
     except DatasetQueryError as exc:
         raise query_error(exc) from exc
-    columns = export_columns(dataset, stream.schema)
-    detail: dict[str, Any] = {"format": fmt.value, "rows": rows, "snapshot": snapshot.id}
+    combined = resolved.combined is not None
+    columns = export_columns(dataset, stream.schema, _meta(resolved) if combined else None)
+    detail: dict[str, Any] = {"format": fmt.value, "rows": rows}
+    if resolved.snapshot is not None:
+        detail["snapshot"] = resolved.snapshot.id
+    else:
+        detail["datasets"] = [c.dataset_id for c in resolved.combined.components]  # type: ignore[union-attr]
     token = getattr(request.state, "api_token", None)
     if token is not None:
         detail["token"] = token.prefix
@@ -285,23 +309,26 @@ def _download(  # noqa: PLR0917 (petición, consulta y dependencias)
     snapshot_id: int | None = None,
 ) -> StreamingResponse:
     dataset, granted = _get(db, principal, dataset_id, ObjectPermission.DOWNLOAD)
-    snapshot = _snapshot(db, dataset, snapshot_id)
-    assert snapshot.path is not None  # noqa: S101 (garantizado por _snapshot)
     cfg = settings.datasets
     storage: Storage = request.app.state.storage
-    source = storage.dataset(snapshot.path)
-    policy = data_policy(db, principal, dataset, granted)
+    resolved = resolve(
+        db,
+        storage,
+        principal,
+        dataset,
+        granted,
+        snapshot_id=snapshot_id,
+        wanted=ObjectPermission.DOWNLOAD,
+    )
     max_rows = min(spec.limit, cfg.export_max_rows)
     try:
-        total = count(source, spec, cfg, policy)
+        total = count(resolved.source, spec, cfg, resolved.policy)
     except DatasetQueryError as exc:
         raise query_error(exc) from exc
     return _stream_file(
         dataset=dataset,
-        snapshot=snapshot,
-        source=source,
+        resolved=resolved,
         spec=spec,
-        policy=policy,
         fmt=fmt,
         csv_delimiter=csv_delimiter,
         rows=max(0, min(total - spec.offset, max_rows)),

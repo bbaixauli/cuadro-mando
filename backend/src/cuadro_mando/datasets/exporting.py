@@ -9,6 +9,7 @@ import re
 import tempfile
 import unicodedata
 from collections.abc import Iterable, Iterator
+from typing import Any
 
 import pyarrow as pa
 import structlog
@@ -16,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cuadro_mando.config import DatasetsSettings
+from cuadro_mando.datasets.combined import combined_from_json
 from cuadro_mando.datasets.export import (
     ExportColumn,
     ExportFormat,
@@ -36,9 +38,13 @@ log = structlog.get_logger(__name__)
 COPY_CHUNK = 1024 * 1024
 
 
-def export_columns(dataset: Dataset, schema: pa.Schema) -> list[ExportColumn]:
-    """Columnas del resultado con la etiqueta y el formato definidos en la consulta."""
-    meta = {c["name"]: c for c in (dataset.query.columns if dataset.query else [])}
+def export_columns(
+    dataset: Dataset, schema: pa.Schema, meta: dict[str, dict[str, Any]] | None = None
+) -> list[ExportColumn]:
+    """Columnas del resultado con la etiqueta y el formato definidos en la consulta (o en
+    ``meta``, p. ej. las de los componentes de un dataset combinado)."""
+    if meta is None:
+        meta = {c["name"]: c for c in (dataset.query.columns if dataset.query else [])}
     return [
         ExportColumn(
             name=f.name,
@@ -97,17 +103,25 @@ def run_export(
     fmt = ExportFormat(export.export_format)
     stats = ExportStats()
     path = export_path(export.id, fmt)
+    stored = dict(export.policy or {})
+    combined_json = stored.pop("combined", None)
     try:
-        if snapshot is None or snapshot.path is None:
+        meta = None
+        if combined_json is not None:
+            source: Any = combined_from_json(db, storage, combined_json)
+            meta = combined_json.get("meta")
+        elif snapshot is None or snapshot.path is None:
             raise FileNotFoundError("El snapshot ya no existe")  # noqa: TRY301
+        else:
+            source = storage.dataset(snapshot.path)
         stream = open_stream(
-            storage.dataset(snapshot.path),
+            source,
             DatasetQuery.model_validate(export.spec),
             settings,
             max_rows=settings.export_max_rows,
-            policy=DataPolicy.from_json(export.policy),
+            policy=DataPolicy.from_json(stored),
         )
-        columns = export_columns(export.dataset, stream.schema)
+        columns = export_columns(export.dataset, stream.schema, meta)
         temp = storage.temp_path(path)
         sink = storage.open_output(temp)
         try:

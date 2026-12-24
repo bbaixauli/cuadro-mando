@@ -88,6 +88,10 @@ Si el resultado ya no se conserva, la respuesta es 404.
 **Desde Excel o Power BI**: *Obtener datos → Desde la web*, con la URL de `…/data?format=csv` y la
 cabecera `Authorization: Bearer …` en las opciones avanzadas.
 
+**Datasets combinados**: se descargan igual (`/datasets/{id}/data`, con el id del combinado),
+siempre con los últimos datos de cada dataset que cruzan: no admiten `snapshot_id`. El token
+necesita permiso sobre el combinado y sobre cada uno de sus datasets.
+
 ## Cargar tablas internas
 
 Con un token con ámbito `upload` y permiso de edición sobre la tabla:

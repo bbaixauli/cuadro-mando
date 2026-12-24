@@ -24,10 +24,8 @@ from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import AppError, ConflictError, ErrorResponse, NotFoundError
 from cuadro_mando.api.v1.datasets import (
     DatasetColumn,
-    NoSnapshotError,
-    _columns,
-    _current,
     query_error,
+    resolve,
 )
 from cuadro_mando.api.v1.datasets import _get as get_dataset
 from cuadro_mando.api.v1.queries import OwnerRef
@@ -56,7 +54,6 @@ from cuadro_mando.datasets.query import (
     Order,
     run,
 )
-from cuadro_mando.datasets.security import data_policy
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import Dashboard, InternalTable, InternalTableRow
 from cuadro_mando.db.types import utcnow
@@ -286,21 +283,14 @@ def component_data(  # noqa: PLR0917 (componente, filtros y contexto)
     if component.data is None:
         raise InvalidSpecError("El componente no tiene datos")
     dataset, granted = get_dataset(db, principal, component.data.dataset_id, ObjectPermission.VIEW)
-    snapshot = _current(db, dataset)
-    if snapshot is None or snapshot.path is None:
-        raise NoSnapshotError
     storage: Storage = request.app.state.storage
+    resolved = resolve(db, storage, principal, dataset, granted)
     try:
         spec = component_query(component, filters, values, _today(settings))
-        result = run(
-            storage.dataset(snapshot.path),
-            spec,
-            settings.datasets,
-            data_policy(db, principal, dataset, granted),
-        )
+        result = run(resolved.source, spec, settings.datasets, resolved.policy)
     except DatasetQueryError as exc:
         raise query_error(exc) from exc
-    meta = {c.name: c for c in _columns(dataset, snapshot)}
+    meta = {c.name: c for c in resolved.columns}
     measures = {measure_alias(i): m for i, m in enumerate(component.data.measures)}
     columns = []
     for name, type_ in result.columns:
@@ -326,7 +316,7 @@ def component_data(  # noqa: PLR0917 (componente, filtros y contexto)
         columns=columns,
         rows=result.rows,
         limit=result.limit,
-        snapshot_finished_at=snapshot.finished_at,
+        snapshot_finished_at=resolved.finished_at,
     )
 
 
@@ -348,11 +338,10 @@ def _dataset_values(  # noqa: PLR0917 (petición, contexto y origen)
     assert source.dataset_id is not None  # noqa: S101 (validado por ValuesSource)
     assert source.column is not None  # noqa: S101
     dataset, granted = get_dataset(db, principal, source.dataset_id, ObjectPermission.VIEW)
-    snapshot = _current(db, dataset)
-    if snapshot is None or snapshot.path is None:
-        raise NoSnapshotError
+    storage: Storage = request.app.state.storage
+    resolved = resolve(db, storage, principal, dataset, granted)
     column = source.column
-    types = {c.name: c.type for c in _columns(dataset, snapshot)}
+    types = {c.name: c.type for c in resolved.columns}
     filters = [Filter(column=column, op=FilterOp.NOT_NULL)]
     if q and types.get(column) == "string":
         filters.append(Filter(column=column, op=FilterOp.CONTAINS, value=q))
@@ -363,14 +352,8 @@ def _dataset_values(  # noqa: PLR0917 (petición, contexto y origen)
         order_by=[Order(column=column)],
         limit=MAX_OPTIONS + 1,
     )
-    storage: Storage = request.app.state.storage
     try:
-        result = run(
-            storage.dataset(snapshot.path),
-            spec,
-            settings.datasets,
-            data_policy(db, principal, dataset, granted),
-        )
+        result = run(resolved.source, spec, settings.datasets, resolved.policy)
     except DatasetQueryError as exc:
         raise query_error(exc) from exc
     values = [row[0] for row in result.rows]

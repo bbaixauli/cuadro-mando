@@ -6108,6 +6108,106 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Crear un dataset combinado",
+        "description": "Cruce de datasets de consultas o tablas internas. Exige `queries.create` y permiso de lectura sobre cada dataset que cruza, que deben tener datos.",
+        "operationId": "create_combined_api_v1_datasets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CombinedIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/datasets/{dataset_id}": {
@@ -6138,6 +6238,200 @@
                 }
               }
             }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Modificar un dataset combinado",
+        "operationId": "update_combined_api_v1_datasets__dataset_id__put",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CombinedIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Borrar un dataset combinado",
+        "description": "Solo los combinados (los demás se borran con su consulta o tabla). Se borran también los permisos de los roles sobre él.",
+        "operationId": "delete_combined_api_v1_datasets__dataset_id__delete",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "400": {
             "content": {
@@ -6438,6 +6732,108 @@
               }
             },
             "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/preview": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Vista previa de un dataset combinado",
+        "description": "Cruza los datasets de la definición (sin guardarla) con la seguridad de datos del usuario y devuelve las primeras filas.",
+        "operationId": "preview_combined_api_v1_datasets_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CombinedPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetResultOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -11837,6 +12233,9 @@
           "dataset.download",
           "dataset.export",
           "dataset.security",
+          "dataset.create",
+          "dataset.update",
+          "dataset.delete",
           "query.cancel",
           "query.schedule",
           "table.create",
@@ -12347,6 +12746,121 @@
         ],
         "title": "ColumnType",
         "description": "Tipo lógico de una columna, derivado de su tipo Arrow."
+      },
+      "CombinedDefinition": {
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/CombinedSourceDef"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Sources"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/OutputColumn"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Columns"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sources",
+          "columns"
+        ],
+        "title": "CombinedDefinition"
+      },
+      "CombinedIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/CombinedDefinition"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "definition"
+        ],
+        "title": "CombinedIn"
+      },
+      "CombinedPreviewIn": {
+        "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/CombinedDefinition"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 100
+          }
+        },
+        "type": "object",
+        "required": [
+          "definition"
+        ],
+        "title": "CombinedPreviewIn"
+      },
+      "CombinedSourceDef": {
+        "properties": {
+          "alias": {
+            "type": "string",
+            "title": "Alias",
+            "description": "Nombre corto del componente (minúsculas, números y _)."
+          },
+          "dataset_id": {
+            "type": "integer",
+            "title": "Dataset Id"
+          },
+          "join": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JoinType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vacío en el primero (la base)."
+          },
+          "on": {
+            "items": {
+              "$ref": "#/components/schemas/JoinCondition"
+            },
+            "type": "array",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alias",
+          "dataset_id"
+        ],
+        "title": "CombinedSourceDef"
       },
       "Component": {
         "properties": {
@@ -13815,7 +14329,8 @@
           "query",
           "table",
           "upload",
-          "system"
+          "system",
+          "combined"
         ],
         "title": "DatasetKind"
       },
@@ -13831,6 +14346,17 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "query_id": {
             "anyOf": [
@@ -13858,6 +14384,28 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/SnapshotOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data At"
+          },
+          "definition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CombinedDefinition"
               },
               {
                 "type": "null"
@@ -14023,7 +14571,14 @@
             "title": "Offset"
           },
           "snapshot_id": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Snapshot Id"
           },
           "snapshot_finished_at": {
@@ -14682,6 +15237,40 @@
         ],
         "title": "InfoResponse"
       },
+      "JoinCondition": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "Alias de un componente anterior."
+          },
+          "column": {
+            "type": "string",
+            "title": "Column",
+            "description": "Columna de ese componente."
+          },
+          "other_column": {
+            "type": "string",
+            "title": "Other Column",
+            "description": "Columna de este componente que debe ser igual."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "column",
+          "other_column"
+        ],
+        "title": "JoinCondition"
+      },
+      "JoinType": {
+        "type": "string",
+        "enum": [
+          "inner",
+          "left"
+        ],
+        "title": "JoinType"
+      },
       "LdapTest": {
         "properties": {
           "username": {
@@ -15262,6 +15851,34 @@
           "column"
         ],
         "title": "Order"
+      },
+      "OutputColumn": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "Alias del componente."
+          },
+          "column": {
+            "type": "string",
+            "title": "Column",
+            "description": "Columna del componente."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Nombre en el resultado."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "column",
+          "name"
+        ],
+        "title": "OutputColumn"
       },
       "OwnerRef": {
         "properties": {
