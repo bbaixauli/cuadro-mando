@@ -28,6 +28,7 @@ const PANTALLAS: [string, string, RegExp | string][] = [
   ['/admin/auditoria', 'auditoría', /Auditoría/],
   ['/admin/estado', 'estado', /Estado del sistema/],
   ['/admin/apariencia', 'apariencia', 'Apariencia'],
+  ['/admin/configuracion', 'configuración', 'Configuración'],
 ]
 
 for (const scheme of ['light', 'dark'] as const) {

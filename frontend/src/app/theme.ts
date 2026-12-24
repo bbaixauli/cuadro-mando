@@ -100,7 +100,10 @@ export function buildTheme(appearance: Appearance = DEFAULT_APPEARANCE): Mantine
     components: {
       Card: Card.extend({ defaultProps: { radius: 'md' } }),
       Paper: Paper.extend({ defaultProps: { radius: 'md' } }),
-      Modal: Modal.extend({ defaultProps: { radius: 'md' } }),
+      // Nombre accesible del botón de cerrar (axe: button-name) en todos los diálogos.
+      Modal: Modal.extend({
+        defaultProps: { radius: 'md', closeButtonProps: { 'aria-label': i18n.t('common.close') } },
+      }),
       // Los botones de anterior, siguiente, primera y última solo llevan un icono.
       Pagination: Pagination.extend({
         defaultProps: {

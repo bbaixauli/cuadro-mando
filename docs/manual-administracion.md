@@ -1,13 +1,14 @@
 # Manual de administración
 
 Para quien gestiona la aplicación desde dentro: usuarios, roles y permisos, conexiones a las
-fuentes de datos, seguridad de los datos, ejecuciones, tokens, auditoría y apariencia. La instalación y la
+fuentes de datos, seguridad de los datos, ejecuciones, tokens, auditoría, apariencia y
+configuración. La instalación y la
 configuración del servidor están en el [manual de despliegue](manual-despliegue.md) y en la
 [referencia de configuración](configuracion.md).
 
 Las opciones de administración aparecen en el menú lateral, en *Administración*, según los permisos
-de cada uno: *Usuarios*, *Roles*, *Conexiones*, *Auditoría*, *Estado del sistema* y
-*Apariencia*.
+de cada uno: *Usuarios*, *Roles*, *Conexiones*, *Auditoría*, *Estado del sistema*,
+*Apariencia* y *Configuración*.
 
 ## Primeros pasos
 
@@ -75,7 +76,7 @@ Los permisos se dan a **roles** y los roles a usuarios. Hay dos clases de permis
 | Gestionar tablas internas | Crear tablas internas y modificar su estructura |
 | Ver auditoría | Consultar la auditoría y el cuadro de uso |
 | Configurar la apariencia | Colores, logos, tipografía, pie y aviso de la pantalla de acceso |
-| Configurar la aplicación | Políticas de contraseñas y sesiones, límites, retenciones, planificador y auditoría, sin reiniciar. En la práctica es casi como ser superusuario: dalo solo a quien administra la aplicación |
+| Configurar la aplicación | Políticas de contraseñas y sesiones, LDAP, LLM, límites, retenciones, planificador y auditoría, sin reiniciar. En la práctica es casi como ser superusuario: dalo solo a quien administra la aplicación |
 
 **Sobre cada objeto** (consultas, datasets, tablas internas y cuadros de mando), desde el diálogo
 *Compartir* del propio objeto:
@@ -457,3 +458,45 @@ genérica y conserva las imágenes. Todos los cambios quedan en la auditoría.
 
 Los valores del Ayuntamiento de Valladolid, con su JSON listo para importar, están en el
 [plan de estilos](plan-estilos.md#valores-para-el-ayuntamiento-de-valladolid).
+
+## Configuración
+
+*Administración → Configuración* (permiso *Configurar la aplicación*) cambia sin reiniciar las
+políticas y los límites de la aplicación. Hay una pestaña por grupo: autenticación y sesiones,
+LDAP, LLM, conexiones, datasets y descargas, tablas internas, planificador y auditoría.
+
+![Configuración](img/configuracion.png)
+
+Cada campo muestra su ayuda, el valor por defecto, la variable del entorno equivalente y de dónde
+sale el valor:
+
+| Origen | Significado |
+| --- | --- |
+| *Por defecto* | Nunca se ha cambiado |
+| *Administración* | Fijado aquí (o copiado del entorno en la primera instalación) |
+| *Entorno* | El grupo aún no está en la base de datos: cada proceso usa su variable. Al guardar el grupo, pasa a la base de datos |
+
+El botón de la flecha circular devuelve un campo a su valor por defecto al guardar, y *Restablecer
+el grupo* lo hace con todos. El valor por defecto es el de la aplicación, no el del entorno. Si
+una variable sigue en el `.env` con otro valor, el campo lo avisa: se ignora y se puede quitar.
+Los cambios se validan antes de guardar: un valor fuera de rango, un cron o una zona horaria que no
+existen se marcan en el campo. Todos los procesos los aplican en 10 segundos como mucho, y quedan en
+la auditoría con el valor anterior y el nuevo.
+
+**Contraseñas y claves.** La contraseña de la cuenta de servicio de LDAP y la clave del LLM se
+guardan cifradas y no se vuelven a mostrar: el campo dice si están configuradas. Escribe otra para
+cambiarla o pulsa *Borrar* para quitarla. Hace falta la clave maestra (`CM_SECRETS__MASTER_KEY`).
+
+**Probar con estos valores.** En las pestañas de LDAP y LLM prueba la configuración del formulario
+antes de guardarla, con los mismos pasos que *Probar LDAP* y *Probar LLM*. En LDAP se puede indicar
+además un usuario y su contraseña.
+
+**Modelos del LLM.** *Cargar modelos del servidor* pide al servidor la lista de modelos que permite
+la clave (con sus límites, si es LiteLLM). Los campos de modelo los ofrecen al escribir, aunque
+también admiten cualquier nombre. La petición la hace el servidor de la aplicación: la clave no
+llega al navegador.
+
+**No quedarse fuera.** Si entras con un usuario del directorio, no puedes desactivar LDAP ni poner
+un grupo requerido del que no eres miembro: la pantalla lo avisa y pide confirmación (*Guardar de
+todas formas*). Los usuarios locales siguen entrando aunque LDAP falle. Por eso conviene que haya
+siempre un superusuario local.

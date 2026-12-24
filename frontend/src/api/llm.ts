@@ -5,7 +5,7 @@ import type { components } from './schema'
 export type LlmStatus = components['schemas']['LlmStatus']
 export type LlmTestResult = components['schemas']['LlmTestResult']
 
-/** Funciones con LLM activadas y casos de uso con modelo (no cambia sin reiniciar). */
+/** Funciones con LLM activadas y casos de uso con modelo (cambia al guardar la configuración). */
 export function useLlmStatus() {
   return useQuery({
     queryKey: ['llm', 'status'],

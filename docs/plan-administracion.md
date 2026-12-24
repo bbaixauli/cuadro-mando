@@ -6,8 +6,9 @@ cambia nada de la aplicación. La issue pide dos cosas:
 1. Pasar a la administración de la aplicación las variables de entorno que se pueda.
 2. Probablemente, un permiso nuevo para gestionar esa configuración.
 
-**Progreso**: hechas la parte 1 (configuración en el servidor) y la 2 (LDAP y LLM, con secretos
-cifrados, pruebas con valores sin guardar y modelos del servidor). Falta la pantalla.
+**Progreso**: hecho. Parte 1 (configuración en el servidor), parte 2 (LDAP y LLM, con secretos
+cifrados, pruebas con valores sin guardar y modelos del servidor) y parte 3 (pantalla
+*Administración → Configuración*).
 
 ## Estado actual
 
