@@ -702,16 +702,24 @@ Las consultas se ejecutan **en segundo plano**, fuera de la API, con dos proceso
 ### Envíos de resultados
 
 `cuadro_mando/deliveries/` envía el resultado de las ejecuciones **planificadas** a otros
-sistemas (#100; de momento, por correo). Tablas `query_delivery` (envíos de cada consulta),
-`delivery_run` (entregas) y `delivery_target` (destinos, para las carpetas de red, FTP y REST).
+sistemas (#100; de momento, por correo y a carpetas de red). Tablas `query_delivery` (envíos de
+cada consulta), `delivery_run` (entregas) y `delivery_target` (destinos: carpetas de red y, más
+adelante, FTP, SFTP y REST).
 
 - **API** (`/api/v1/queries/{id}/deliveries`): `GET` (permiso de edición, con la última entrega de
   cada envío y lo que el formulario necesita del correo), `POST`, `PUT /{envío}` y
   `DELETE /{envío}` (además, permiso global `deliveries.manage`), `GET /runs` (historial) y
   `DELETE /runs/{entrega}/link` (revocar un enlace). Las opciones van en `options`: `to`, `cc`,
-  `bcc`, `subject` y `body` en el correo, y en todos `csv_delimiter`, `zip` y `failure_emails`. Se
-  validan al guardar (direcciones, dominios permitidos y plantillas): 422 `invalid_delivery` con
-  los problemas en `detail`.
+  `bcc`, `subject` y `body` en el correo, `folder` (subcarpeta, plantilla) en las carpetas, y en
+  todos `csv_delimiter`, `zip` y `failure_emails`. Los envíos a una carpeta llevan `target_id`, de
+  un destino del mismo tipo. Se validan al guardar (direcciones, dominios permitidos, destino y
+  plantillas): 422 `invalid_delivery` con los problemas en `detail`.
+- **Destinos** (`/api/v1/delivery-targets`, `connections.manage`): `GET`, `POST`, `PUT /{id}`,
+  `DELETE /{id}` (409 `in_use` si lo usa algún envío), `POST /{id}/test` y `POST /test` (sin
+  guardar) con el diagnóstico por pasos. `GET /available` (también con `deliveries.manage`): los
+  activos, para el formulario. La credencial es una de `db_credential`, que ya no se puede borrar
+  si la usa un destino. `targets.py` valida la dirección y las opciones de cada tipo
+  (`check_target`) y reparte la subida y la prueba al módulo del tipo.
 - **Plantillas** (`templates.py`): `{consulta}`, `{fecha}` o `{fecha:%Y%m%d}` (hora local de
   `CM_WORKER__TIMEZONE`), `{filas}` y `{param.X}` (valores del snapshot). En los nombres de
   fichero cada valor se limpia (sin separadores ni `..`) y en el asunto se quitan los saltos de
@@ -725,6 +733,12 @@ sistemas (#100; de momento, por correo). Tablas `query_delivery` (envíos de cad
   direcciones de `failure_emails` de sus envíos.
 - **Correo** (`mail.py`): `smtplib` con STARTTLS, TLS o sin cifrar y la CA de `CM_MAIL__CA_PEM`.
   Los dominios permitidos se comprueban otra vez al enviar.
+- **Carpetas de red** (`smb.py`): `smbprotocol` (SMB 2/3, NTLM), con una sesión propia por entrega
+  (sin la caché global de `smbclient`). Crea la subcarpeta, sube `nombre.part` y lo renombra con
+  `replace` (sustituye al que haya). La subcarpeta se parte por `/` antes de sustituir las
+  variables (`render_folder`), así que un valor no puede subir ni añadir carpetas. Sin conexión con
+  el servidor se reintenta; con una contraseña o un recurso incorrectos, no. *Probar destino*:
+  DNS, TCP, sesión y escritura y borrado de un fichero de prueba (códigos `SMB-*`).
 - **Enlaces públicos** (`links.py`): si el fichero supera `CM_MAIL__MAX_ATTACHMENT_MB`, se guarda en
   `deliveries/<entrega>/<fichero>` del almacenamiento y el correo lleva
   `{CM_MAIL__PUBLIC_URL}/api/v1/public/files/<token>`. El token tiene 256 bits y solo se guarda su
@@ -733,8 +747,9 @@ sistemas (#100; de momento, por correo). Tablas `query_delivery` (envíos de cad
   con la IP). El planificador borra cada hora los ficheros de los enlaces caducados
   (`purga-enlaces`).
 - **Auditoría**: `delivery.create`, `delivery.update` (con los cambios), `delivery.delete`,
-  `delivery.send` (cada entrega y los avisos de fallo), `delivery.download` y
-  `delivery.link_revoke`.
+  `delivery.send` (cada entrega y los avisos de fallo, con la ruta en las carpetas),
+  `delivery.download`, `delivery.link_revoke` y `delivery_target.create`, `.update`, `.test` y
+  `.delete`.
 
 ### Estado del sistema
 

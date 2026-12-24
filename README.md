@@ -21,8 +21,8 @@ cuadros de mando con filtros, descargas y una API.
 - **Seguridad**: usuarios locales o del directorio (LDAP / Active Directory), roles y permisos por
   objeto, seguridad de fila y agregación obligatoria, auditoría de todo.
 - **Descargas** CSV, Excel y JSON, y una **API** con tokens para integraciones.
-- **Envíos por correo** del resultado de las consultas planificadas, con enlace de descarga para
-  los ficheros grandes y dominios permitidos.
+- **Envíos** del resultado de las consultas planificadas por correo (con enlace de descarga para
+  los ficheros grandes y dominios permitidos) y a carpetas de red.
 - **LLM opcional** (a través de LiteLLM, también con modelos locales): asistentes de consultas y de
   cuadros y análisis de datos, con control de qué se envía.
 - **Diagnóstico** de cada integración (BBDD, LDAP, LLM…) con errores explicados.

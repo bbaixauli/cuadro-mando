@@ -54,3 +54,13 @@ class EmailOptions(CommonOptions):
     @property
     def recipients(self) -> list[str]:
         return list(dict.fromkeys([*self.to, *self.cc, *self.bcc]))
+
+
+class FileOptions(CommonOptions):
+    """Envío a una carpeta (de red, FTP o SFTP): subcarpeta dentro de la del destino."""
+
+    folder: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = Field(
+        default="",
+        description="Subcarpeta dentro de la del destino (plantilla, separada por /); se crea si "
+        "no existe. Vacía, la del destino.",
+    )

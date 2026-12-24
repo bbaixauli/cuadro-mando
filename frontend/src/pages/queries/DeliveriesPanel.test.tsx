@@ -37,6 +37,7 @@ const delivery: Delivery = {
   query_id: 7,
   name: 'Ventas a Dirección',
   kind: 'email',
+  target: null,
   export_format: 'csv',
   file_name: 'ventas-{param.provincia}',
   options: {
@@ -123,6 +124,7 @@ describe('formulario de envíos', () => {
     expect(bodyOf({ ...form, subject: '  ', file_name: ' ' })).toEqual({
       name: 'Ventas a Dirección',
       kind: 'email',
+      target_id: null,
       export_format: 'csv',
       file_name: null,
       enabled: true,
@@ -141,7 +143,8 @@ describe('envíos de una consulta', () => {
     )
     await openTab()
     expect(await screen.findByText('La consulta no tiene envíos.')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Nuevo envío por correo' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Nuevo envío' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Por correo' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Nuevo envío por correo' })
     const form = within(dialog)
@@ -153,6 +156,9 @@ describe('envíos de una consulta', () => {
     await userEvent.click(form.getByRole('button', { name: 'Guardar el envío' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    // El aviso de «guardado» tiene un botón de cerrar con nombre (axe: button-name).
+    const aviso = (await screen.findByText('Envío guardado.')).closest('.mantine-Notification-root')
+    expect(within(aviso as HTMLElement).getByRole('button', { name: 'Cerrar' })).toBeInTheDocument()
     const post = requests.find((r) => r.method === 'POST')!
     const body = (await post.json()) as Record<string, unknown>
     expect(body).toMatchObject({
@@ -161,6 +167,47 @@ describe('envíos de una consulta', () => {
       export_format: 'xlsx',
       file_name: null,
       options: { to: ['ana@empresa.es'], zip: true, subject: DEFAULT_SUBJECT },
+    })
+  })
+
+  it('crea un envío a una carpeta de red', async () => {
+    const requests = mockFetch(
+      api(list(), {
+        'GET /api/v1/delivery-targets/available': () =>
+          jsonResponse([
+            {
+              id: 2,
+              name: 'NAS Contabilidad',
+              description: null,
+              kind: 'smb',
+              address: '\\\\nas\\conta',
+            },
+          ]),
+        'POST /api/v1/queries/7/deliveries': () => jsonResponse({ ...delivery, id: 6 }, 201),
+      }),
+    )
+    await openTab()
+    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo envío' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'A una carpeta de red' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Nuevo envío a una carpeta de red' })
+    const form = within(dialog)
+    expect(form.queryByRole('combobox', { name: /^Para/ })).not.toBeInTheDocument()
+    await userEvent.type(form.getByRole('textbox', { name: /^Nombre del envío/ }), 'Al NAS')
+    await userEvent.click(form.getByRole('combobox', { name: /^Destino/ }))
+    await userEvent.click(await screen.findByRole('option', { name: /NAS Contabilidad/ }))
+    await userEvent.type(
+      form.getByRole('textbox', { name: /^Subcarpeta/ }),
+      'ventas/{{param.provincia}',
+    )
+    await userEvent.click(form.getByRole('button', { name: 'Guardar el envío' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const post = requests.find((r) => r.method === 'POST')!
+    expect(await post.json()).toMatchObject({
+      name: 'Al NAS',
+      kind: 'smb',
+      target_id: 2,
+      options: { folder: 'ventas/{param.provincia}' },
     })
   })
 
@@ -181,7 +228,8 @@ describe('envíos de una consulta', () => {
       }),
     )
     await openTab()
-    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo envío por correo' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo envío' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Por correo' }))
     const dialog = within(await screen.findByRole('dialog'))
     await userEvent.type(dialog.getByRole('textbox', { name: /^Nombre del envío/ }), 'x')
     await userEvent.type(dialog.getByRole('combobox', { name: /^Para/ }), 'x@fuera.com{enter}')

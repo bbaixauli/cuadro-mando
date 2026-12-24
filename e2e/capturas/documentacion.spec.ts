@@ -477,10 +477,39 @@ test('consultas', async ({ page }) => {
   await captura(page, 'historial', true)
 })
 
-test('envíos por correo', async ({ page, baseURL }) => {
+test('envíos', async ({ page, baseURL }) => {
   // La entrega llega tras la ejecución planificada del minuto siguiente.
   test.setTimeout(240_000)
   const api = await adminApi(baseURL!, ADMIN_STATE)
+  // Destino en la carpeta de red del stack de pruebas (servicio «samba»).
+  const credencial = await ok(
+    await api.post('/api/v1/db-credentials', {
+      data: { name: 'Carpetas de Intervención', username: 'envios', password: 'secreto-e2e' },
+    }),
+  )
+  const destino = await ok(
+    await api.post('/api/v1/delivery-targets', {
+      data: {
+        name: 'NAS de Intervención',
+        description: 'Carpeta compartida del servicio de Intervención',
+        kind: 'smb',
+        address: '\\\\samba\\envios',
+        credential_id: credencial.id,
+      },
+    }),
+  )
+  await ok(
+    await api.post(`/api/v1/queries/${datos.consulta}/deliveries`, {
+      data: {
+        name: 'Facturación al NAS',
+        kind: 'smb',
+        target_id: destino.id,
+        export_format: 'csv',
+        file_name: 'facturacion-{fecha:%Y%m%d}',
+        options: { folder: 'facturacion/{fecha:%Y}', csv_delimiter: ';' },
+      },
+    }),
+  )
   await ok(
     await api.post(`/api/v1/queries/${datos.consulta}/deliveries`, {
       data: {
@@ -509,11 +538,11 @@ test('envíos por correo', async ({ page, baseURL }) => {
           const runs = await (
             await api.get(`/api/v1/queries/${datos.consulta}/deliveries/runs`)
           ).json()
-          return runs[0]?.status
+          return runs.filter((r: { status: string }) => r.status === 'success').length
         },
         { timeout: 180_000 },
       )
-      .toBe('success')
+      .toBeGreaterThanOrEqual(2)
   } finally {
     await ok(await plan('0 6 * * 1-5'))
   }
@@ -527,6 +556,11 @@ test('envíos por correo', async ({ page, baseURL }) => {
     .locator('.mantine-Card-root')
     .filter({ has: page.getByRole('heading', { name: 'Envíos', exact: true }) })
     .screenshot({ path: `${DIR}/envios.png` })
+
+  await page.goto('/admin/conexiones')
+  await page.getByRole('tab', { name: 'Destinos' }).click()
+  await expect(page.getByText('NAS de Intervención', { exact: true })).toBeVisible()
+  await captura(page, 'destinos')
 })
 
 test('tablas internas y seguridad', async ({ page }) => {

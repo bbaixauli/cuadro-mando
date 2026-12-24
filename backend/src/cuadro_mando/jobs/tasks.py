@@ -395,6 +395,7 @@ class Jobs:
                     db,
                     ctx.storage,
                     self.settings,
+                    ctx.box,
                     run_id,
                     attempt=retries + 1,
                     final=retries >= self._retry_limit(message),

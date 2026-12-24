@@ -19,6 +19,15 @@ export type ServerTest = components['schemas']['ServerTest']
 export type ServerTestResult = components['schemas']['ServerTestResult']
 export type DiagnosisStep = components['schemas']['StepOut']
 export type RestAuth = components['schemas']['RestAuth']
+export type DeliveryTarget = components['schemas']['TargetOut']
+export type DeliveryTargetIn = components['schemas']['TargetIn']
+export type DeliveryTargetTest = components['schemas']['TargetTest']
+export type DeliveryTargetSummary = components['schemas']['TargetSummary']
+export type TargetKind = components['schemas']['DeliveryKind']
+
+/** Tipos de destino disponibles (FTP, SFTP y REST llegarán más adelante). */
+export const TARGET_KINDS: TargetKind[] = ['smb']
+export const DEFAULT_SMB_PORT = 445
 
 export const ENGINES: ServerEngine[] = ['postgresql', 'oracle', 'mysql', 'rest']
 export const TLS_MODES: TlsMode[] = ['disable', 'verify', 'require']
@@ -55,6 +64,54 @@ export function useConnections() {
   return useQuery({
     queryKey: [...key, 'list'],
     queryFn: async () => unwrap(await api.GET('/api/v1/connections')),
+  })
+}
+
+export function useTargets() {
+  return useQuery({
+    queryKey: [...key, 'targets'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/delivery-targets')),
+  })
+}
+
+/** Destinos activos, para elegir uno en un envío (pide «Programar envíos»). */
+export function useAvailableTargets(enabled = true) {
+  return useQuery({
+    queryKey: [...key, 'targets', 'available'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/delivery-targets/available')),
+    enabled,
+  })
+}
+
+export function useSaveTarget() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async ({ id, body }: { id?: number; body: DeliveryTargetIn }) =>
+      id === undefined
+        ? unwrap(await api.POST('/api/v1/delivery-targets', { body }))
+        : unwrap(
+            await api.PUT('/api/v1/delivery-targets/{target_id}', {
+              params: { path: { target_id: id } },
+              body,
+            }),
+          ),
+    onSuccess: invalidate,
+    meta: { silent: true },
+  })
+}
+
+/** Prueba un destino guardado (id) o los datos del formulario: DNS, TCP, sesión y escritura. */
+export function useTestTarget() {
+  return useMutation({
+    mutationFn: async (target: number | DeliveryTargetTest) =>
+      typeof target === 'number'
+        ? unwrap(
+            await api.POST('/api/v1/delivery-targets/{target_id}/test', {
+              params: { path: { target_id: target } },
+            }),
+          )
+        : unwrap(await api.POST('/api/v1/delivery-targets/test', { body: target })),
+    meta: { silent: true },
   })
 }
 
@@ -109,7 +166,7 @@ export function useSaveConnection() {
   })
 }
 
-export type DeletableKind = 'server' | 'credential' | 'connection'
+export type DeletableKind = 'server' | 'credential' | 'connection' | 'target'
 
 export function useDelete() {
   const invalidate = useInvalidate()
@@ -119,6 +176,12 @@ export function useDelete() {
         unwrap(
           await api.DELETE('/api/v1/db-servers/{server_id}', {
             params: { path: { server_id: id } },
+          }),
+        )
+      } else if (kind === 'target') {
+        unwrap(
+          await api.DELETE('/api/v1/delivery-targets/{target_id}', {
+            params: { path: { target_id: id } },
           }),
         )
       } else if (kind === 'credential') {

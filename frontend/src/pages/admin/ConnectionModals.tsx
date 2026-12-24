@@ -67,13 +67,19 @@ export function TestResultAlert({
   subject = 'connection',
 }: {
   result: TestOutcome | undefined
-  subject?: 'connection' | 'server'
+  subject?: 'connection' | 'server' | 'target'
 }) {
   const { t } = useTranslation()
   if (!result) return null
   const steps = result.steps ?? []
   const warned = steps.some((s) => s.status === 'warning')
-  const keys = subject === 'server' ? 'connections.server' : 'connections'
+  const keys = (
+    {
+      connection: 'connections',
+      server: 'connections.server',
+      target: 'connections.target',
+    } as const
+  )[subject]
   return (
     <Stack gap="sm">
       {result.ok ? (

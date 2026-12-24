@@ -33,6 +33,7 @@ from cuadro_mando.db.models import (
     DbConnection,
     DbCredential,
     DbServer,
+    DeliveryTarget,
     SavedQuery,
     ServerEngine,
     TlsMode,
@@ -257,17 +258,22 @@ class CredentialOut(BaseModel):
     description: str | None
     username: str
     connection_count: int
+    target_count: int = Field(description="Destinos de envíos que la usan.")
     needs_rotation: bool = Field(description="Cifrada con una clave maestra anterior.")
     updated_at: dt.datetime
 
     @classmethod
-    def of(cls, credential: DbCredential, connection_count: int, box: SecretBox) -> CredentialOut:
+    def of(cls, credential: DbCredential, db: Session, box: SecretBox) -> CredentialOut:
+        def count(column: Any) -> int:
+            return db.scalar(select(func.count()).where(column == credential.id)) or 0
+
         return cls(
             id=credential.id,
             name=credential.name,
             description=credential.description,
             username=credential.username,
-            connection_count=connection_count,
+            connection_count=count(DbConnection.credential_id),
+            target_count=count(DeliveryTarget.credential_id),
             needs_rotation=box.configured and box.needs_rotation(credential.password_encrypted),
             updated_at=credential.updated_at,
         )
@@ -777,9 +783,8 @@ def delete_server(server_id: int, db: SessionDep, actor: ConnectionsAdmin, audit
 
 @router.get("/db-credentials", response_model=list[CredentialOut], summary="Listar credenciales")
 def list_credentials(request: Request, db: SessionDep, _: ConnectionsAdmin) -> list[CredentialOut]:
-    usage = _usage(db, DbConnection.credential_id)
     credentials = db.scalars(select(DbCredential).order_by(DbCredential.name))
-    return [CredentialOut.of(c, usage.get(c.id, 0), _box(request)) for c in credentials]
+    return [CredentialOut.of(c, db, _box(request)) for c in credentials]
 
 
 @router.post(
@@ -815,7 +820,7 @@ def create_credential(
         credential,
         {"username": credential.username},
     )
-    return CredentialOut.of(credential, 0, box)
+    return CredentialOut.of(credential, db, box)
 
 
 @router.patch(
@@ -853,8 +858,7 @@ def update_credential(  # noqa: PLR0917 (parámetros de ruta, cuerpo y dependenc
         credential,
         {"changes": sorted(k for k, v in changes.items() if v is not None or k == "description")},
     )
-    usage = _usage(db, DbConnection.credential_id)
-    return CredentialOut.of(credential, usage.get(credential.id, 0), box)
+    return CredentialOut.of(credential, db, box)
 
 
 @router.delete(
@@ -868,6 +872,8 @@ def delete_credential(
 ) -> None:
     credential = _credential(db, credential_id)
     _ensure_unused(db, DbConnection.credential_id, credential.id, "La credencial")
+    if db.scalar(select(func.count()).where(DeliveryTarget.credential_id == credential.id)):
+        raise ConflictError("La credencial la usa algún destino de envíos", code="in_use")
     _audit(
         audit, AuditAction.DB_CREDENTIAL_DELETE, actor, AuditObjectType.DB_CREDENTIAL, credential
     )

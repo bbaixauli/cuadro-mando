@@ -10,6 +10,7 @@ import {
   type MantineTheme,
   type MantineThemeOverride,
   Modal,
+  Notification,
   Pagination,
   Paper,
   parseThemeColor,
@@ -103,6 +104,10 @@ export function buildTheme(appearance: Appearance = DEFAULT_APPEARANCE): Mantine
       // Nombre accesible del botón de cerrar (axe: button-name) en todos los diálogos.
       Modal: Modal.extend({
         defaultProps: { radius: 'md', closeButtonProps: { 'aria-label': i18n.t('common.close') } },
+      }),
+      // Y en los avisos (notifications.show), que usan Notification.
+      Notification: Notification.extend({
+        defaultProps: { closeButtonProps: { 'aria-label': i18n.t('common.close') } },
       }),
       // Los botones de anterior, siguiente, primera y última solo llevan un icono.
       Pagination: Pagination.extend({

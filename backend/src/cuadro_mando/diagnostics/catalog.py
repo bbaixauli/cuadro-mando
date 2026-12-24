@@ -18,6 +18,7 @@ class Kind(StrEnum):
     LDAP = "ldap"
     LLM = "llm"
     MAIL = "mail"
+    SMB = "smb"
     NETWORK = "network"
 
 
@@ -483,6 +484,10 @@ STEP_CODES: dict[str, str] = {
     "CORREO-auth": "El servidor SMTP no acepta el usuario o la contraseña, o no admite AUTH.",
     "CORREO-remitente": "El servidor SMTP no deja enviar en nombre del remitente.",
     "CORREO-destinatario": "El servidor SMTP rechaza la dirección (p. ej. no permite el reenvío).",
+    "SMB-auth": "La carpeta de red no acepta el usuario o la contraseña.",
+    "SMB-cifrado": "El servidor de la carpeta de red no admite el cifrado SMB 3.",
+    "SMB-recurso": "No existe el recurso compartido o la carpeta del destino.",
+    "SMB-escritura": "El usuario no puede crear, renombrar o borrar ficheros en la carpeta.",
     "PROXY-407": "El proxy HTTP pide usuario y contraseña.",
     "BBDD-migraciones": "La BBDD interna no tiene las migraciones al día.",
     "CLAVE-maestra": "Hay credenciales cifradas, pero no hay clave maestra.",
@@ -498,6 +503,7 @@ _KIND_TITLES = {
     Kind.LDAP: "LDAP / Active Directory",
     Kind.LLM: "LLM",
     Kind.MAIL: "Correo (SMTP)",
+    Kind.SMB: "Carpeta de red (SMB)",
     Kind.NETWORK: "Red y TLS (todas las integraciones)",
 }
 

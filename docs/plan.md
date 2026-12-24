@@ -29,7 +29,7 @@ A diciembre de 2026:
   cabecera de la consulta (#95), documentación (#87) y volumen de datasets del planificador
   (#105).
 - **En curso**: envío de los resultados a otros sistemas (#100: correo, carpeta de red, FTP/SFTP
-  y REST; [plan](plan-envios.md)). Fase 1 (base y correo) hecha.
+  y REST; [plan](plan-envios.md)). Fases 1 (base y correo) y 2 (destinos y carpetas de red) hechas.
 - **#98 hecha**: configuración desde la administración ([plan](plan-administracion.md)):
   políticas, límites, LDAP y LLM editables en *Administración → Configuración*, sin reiniciar, con
   secretos cifrados, pruebas con los valores del formulario y modelos del servidor LLM.

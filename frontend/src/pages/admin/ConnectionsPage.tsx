@@ -23,6 +23,7 @@ import {
   IconServer,
   IconTrash,
   IconDatabase,
+  IconSend,
 } from '@tabler/icons-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,12 +32,15 @@ import { LlmTestButton } from './LlmTest'
 import {
   type Connection,
   type Credential,
+  type DeliveryTarget,
   type Server,
   useConnections,
   useCredentials,
   useServers,
+  useTargets,
   useTestConnection,
   useTestServer,
+  useTestTarget,
 } from '../../api/connections'
 import {
   ConnectionModal,
@@ -46,6 +50,7 @@ import {
   ServerModal,
   TestResultAlert,
 } from './ConnectionModals'
+import { TargetModal } from './TargetModal'
 import { PageTitle } from '../../components/PageTitle'
 
 type Editing<T> = T | 'new' | null
@@ -93,6 +98,7 @@ export function ConnectionsPage() {
   const [server, setServer] = useState<Editing<Server>>(null)
   const [credential, setCredential] = useState<Editing<Credential>>(null)
   const [connection, setConnection] = useState<Editing<Connection>>(null)
+  const [target, setTarget] = useState<Editing<DeliveryTarget>>(null)
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null)
   const [testing, setTesting] = useState<TestTarget | null>(null)
   const [exploring, setExploring] = useState<Connection | null>(null)
@@ -100,14 +106,15 @@ export function ConnectionsPage() {
   const create = () => {
     if (tab === 'servers') setServer('new')
     else if (tab === 'credentials') setCredential('new')
+    else if (tab === 'targets') setTarget('new')
     else setConnection('new')
   }
   const createLabel =
-    tab === 'servers'
-      ? t('connections.server.create')
-      : tab === 'credentials'
-        ? t('connections.credential.create')
-        : t('connections.connection.create')
+    {
+      servers: t('connections.server.create'),
+      credentials: t('connections.credential.create'),
+      targets: t('connections.target.create'),
+    }[tab ?? ''] ?? t('connections.connection.create')
 
   return (
     <Stack>
@@ -135,6 +142,9 @@ export function ConnectionsPage() {
           <Tabs.Tab value="credentials" leftSection={<IconKey size={16} />}>
             {t('connections.tabs.credentials')}
           </Tabs.Tab>
+          <Tabs.Tab value="targets" leftSection={<IconSend size={16} />}>
+            {t('connections.tabs.targets')}
+          </Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="connections" pt="md">
           <ConnectionsTable
@@ -157,11 +167,19 @@ export function ConnectionsPage() {
             onDelete={(c) => setDeleting({ kind: 'credential', id: c.id, name: c.name })}
           />
         </Tabs.Panel>
+        <Tabs.Panel value="targets" pt="md">
+          <TargetsTable
+            onEdit={setTarget}
+            onTest={(d) => setTesting({ kind: 'target', id: d.id, name: d.name })}
+            onDelete={(d) => setDeleting({ kind: 'target', id: d.id, name: d.name })}
+          />
+        </Tabs.Panel>
       </Tabs>
 
       <ServerModal server={server} onClose={() => setServer(null)} />
       <CredentialModal credential={credential} onClose={() => setCredential(null)} />
       <ConnectionModal connection={connection} onClose={() => setConnection(null)} />
+      <TargetModal target={target} onClose={() => setTarget(null)} />
       <DeleteModal target={deleting} onClose={() => setDeleting(null)} />
       <TestModal target={testing} onClose={() => setTesting(null)} />
       <Drawer
@@ -373,7 +391,14 @@ function CredentialsTable({
                   )}
                 </Table.Td>
                 <Table.Td>{c.username}</Table.Td>
-                <Table.Td>{t('connections.usedBy', { count: c.connection_count })}</Table.Td>
+                <Table.Td>
+                  {t('connections.usedBy', { count: c.connection_count })}
+                  {c.target_count > 0 && (
+                    <Text size="xs" c="dimmed">
+                      {t('connections.target.usedBy', { count: c.target_count })}
+                    </Text>
+                  )}
+                </Table.Td>
                 <Table.Td>
                   <RowMenu name={c.name}>
                     <EditDeleteItems onEdit={() => onEdit(c)} onDelete={() => onDelete(c)} />
@@ -389,9 +414,98 @@ function CredentialsTable({
   )
 }
 
-/** Qué se prueba desde la lista: una conexión o un servidor guardados. */
+function TargetsTable({
+  onEdit,
+  onTest,
+  onDelete,
+}: {
+  onEdit: (d: DeliveryTarget) => void
+  onTest: (d: DeliveryTarget) => void
+  onDelete: (d: DeliveryTarget) => void
+}) {
+  const { t } = useTranslation()
+  const targets = useTargets()
+  return (
+    <>
+      <Text c="dimmed" size="sm" mb="sm">
+        {t('connections.target.intro')}
+      </Text>
+      <Table.ScrollContainer minWidth={800}>
+        <Table striped highlightOnHover>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t('connections.name')}</Table.Th>
+              <Table.Th>{t('connections.target.kind')}</Table.Th>
+              <Table.Th>{t('connections.target.address')}</Table.Th>
+              <Table.Th>{t('connections.connection.credential')}</Table.Th>
+              <Table.Th>{t('connections.target.deliveries')}</Table.Th>
+              <Table.Th />
+              <Table.Th aria-label={t('connections.actions')} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {targets.data?.map((d) => (
+              <Table.Tr key={d.id}>
+                <Table.Td>
+                  <Text size="sm">{d.name}</Text>
+                  {d.description && (
+                    <Text size="xs" c="dimmed">
+                      {d.description}
+                    </Text>
+                  )}
+                </Table.Td>
+                <Table.Td>{t(`deliveries.kinds.${d.kind}`)}</Table.Td>
+                <Table.Td>
+                  <Text size="sm" ff="monospace">
+                    {d.address}
+                  </Text>
+                </Table.Td>
+                <Table.Td>
+                  {d.credential ? (
+                    <>
+                      {d.credential.name}{' '}
+                      <Text span size="xs" c="dimmed">
+                        ({d.credential.username})
+                      </Text>
+                    </>
+                  ) : (
+                    '—'
+                  )}
+                </Table.Td>
+                <Table.Td>
+                  {t('connections.target.deliveryCount', { count: d.delivery_count })}
+                </Table.Td>
+                <Table.Td>
+                  <Badge color={d.is_active ? 'green' : 'gray'} variant="light">
+                    {d.is_active
+                      ? t('connections.target.active')
+                      : t('connections.target.inactive')}
+                  </Badge>
+                </Table.Td>
+                <Table.Td>
+                  <RowMenu name={d.name}>
+                    <Menu.Item
+                      leftSection={<IconPlugConnected size={16} />}
+                      onClick={() => onTest(d)}
+                    >
+                      {t('connections.target.test')}
+                    </Menu.Item>
+                    <EditDeleteItems onEdit={() => onEdit(d)} onDelete={() => onDelete(d)} />
+                  </RowMenu>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      <Empty show={targets.data?.length === 0} />
+    </>
+  )
+}
+
+/** Qué se prueba desde la lista: una conexión, un servidor o un destino guardados. */
 interface TestTarget {
-  kind: 'connection' | 'server'
+  kind: 'connection' | 'server' | 'target'
   id: number
   name: string
 }
@@ -400,20 +514,26 @@ function TestModal({ target, onClose }: { target: TestTarget | null; onClose: ()
   const { t } = useTranslation()
   const connectionTest = useTestConnection()
   const serverTest = useTestServer()
-  const test = target?.kind === 'server' ? serverTest : connectionTest
+  const targetTest = useTestTarget()
+  const tests = { connection: connectionTest, server: serverTest, target: targetTest }
+  const test = tests[target?.kind ?? 'connection']
   const [tested, setTested] = useState<TestTarget | null>(null)
   if (target && tested !== target) {
     setTested(target)
-    if (target.kind === 'server') serverTest.mutate(target.id)
-    else connectionTest.mutate(target.id)
+    tests[target.kind].mutate(target.id)
   }
   const close = () => {
     setTested(null)
     connectionTest.reset()
     serverTest.reset()
+    targetTest.reset()
     onClose()
   }
-  const title = target?.kind === 'server' ? t('connections.server.test') : t('connections.test')
+  const title = {
+    connection: t('connections.test'),
+    server: t('connections.server.test'),
+    target: t('connections.target.test'),
+  }[target?.kind ?? 'connection']
   return (
     <Modal
       opened={target !== null}

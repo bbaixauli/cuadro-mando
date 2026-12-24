@@ -7,6 +7,7 @@ import {
   Group,
   List,
   Loader,
+  Menu,
   Modal,
   SegmentedControl,
   Select,
@@ -21,7 +22,14 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { IconLinkOff, IconMail, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
+import {
+  IconChevronDown,
+  IconFolder,
+  IconLinkOff,
+  IconMail,
+  IconPencil,
+  IconTrash,
+} from '@tabler/icons-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -35,10 +43,31 @@ import {
   useRevokeLink,
   useSaveDelivery,
 } from '../../api/deliveries'
+import { useAvailableTargets } from '../../api/connections'
 import { ApiError } from '../../api/errors'
 import type { QueryDetail } from '../../api/savedQueries'
 import { errorMessage } from '../../app/errorMessage'
-import { bodyOf, EMPTY, type EmailForm, type ExportFormat, formOf } from './deliveryForm'
+import {
+  bodyOf,
+  type CreatableKind,
+  DELIVERY_KINDS,
+  type DeliveryForm,
+  type DeliveryKind,
+  EMPTY,
+  type ExportFormat,
+  formOf,
+} from './deliveryForm'
+
+/** Icono del tipo de envío; ``decorative`` cuando el texto de al lado ya lo dice. */
+function KindIcon({ kind, decorative = false }: { kind: DeliveryKind; decorative?: boolean }) {
+  const { t } = useTranslation()
+  const Icon = kind === 'email' ? IconMail : IconFolder
+  return decorative ? (
+    <Icon size={16} aria-hidden />
+  ) : (
+    <Icon size={16} aria-label={t(`deliveries.kinds.${kind}`)} />
+  )
+}
 
 const STATUS_COLORS: Record<DeliveryStatus, string> = {
   queued: 'gray',
@@ -56,7 +85,8 @@ interface Props {
 export function DeliveriesPanel({ query }: Props) {
   const { t } = useTranslation()
   const deliveries = useDeliveries(query.id)
-  const [editing, setEditing] = useState<Delivery | 'new' | null>(null)
+  const [editing, setEditing] = useState<Delivery | CreatableKind | null>(null)
+  const creating = typeof editing === 'string' ? editing : null
 
   return (
     <Card withBorder>
@@ -65,13 +95,24 @@ export function DeliveriesPanel({ query }: Props) {
           {t('deliveries.title')}
         </Title>
         {deliveries.data?.can_manage && (
-          <Button
-            variant="light"
-            leftSection={<IconPlus size={16} />}
-            onClick={() => setEditing('new')}
-          >
-            {t('deliveries.newEmail')}
-          </Button>
+          <Menu position="bottom-end">
+            <Menu.Target>
+              <Button variant="light" rightSection={<IconChevronDown size={16} />}>
+                {t('deliveries.new')}
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {DELIVERY_KINDS.map((kind) => (
+                <Menu.Item
+                  key={kind}
+                  leftSection={<KindIcon kind={kind} decorative />}
+                  onClick={() => setEditing(kind)}
+                >
+                  {t(`deliveries.newKinds.${kind}`)}
+                </Menu.Item>
+              ))}
+            </Menu.Dropdown>
+          </Menu>
         )}
       </Group>
       <Text size="sm" c="dimmed" mb="sm">
@@ -91,14 +132,17 @@ export function DeliveriesPanel({ query }: Props) {
       <Modal
         opened={editing !== null}
         onClose={() => setEditing(null)}
-        title={t(editing === 'new' ? 'deliveries.form.newTitle' : 'deliveries.form.editTitle')}
+        title={
+          creating ? t(`deliveries.form.newTitles.${creating}`) : t('deliveries.form.editTitle')
+        }
         size="lg"
       >
         {editing !== null && deliveries.data && (
-          <EmailDeliveryForm
+          <DeliveryEditor
             queryId={query.id}
             data={deliveries.data}
-            delivery={editing === 'new' ? null : editing}
+            initial={creating ? { ...EMPTY, kind: creating } : formOf(editing as Delivery)}
+            deliveryId={creating ? null : (editing as Delivery).id}
             onDone={() => setEditing(null)}
           />
         )}
@@ -114,7 +158,9 @@ function Warnings({ data }: { data: Deliveries }) {
       {!data.scheduled && data.items.length > 0 && (
         <Alert color="yellow">{t('deliveries.notScheduled')}</Alert>
       )}
-      {!data.mail.enabled && <Alert color="yellow">{t('deliveries.mailDisabled')}</Alert>}
+      {!data.mail.enabled && data.items.some((d) => d.kind === 'email') && (
+        <Alert color="yellow">{t('deliveries.mailDisabled')}</Alert>
+      )}
     </>
   )
 }
@@ -183,7 +229,7 @@ function DeliveryList({
                 <Table.Tr key={d.id}>
                   <Table.Td>
                     <Group gap={6} wrap="nowrap">
-                      <IconMail size={16} aria-label={t('deliveries.kinds.email')} />
+                      <KindIcon kind={d.kind} />
                       <Text size="sm">{d.name}</Text>
                       {!d.enabled && (
                         <Badge color="gray" variant="light">
@@ -193,11 +239,27 @@ function DeliveryList({
                     </Group>
                   </Table.Td>
                   <Table.Td>
-                    <Text size="sm">{[...form.to, ...form.cc].join(', ')}</Text>
-                    {form.bcc.length > 0 && (
-                      <Text size="xs" c="dimmed">
-                        {t('deliveries.bccCount', { count: form.bcc.length })}
-                      </Text>
+                    {d.kind === 'email' ? (
+                      <>
+                        <Text size="sm">{[...form.to, ...form.cc].join(', ')}</Text>
+                        {form.bcc.length > 0 && (
+                          <Text size="xs" c="dimmed">
+                            {t('deliveries.bccCount', { count: form.bcc.length })}
+                          </Text>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Text size="sm">{d.target?.name ?? '—'}</Text>
+                        <Text size="xs" c="dimmed" ff="monospace">
+                          {[d.target?.address, form.folder].filter(Boolean).join(' › ')}
+                        </Text>
+                        {d.target && !d.target.is_active && (
+                          <Badge color="orange" variant="light">
+                            {t('deliveries.targetInactive')}
+                          </Badge>
+                        )}
+                      </>
                     )}
                   </Table.Td>
                   <Table.Td>
@@ -270,22 +332,29 @@ function problemsOf(error: unknown): string[] {
     : []
 }
 
-function EmailDeliveryForm({
+function DeliveryEditor({
   queryId,
   data,
-  delivery,
+  initial,
+  deliveryId,
   onDone,
 }: {
   queryId: number
   data: Deliveries
-  delivery: Delivery | null
+  initial: DeliveryForm
+  deliveryId: number | null
   onDone: () => void
 }) {
   const { t } = useTranslation()
   const save = useSaveDelivery(queryId)
-  const [form, setForm] = useState<EmailForm>(delivery ? formOf(delivery) : EMPTY)
-  const set = <K extends keyof EmailForm>(field: K, value: EmailForm[K]) =>
+  const [form, setForm] = useState<DeliveryForm>(initial)
+  const email = form.kind === 'email'
+  const targets = useAvailableTargets(!email)
+  const set = <K extends keyof DeliveryForm>(field: K, value: DeliveryForm[K]) =>
     setForm((f) => ({ ...f, [field]: value }))
+  const targetOptions = (targets.data ?? [])
+    .filter((d) => d.kind === form.kind)
+    .map((d) => ({ value: String(d.id), label: `${d.name} (${d.address})` }))
   const variables = [
     '{consulta}',
     '{fecha}',
@@ -316,7 +385,7 @@ function EmailDeliveryForm({
       onSubmit={(e) => {
         e.preventDefault()
         save.mutate(
-          { id: delivery?.id ?? null, body: bodyOf(form) },
+          { id: deliveryId, body: bodyOf(form) },
           {
             onSuccess: () => {
               notifications.show({ color: 'green', message: t('deliveries.saved') })
@@ -334,27 +403,55 @@ function EmailDeliveryForm({
           value={form.name}
           onChange={(e) => set('name', e.currentTarget.value)}
         />
-        {addressInput('to', true)}
-        <Group grow align="start">
-          {addressInput('cc')}
-          {addressInput('bcc')}
-        </Group>
-        <TextInput
-          label={t('deliveries.form.subject')}
-          maxLength={300}
-          value={form.subject}
-          onChange={(e) => set('subject', e.currentTarget.value)}
-        />
-        <Textarea
-          label={t('deliveries.form.body')}
-          description={t('deliveries.form.bodyHelp')}
-          autosize
-          minRows={2}
-          maxRows={8}
-          maxLength={5000}
-          value={form.body}
-          onChange={(e) => set('body', e.currentTarget.value)}
-        />
+        {email ? (
+          <>
+            {addressInput('to', true)}
+            <Group grow align="start">
+              {addressInput('cc')}
+              {addressInput('bcc')}
+            </Group>
+            <TextInput
+              label={t('deliveries.form.subject')}
+              maxLength={300}
+              value={form.subject}
+              onChange={(e) => set('subject', e.currentTarget.value)}
+            />
+            <Textarea
+              label={t('deliveries.form.body')}
+              description={t('deliveries.form.bodyHelp')}
+              autosize
+              minRows={2}
+              maxRows={8}
+              maxLength={5000}
+              value={form.body}
+              onChange={(e) => set('body', e.currentTarget.value)}
+            />
+          </>
+        ) : (
+          <>
+            {targets.isSuccess && targetOptions.length === 0 && (
+              <Alert color="yellow">{t('deliveries.form.noTargets')}</Alert>
+            )}
+            <Select
+              label={t('deliveries.form.target')}
+              description={t('deliveries.form.targetHelp')}
+              required
+              data={targetOptions}
+              value={form.target_id}
+              onChange={(v) => set('target_id', v)}
+              searchable
+              nothingFoundMessage={t('deliveries.form.noTargets')}
+            />
+            <TextInput
+              label={t('deliveries.form.folder')}
+              description={t('deliveries.form.folderHelp')}
+              placeholder={t('deliveries.form.folderPlaceholder')}
+              maxLength={500}
+              value={form.folder}
+              onChange={(e) => set('folder', e.currentTarget.value)}
+            />
+          </>
+        )}
         <Group grow align="start">
           <Select
             label={t('deliveries.form.format')}
@@ -394,14 +491,21 @@ function EmailDeliveryForm({
         <Text size="xs" c="dimmed">
           {t('deliveries.form.variables', { variables })}
         </Text>
-        <Text size="xs" c="dimmed">
-          {data.mail.public_url
-            ? t('deliveries.form.sizeLink', {
-                mb: data.mail.max_attachment_mb,
-                days: data.mail.link_days,
-              })
-            : t('deliveries.form.sizeNoLink', { mb: data.mail.max_attachment_mb })}
-        </Text>
+        {email && (
+          <Text size="xs" c="dimmed">
+            {data.mail.public_url
+              ? t('deliveries.form.sizeLink', {
+                  mb: data.mail.max_attachment_mb,
+                  days: data.mail.link_days,
+                })
+              : t('deliveries.form.sizeNoLink', { mb: data.mail.max_attachment_mb })}
+          </Text>
+        )}
+        {!email && (
+          <Text size="xs" c="dimmed">
+            {t('deliveries.form.atomic')}
+          </Text>
+        )}
         <Switch
           label={t('deliveries.form.zip')}
           checked={form.zip}
@@ -542,6 +646,10 @@ function RunHistory({ queryId }: { queryId: number }) {
                     ) : r.detail?.attached === true ? (
                       <Text size="xs" c="dimmed">
                         {t('deliveries.link.attached')}
+                      </Text>
+                    ) : typeof r.detail?.path === 'string' ? (
+                      <Text size="xs" c="dimmed" ff="monospace" style={{ wordBreak: 'break-all' }}>
+                        {r.detail.path}
                       </Text>
                     ) : (
                       '—'

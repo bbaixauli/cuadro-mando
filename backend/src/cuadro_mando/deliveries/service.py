@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from cuadro_mando.audit import AuditAction, AuditContext, AuditObjectType, AuditResult, record
 from cuadro_mando.config import Settings
+from cuadro_mando.crypto import SecretBox
 from cuadro_mando.datasets.export import ExportFormat, ExportStats
 from cuadro_mando.datasets.exporting import export_columns, file_name, iter_bytes
 from cuadro_mando.datasets.query import DataPolicy, DatasetQuery, open_stream
@@ -45,15 +46,29 @@ from cuadro_mando.db.models import (
     SnapshotStatus,
 )
 from cuadro_mando.db.types import utcnow
-from cuadro_mando.deliveries import links
+from cuadro_mando.deliveries import links, targets
 from cuadro_mando.deliveries.mail import Attachment, MailError, build_message, check_addresses, send
-from cuadro_mando.deliveries.options import DEFAULT_SUBJECT, CommonOptions, EmailOptions
-from cuadro_mando.deliveries.templates import Mode, TemplateContext, TemplateError, render
+from cuadro_mando.deliveries.options import (
+    DEFAULT_SUBJECT,
+    CommonOptions,
+    EmailOptions,
+    FileOptions,
+)
+from cuadro_mando.deliveries.templates import (
+    Mode,
+    TemplateContext,
+    TemplateError,
+    render,
+    render_folder,
+)
 
 log = structlog.get_logger(__name__)
 
-SUPPORTED_KINDS = frozenset({DeliveryKind.EMAIL})
+SUPPORTED_KINDS = frozenset({DeliveryKind.EMAIL, *targets.TARGET_KINDS})
 """Tipos que ya se pueden entregar (el resto llega en las fases siguientes de #100)."""
+
+FILE_KINDS = frozenset({DeliveryKind.SMB, DeliveryKind.FTP, DeliveryKind.SFTP})
+"""Tipos que dejan el fichero en una carpeta (con subcarpeta opcional)."""
 
 ZIP_MEDIA_TYPE = "application/zip"
 
@@ -66,9 +81,17 @@ class DeliveryError(Exception):
         self.retry = retry
 
 
+def options_model(kind: DeliveryKind) -> type[CommonOptions]:
+    if kind == DeliveryKind.EMAIL:
+        return EmailOptions
+    if kind in FILE_KINDS:
+        return FileOptions
+    return CommonOptions
+
+
 def options_for(delivery: QueryDelivery) -> CommonOptions:
     """Opciones del envío según su tipo."""
-    model = EmailOptions if delivery.kind == DeliveryKind.EMAIL else CommonOptions
+    model = options_model(DeliveryKind(delivery.kind))
     try:
         return model.model_validate(delivery.options or {})
     except ValidationError as exc:
@@ -256,6 +279,35 @@ def _send_email(  # noqa: PLR0917 (las piezas del correo)
     return detail
 
 
+# --- Carpetas (SMB, FTP, SFTP) ------------------------------------------------------------------
+
+
+def _send_file(  # noqa: PLR0917 (las piezas de la entrega)
+    box: SecretBox,
+    settings: Settings,
+    delivery: QueryDelivery,
+    options: FileOptions,
+    ctx: TemplateContext,
+    built: BuiltFile,
+) -> dict[str, Any]:
+    target = delivery.target
+    if target is None:
+        raise DeliveryError("El envío no tiene destino")
+    folder = render_folder(options.folder, ctx)
+    try:
+        where = targets.upload(
+            box,
+            target,
+            folder,
+            built.path,
+            built.name,
+            settings.connections.connect_timeout_seconds,
+        )
+    except targets.TargetError as exc:
+        raise DeliveryError(str(exc), retry=exc.retry) from exc
+    return {"target": target.name, "target_id": target.id, "path": where}
+
+
 # --- Entrega -------------------------------------------------------------------------------------
 
 
@@ -263,6 +315,7 @@ def run_delivery(
     db: Session,
     storage: Storage,
     settings: Settings,
+    box: SecretBox,
     run_id: int,
     *,
     attempt: int = 1,
@@ -297,9 +350,12 @@ def run_delivery(
                 run.row_count = built.rows
                 run.size_bytes = built.size
                 run.truncated = built.truncated
-                if delivery.kind != DeliveryKind.EMAIL or not isinstance(options, EmailOptions):
+                if isinstance(options, EmailOptions):
+                    run.detail = _send_email(storage, settings, run, options, ctx, built)
+                elif isinstance(options, FileOptions):
+                    run.detail = _send_file(box, settings, delivery, options, ctx, built)
+                else:
                     raise DeliveryError(f"Tipo de envío aún no disponible: {delivery.kind}")  # noqa: TRY301
-                run.detail = _send_email(storage, settings, run, options, ctx, built)
             run.status = DeliveryStatus.SUCCESS
     except (DeliveryError, TemplateError, OSError) as exc:
         retry = isinstance(exc, DeliveryError) and exc.retry and not final

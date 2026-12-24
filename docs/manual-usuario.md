@@ -149,12 +149,12 @@ aplicación la lanza en segundo plano y guarda el resultado.
   la duración, las filas, la versión de la consulta con que se hizo y por qué se conserva. Una ejecución en cola o en
   curso se puede cancelar. Si una falla, los cuadros siguen mostrando el último resultado correcto.
 
-### Envíos por correo
+### Envíos de los resultados
 
-El resultado de las ejecuciones **planificadas** se puede enviar por correo sin que nadie lo
-descargue. Se configura en el apartado *Envíos* de la pestaña *Planificación*. Hace falta poder
-editar la consulta y el permiso *Programar envíos*. Quien solo puede editarla ve los envíos y sus
-entregas, pero no los cambia.
+El resultado de las ejecuciones **planificadas** se puede enviar **por correo** o dejar en una
+**carpeta de red** sin que nadie lo descargue. Se configura en el apartado *Envíos* de la pestaña
+*Planificación*, con *Nuevo envío* y el tipo. Hace falta poder editar la consulta y el permiso
+*Programar envíos*. Quien solo puede editarla ve los envíos y sus entregas, pero no los cambia.
 
 ![Envíos de una consulta](img/envios.png)
 
@@ -162,13 +162,18 @@ entregas, pero no los cambia.
   parámetros de la planificación y las etiquetas y formatos de las columnas. Se puede elegir
   Excel, CSV (separado por punto y coma o por comas) o JSON, y comprimirlo en ZIP. *Ejecutar
   ahora* no envía nada.
-- **A quién**: *Para*, *Copia* y *Copia oculta*. La administración puede limitar los dominios a
-  los que se envía.
-- **Asunto, texto y nombre del fichero**: admiten variables: `{consulta}`, `{fecha}` (o con
+- **Por correo, a quién**: *Para*, *Copia* y *Copia oculta*. La administración puede limitar los
+  dominios a los que se envía.
+- **A una carpeta de red, dónde**: uno de los **destinos** que define la administración (por
+  ejemplo, la carpeta compartida de Contabilidad) y, si se quiere, una **subcarpeta** dentro de la
+  suya, separada por `/`, que se crea si no existe: `ventas/{param.provincia}/{fecha:%Y}`. El
+  fichero se escribe con la extensión `.part` y se renombra al terminar, para que quien lo recoge no
+  lea uno a medias. Si ya hay uno con el mismo nombre, se sustituye.
+- **Asunto, texto, nombre del fichero y subcarpeta**: admiten variables: `{consulta}`, `{fecha}` (o con
   formato, `{fecha:%Y%m%d}`), `{filas}` y el valor de cada parámetro, `{param.provincia}`. Por
   ejemplo, `ventas-{param.provincia}-{fecha:%Y%m%d}`. Sin nombre, el fichero se llama como en las
   descargas.
-- **Ficheros grandes**: hasta el tamaño máximo (10 MB por defecto) el fichero va adjunto. Si es
+- **Ficheros grandes por correo**: hasta el tamaño máximo (10 MB por defecto) el fichero va adjunto. Si es
   mayor, el correo lleva un **enlace de descarga** que caduca a los días configurados (7 por
   defecto). **Cualquiera que tenga el enlace puede descargar el fichero**, sin iniciar sesión: no
   lo reenvíes. Desde el historial de entregas se puede **revocar** el enlace.
@@ -177,8 +182,9 @@ entregas, pero no los cambia.
 - **Avisar si la ejecución falla**: direcciones a las que avisar si la ejecución planificada falla
   después de los reintentos. Ese día no se envía nada más.
 - **Entregas**: cada envío con su estado (*Entregado*, *Fallido*, *Omitido*…), el fichero, las
-  filas, el tamaño y, si lo hay, el enlace con sus descargas. Si falla el servidor de correo, la
-  entrega se reintenta; si rechaza una dirección, no.
+  filas, el tamaño y dónde ha quedado: adjunto, el enlace con sus descargas o la ruta en la carpeta.
+  Si el servidor de correo o la carpeta no responden, la entrega se reintenta; si rechazan una
+  dirección o la contraseña, no.
 
 ### Versiones
 
