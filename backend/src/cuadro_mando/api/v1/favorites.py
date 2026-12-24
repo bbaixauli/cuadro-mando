@@ -18,6 +18,7 @@ from cuadro_mando.api.errors import ErrorResponse, NotFoundError
 from cuadro_mando.auth.deps import CurrentPrincipal
 from cuadro_mando.auth.permissions import ObjectType
 from cuadro_mando.favorites import (
+    Favorite,
     add_favorite,
     list_favorites,
     remove_favorite,
@@ -51,16 +52,18 @@ class FavoriteOut(BaseModel):
     "combinados) y nombre.",
 )
 def get_favorites(db: SessionDep, principal: CurrentPrincipal) -> list[FavoriteOut]:
-    return [
-        FavoriteOut(
-            object_type=f.object.object_type.value,
-            object_id=f.object.object_id,
-            name=f.object.name,
-            description=f.object.description,
-            created_at=f.created_at,
-        )
-        for f in list_favorites(db, principal)
-    ]
+    return [favorite_out(f) for f in list_favorites(db, principal)]
+
+
+def favorite_out(favorite: Favorite) -> FavoriteOut:
+    obj = favorite.object
+    return FavoriteOut(
+        object_type=obj.object_type.value,
+        object_id=obj.object_id,
+        name=obj.name,
+        description=obj.description,
+        created_at=favorite.created_at,
+    )
 
 
 @router.put(

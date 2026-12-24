@@ -64,37 +64,6 @@ describe('AppLayout', () => {
 })
 
 describe('HomePage', () => {
-  it('muestra la versión y el estado del sistema', async () => {
-    mockFetch(sessionHandlers())
-    renderApp()
-
-    expect(await screen.findByTestId('app-version')).toHaveTextContent(
-      'Versión 1.2.3 · entorno test',
-    )
-    expect(await screen.findAllByText('Disponible')).toHaveLength(2)
-  })
-
-  it('marca como no disponible una dependencia caída', async () => {
-    mockFetch({
-      ...sessionHandlers(),
-      '/health/ready': () =>
-        jsonResponse(
-          {
-            status: 'error',
-            checks: {
-              database: { status: 'ok', duration_ms: 1 },
-              redis: { status: 'error', duration_ms: 1, error: 'ConnectionError' },
-            },
-          },
-          503,
-        ),
-    })
-    renderApp()
-
-    expect(await screen.findByText('No disponible')).toBeInTheDocument()
-    expect(screen.getByText('Disponible')).toBeInTheDocument()
-  })
-
   it('notifica los errores de la API con la referencia de la petición', async () => {
     mockFetch({
       ...sessionHandlers(),

@@ -42,6 +42,8 @@ class Permission(StrEnum):
     """Configurar la aplicación: políticas, límites, LDAP y LLM (Administración → Configuración)."""
     DELIVERIES_MANAGE = "deliveries.manage"
     """Enviar los resultados de las consultas planificadas a otros sistemas (correo, carpetas…)."""
+    SYSTEM_STATUS = "system.status"
+    """Ver en la página de inicio el estado de la BBDD interna, Redis, workers y planificador."""
 
 
 class ObjectType(StrEnum):

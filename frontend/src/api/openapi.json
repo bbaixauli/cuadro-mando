@@ -12280,6 +12280,68 @@
         }
       }
     },
+    "/api/v1/me/home": {
+      "get": {
+        "tags": [
+          "inicio"
+        ],
+        "summary": "Página de inicio",
+        "description": "Favoritos, usados recientemente (de la auditoría del usuario, 90 días), consultas planificadas que puede editar y, con `system.status`, el estado compacto del sistema (BBDD interna, Redis, workers y planificador).",
+        "operationId": "get_home_api_v1_me_home_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboards/schema": {
       "get": {
         "tags": [
@@ -17835,6 +17897,34 @@
         ],
         "title": "DeliveriesOut"
       },
+      "DeliveryCountsOut": {
+        "properties": {
+          "success": {
+            "type": "integer",
+            "title": "Success"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "failed",
+          "pending",
+          "skipped"
+        ],
+        "title": "DeliveryCountsOut"
+      },
       "DeliveryIn": {
         "properties": {
           "name": {
@@ -18947,6 +19037,67 @@
         ],
         "title": "HealthResponse"
       },
+      "HomeOut": {
+        "properties": {
+          "favorites": {
+            "items": {
+              "$ref": "#/components/schemas/FavoriteOut"
+            },
+            "type": "array",
+            "title": "Favorites"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/RecentOut"
+            },
+            "type": "array",
+            "title": "Recent"
+          },
+          "suggested": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectRef"
+            },
+            "type": "array",
+            "title": "Suggested",
+            "description": "Si no hay usados recientemente: los cuadros publicados más recientes."
+          },
+          "scheduled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScheduledOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Consultas planificadas que puede editar; null si no tiene ninguna."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StatusCheckOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status",
+            "description": "Estado compacto del sistema; solo con el permiso `system.status`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "favorites",
+          "recent",
+          "suggested",
+          "scheduled",
+          "status"
+        ],
+        "title": "HomeOut"
+      },
       "ImageData": {
         "properties": {
           "content_type": {
@@ -19070,6 +19221,49 @@
           "left"
         ],
         "title": "JoinType"
+      },
+      "LastRunOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Count"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "at",
+          "row_count",
+          "error"
+        ],
+        "title": "LastRunOut"
       },
       "LdapDraftTest": {
         "properties": {
@@ -19837,6 +20031,47 @@
         ],
         "title": "ObjectPermission"
       },
+      "ObjectRef": {
+        "properties": {
+          "object_type": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "query",
+              "table",
+              "dataset"
+            ],
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "integer",
+            "title": "Object Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "object_type",
+          "object_id",
+          "name",
+          "description"
+        ],
+        "title": "ObjectRef"
+      },
       "ObjectType": {
         "type": "string",
         "enum": [
@@ -20202,7 +20437,8 @@
           "audit.view",
           "appearance.manage",
           "settings.manage",
-          "deliveries.manage"
+          "deliveries.manage",
+          "system.status"
         ],
         "title": "Permission"
       },
@@ -20896,6 +21132,53 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Radius"
+      },
+      "RecentOut": {
+        "properties": {
+          "object_type": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "query",
+              "table",
+              "dataset"
+            ],
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "integer",
+            "title": "Object Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "used_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Used At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "object_type",
+          "object_id",
+          "name",
+          "description",
+          "used_at"
+        ],
+        "title": "RecentOut"
       },
       "RestAuth": {
         "type": "string",
@@ -21922,6 +22205,93 @@
           "updated_at"
         ],
         "title": "ScheduleOut"
+      },
+      "ScheduledOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "failed_recently": {
+            "type": "integer",
+            "title": "Failed Recently",
+            "description": "Consultas con alguna ejecución planificada o entrega fallida en 7 días."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduledQueryOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Las que fallan primero y luego por próxima ejecución; como mucho 10."
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "failed_recently",
+          "items"
+        ],
+        "title": "ScheduledOut"
+      },
+      "ScheduledQueryOut": {
+        "properties": {
+          "query_id": {
+            "type": "integer",
+            "title": "Query Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastRunOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deliveries": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryCountsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Entregas de la última ejecución planificada."
+          }
+        },
+        "type": "object",
+        "required": [
+          "query_id",
+          "name",
+          "enabled",
+          "next_run_at",
+          "last_run",
+          "deliveries"
+        ],
+        "title": "ScheduledQueryOut"
       },
       "SchemaList": {
         "properties": {
@@ -23306,6 +23676,46 @@
           "column"
         ],
         "title": "SqlIssueOut"
+      },
+      "StatusCheckOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "database",
+              "redis",
+              "workers",
+              "scheduler"
+            ],
+            "title": "Key"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warning",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "status"
+        ],
+        "title": "StatusCheckOut"
       },
       "StepOut": {
         "properties": {
