@@ -65,9 +65,9 @@ from cuadro_mando.deliveries.templates import (
 log = structlog.get_logger(__name__)
 
 SUPPORTED_KINDS = frozenset({DeliveryKind.EMAIL, *targets.TARGET_KINDS})
-"""Tipos que ya se pueden entregar (el resto llega en las fases siguientes de #100)."""
+"""Tipos que se pueden entregar."""
 
-FILE_KINDS = frozenset({DeliveryKind.SMB, DeliveryKind.FTP, DeliveryKind.SFTP})
+FILE_KINDS = targets.FOLDER_KINDS
 """Tipos que dejan el fichero en una carpeta (con subcarpeta opcional)."""
 
 ZIP_MEDIA_TYPE = "application/zip"
@@ -282,18 +282,18 @@ def _send_email(  # noqa: PLR0917 (las piezas del correo)
 # --- Carpetas (SMB, FTP, SFTP) ------------------------------------------------------------------
 
 
-def _send_file(  # noqa: PLR0917 (las piezas de la entrega)
+def _send_to_target(  # noqa: PLR0917 (las piezas de la entrega)
     box: SecretBox,
     settings: Settings,
     delivery: QueryDelivery,
-    options: FileOptions,
+    options: CommonOptions,
     ctx: TemplateContext,
     built: BuiltFile,
 ) -> dict[str, Any]:
     target = delivery.target
     if target is None:
         raise DeliveryError("El envío no tiene destino")
-    folder = render_folder(options.folder, ctx)
+    folder = render_folder(options.folder, ctx) if isinstance(options, FileOptions) else []
     try:
         where = targets.upload(
             box,
@@ -352,8 +352,8 @@ def run_delivery(
                 run.truncated = built.truncated
                 if isinstance(options, EmailOptions):
                     run.detail = _send_email(storage, settings, run, options, ctx, built)
-                elif isinstance(options, FileOptions):
-                    run.detail = _send_file(box, settings, delivery, options, ctx, built)
+                elif delivery.kind in targets.TARGET_KINDS:
+                    run.detail = _send_to_target(box, settings, delivery, options, ctx, built)
                 else:
                     raise DeliveryError(f"Tipo de envío aún no disponible: {delivery.kind}")  # noqa: TRY301
             run.status = DeliveryStatus.SUCCESS

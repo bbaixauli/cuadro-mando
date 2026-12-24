@@ -147,6 +147,14 @@ test('envía el resultado de la ejecución planificada por correo, a una carpeta
     await api.delete(`/api/v1/queries/${query.id}/schedule`)
   }
 
+  // Reenviar repite una entrega con el mismo resultado, sin volver a ejecutar la consulta.
+  const entregas = page.getByRole('table', { name: 'Entregas' })
+  await entregas.getByRole('button', { name: 'Reenviar Roles al NAS' }).first().click()
+  await expect(page.getByText(/^Entrega en cola/)).toBeVisible()
+  const reenviada = entregas.getByRole('row').filter({ hasText: /Reenviada por / })
+  await expect(reenviada).toContainText('Entregado', { timeout: 60_000 })
+  await expect(reenviada).toContainText('Roles al NAS')
+
   const mailpit = await playwrightRequest.newContext({ baseURL: MAILPIT })
   const found = await mailpit.get('/api/v1/search', {
     params: { query: `subject:"${name}"` },

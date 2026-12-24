@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
-from cuadro_mando.api.errors import AppError, ErrorResponse, NotFoundError
+from cuadro_mando.api.errors import AppError, ConflictError, ErrorResponse, NotFoundError
 from cuadro_mando.api.v1.queries import QueryEditor
 from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType
 from cuadro_mando.auth.deps import require
@@ -26,6 +26,7 @@ from cuadro_mando.config import MailSettings
 from cuadro_mando.datasets.export import ExportFormat
 from cuadro_mando.datasets.storage import Storage
 from cuadro_mando.db.models import (
+    DatasetSnapshot,
     DeliveryKind,
     DeliveryRun,
     DeliveryStatus,
@@ -33,12 +34,15 @@ from cuadro_mando.db.models import (
     QueryDelivery,
     QuerySchedule,
     SavedQuery,
+    SnapshotStatus,
 )
+from cuadro_mando.db.types import utcnow
 from cuadro_mando.deliveries import links
 from cuadro_mando.deliveries.mail import check_addresses
 from cuadro_mando.deliveries.options import EmailOptions, FileOptions
 from cuadro_mando.deliveries.service import SUPPORTED_KINDS, options_model
 from cuadro_mando.deliveries.templates import Mode, TemplateError, check, check_folder
+from cuadro_mando.jobs.tasks import Jobs
 
 router = APIRouter(
     prefix="/queries/{query_id}/deliveries",
@@ -242,7 +246,7 @@ def _out(delivery: QueryDelivery, last: DeliveryRun | None) -> DeliveryOut:
 
 def _target_for(db: Session, body: DeliveryIn) -> DeliveryTarget | None:
     if body.kind not in SUPPORTED_KINDS:
-        raise InvalidDeliveryError(f"El tipo de envío «{body.kind}» aún no está disponible")
+        raise InvalidDeliveryError(f"El tipo de envío «{body.kind}» no está disponible")
     if body.kind == DeliveryKind.EMAIL:
         return None
     if body.target_id is None:
@@ -511,3 +515,69 @@ def revoke_link(  # noqa: PLR0917 (ruta y dependencias)
         )
     db.flush()
     return DeliveryRunOut.of(run)
+
+
+@router.post(
+    "/runs/{run_id}/resend",
+    response_model=DeliveryRunOut,
+    status_code=HTTPStatus.ACCEPTED,
+    summary="Reenviar una entrega",
+    description="Repite la entrega con el mismo resultado (el de la ejecución planificada) y la "
+    "configuración actual del envío. Crea una entrega nueva «en cola»; la original no cambia. "
+    "409 si la entrega aún está en curso o el resultado ya no existe.",
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
+)
+def resend_run(  # noqa: PLR0917 (ruta y dependencias)
+    request: Request,
+    query_id: int,
+    run_id: int,
+    db: SessionDep,
+    audit: AuditDep,
+    actor: QueryEditor,
+    _: DeliveryManager,
+) -> DeliveryRunOut:
+    query = _query(db, query_id)
+    original = db.get(DeliveryRun, run_id)
+    if original is None or original.delivery.query_id != query_id:
+        raise NotFoundError("La entrega no existe")
+    if original.status in {DeliveryStatus.QUEUED, DeliveryStatus.RUNNING}:
+        raise ConflictError("La entrega aún no ha terminado", code="in_progress")
+    if original.delivery.kind not in SUPPORTED_KINDS:
+        raise ConflictError("Este tipo de envío no se puede entregar", code="unsupported")
+    snapshot = db.get(DatasetSnapshot, original.snapshot_id)
+    if snapshot is None or snapshot.status != SnapshotStatus.SUCCESS:
+        raise ConflictError(
+            "El resultado de esa ejecución ya no existe (lo ha borrado la retención)",
+            code="snapshot_gone",
+        )
+    run = DeliveryRun(
+        delivery_id=original.delivery_id,
+        snapshot_id=original.snapshot_id,
+        status=DeliveryStatus.QUEUED,
+        attempt=0,
+        created_at=utcnow(),
+        truncated=False,
+        link_downloads=0,
+        triggered_by=actor.user.username,
+    )
+    db.add(run)
+    db.flush()
+    audit(
+        AuditAction.DELIVERY_RESEND,
+        actor.user,
+        object_type=AuditObjectType.QUERY,
+        object_id=query.id,
+        object_name=query.name,
+        detail={
+            "delivery_id": run.delivery_id,
+            "delivery": original.delivery.name,
+            "run_id": run.id,
+            "resent_run_id": original.id,
+            "snapshot_id": run.snapshot_id,
+        },
+    )
+    out = DeliveryRunOut.of(run)
+    db.commit()  # el worker debe verla al recibir el mensaje
+    jobs: Jobs = request.app.state.jobs
+    jobs.enqueue_deliveries([run.id])
+    return out

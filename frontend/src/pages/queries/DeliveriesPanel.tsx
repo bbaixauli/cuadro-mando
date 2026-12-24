@@ -20,15 +20,18 @@ import {
   TextInput,
   Title,
   Tooltip,
+  VisuallyHidden,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import {
   IconChevronDown,
   IconCloudUpload,
+  IconWorldUpload,
   IconFolder,
   IconLinkOff,
   IconMail,
   IconPencil,
+  IconSend,
   IconTrash,
 } from '@tabler/icons-react'
 import { useState } from 'react'
@@ -41,6 +44,7 @@ import {
   useDeleteDelivery,
   useDeliveries,
   useDeliveryRuns,
+  useResendRun,
   useRevokeLink,
   useSaveDelivery,
 } from '../../api/deliveries'
@@ -62,7 +66,14 @@ import {
 /** Icono del tipo de envío; ``decorative`` cuando el texto de al lado ya lo dice. */
 function KindIcon({ kind, decorative = false }: { kind: DeliveryKind; decorative?: boolean }) {
   const { t } = useTranslation()
-  const Icon = kind === 'email' ? IconMail : kind === 'smb' ? IconFolder : IconCloudUpload
+  const Icon =
+    kind === 'email'
+      ? IconMail
+      : kind === 'smb'
+        ? IconFolder
+        : kind === 'rest'
+          ? IconWorldUpload
+          : IconCloudUpload
   return decorative ? (
     <Icon size={16} aria-hidden />
   ) : (
@@ -443,14 +454,16 @@ function DeliveryEditor({
               searchable
               nothingFoundMessage={t('deliveries.form.noTargets')}
             />
-            <TextInput
-              label={t('deliveries.form.folder')}
-              description={t('deliveries.form.folderHelp')}
-              placeholder={t('deliveries.form.folderPlaceholder')}
-              maxLength={500}
-              value={form.folder}
-              onChange={(e) => set('folder', e.currentTarget.value)}
-            />
+            {form.kind !== 'rest' && (
+              <TextInput
+                label={t('deliveries.form.folder')}
+                description={t('deliveries.form.folderHelp')}
+                placeholder={t('deliveries.form.folderPlaceholder')}
+                maxLength={500}
+                value={form.folder}
+                onChange={(e) => set('folder', e.currentTarget.value)}
+              />
+            )}
           </>
         )}
         <Group grow align="start">
@@ -558,6 +571,7 @@ function RunHistory({ queryId }: { queryId: number }) {
   const { t, i18n } = useTranslation()
   const runs = useDeliveryRuns(queryId)
   const revoke = useRevokeLink(queryId)
+  const resend = useResendRun(queryId)
   const deliveries = useDeliveries(queryId)
   const canManage = deliveries.data?.can_manage ?? false
   const number = new Intl.NumberFormat(i18n.language)
@@ -567,6 +581,7 @@ function RunHistory({ queryId }: { queryId: number }) {
         {t('deliveries.history')}
       </Title>
       {revoke.error && <Alert color="red">{errorMessage(revoke.error, t)}</Alert>}
+      {resend.error && <Alert color="red">{errorMessage(resend.error, t)}</Alert>}
       {runs.isPending ? (
         <Loader size="sm" aria-label={t('deliveries.loading')} />
       ) : runs.error ? (
@@ -588,6 +603,11 @@ function RunHistory({ queryId }: { queryId: number }) {
                 <Table.Th>{t('deliveries.runColumns.rows')}</Table.Th>
                 <Table.Th>{t('deliveries.runColumns.size')}</Table.Th>
                 <Table.Th>{t('deliveries.runColumns.link')}</Table.Th>
+                {canManage && (
+                  <Table.Th>
+                    <VisuallyHidden>{t('deliveries.runColumns.actions')}</VisuallyHidden>
+                  </Table.Th>
+                )}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -599,6 +619,11 @@ function RunHistory({ queryId }: { queryId: number }) {
                   <Table.Td>{r.delivery_name}</Table.Td>
                   <Table.Td>
                     <StatusBadge run={r} />
+                    {r.triggered_by && (
+                      <Text size="xs" c="dimmed">
+                        {t('deliveries.resentBy', { user: r.triggered_by })}
+                      </Text>
+                    )}
                     {r.error && (
                       <Text size="xs" c="red" lineClamp={2}>
                         {r.error}
@@ -656,6 +681,31 @@ function RunHistory({ queryId }: { queryId: number }) {
                       '—'
                     )}
                   </Table.Td>
+                  {canManage && (
+                    <Table.Td>
+                      {r.status !== 'queued' && r.status !== 'running' && (
+                        <Tooltip label={t('deliveries.resend', { name: r.delivery_name })}>
+                          <ActionIcon
+                            variant="subtle"
+                            size="sm"
+                            aria-label={t('deliveries.resend', { name: r.delivery_name })}
+                            loading={resend.isPending && resend.variables === r.id}
+                            onClick={() =>
+                              resend.mutate(r.id, {
+                                onSuccess: () =>
+                                  notifications.show({
+                                    color: 'green',
+                                    message: t('deliveries.resendQueued'),
+                                  }),
+                              })
+                            }
+                          >
+                            <IconSend size={14} />
+                          </ActionIcon>
+                        </Tooltip>
+                      )}
+                    </Table.Td>
+                  )}
                 </Table.Tr>
               ))}
             </Table.Tbody>

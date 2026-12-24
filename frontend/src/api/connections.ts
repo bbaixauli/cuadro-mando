@@ -20,6 +20,7 @@ export type ServerTest = components['schemas']['ServerTest']
 export type ServerTestResult = components['schemas']['ServerTestResult']
 export type DiagnosisStep = components['schemas']['StepOut']
 export type RestAuth = components['schemas']['RestAuth']
+export const REST_AUTHS: RestAuth[] = ['none', 'basic', 'bearer', 'api_key', 'oauth2']
 export type DeliveryTarget = components['schemas']['TargetOut']
 export type DeliveryTargetIn = components['schemas']['TargetIn']
 export type DeliveryTargetTest = components['schemas']['TargetTest']
@@ -27,9 +28,9 @@ export type DeliveryTargetSummary = components['schemas']['TargetSummary']
 export type TargetKind = components['schemas']['DeliveryKind']
 
 /** Tipos de destino disponibles (REST llegará más adelante). */
-export const TARGET_KINDS = ['smb', 'ftp', 'sftp'] as const satisfies readonly TargetKind[]
+export const TARGET_KINDS = ['smb', 'ftp', 'sftp', 'rest'] as const satisfies readonly TargetKind[]
 export type FileTargetKind = (typeof TARGET_KINDS)[number]
-export const DEFAULT_TARGET_PORTS: Record<FileTargetKind, number> = { smb: 445, ftp: 21, sftp: 22 }
+export const DEFAULT_TARGET_PORTS = { smb: 445, ftp: 21, sftp: 22 } as const
 
 export const ENGINES: ServerEngine[] = ['postgresql', 'oracle', 'mysql', 'rest']
 export const TLS_MODES: TlsMode[] = ['disable', 'verify', 'require']

@@ -306,7 +306,15 @@ class Session:
         params: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
         body: Any = None,
+        send: Callable[[], dict[str, Any]] | None = None,
+        check: bool = True,
     ) -> httpx2.Response:
+        """Petición con la autenticación de la fuente.
+
+        ``send`` da, en cada intento, lo que se envía (``content`` o ``files`` de httpx), para
+        subir un fichero; sin él, ``body`` va como JSON en los POST. Con ``check``, una
+        respuesta >= 400 es un ``RestError``.
+        """
         if not _same_origin(url, self.source.base_url):
             raise RestError(f"No se siguen URL de otro servidor: {url}")
         for attempt in (1, 2):
@@ -314,13 +322,14 @@ class Session:
             all_params = dict(params or {})
             auth = self._auth(all_headers, all_params, refresh=attempt == 2)  # noqa: PLR2004
             try:
+                payload = send() if send else {"json": body if method == "POST" else None}
                 response = self.client.request(
                     method,
                     url,
                     params=all_params or None,
                     headers=all_headers,
-                    json=body if method == "POST" else None,
                     auth=auth,
+                    **payload,
                 )
             except httpx2.TimeoutException as exc:
                 raise RestError(
@@ -332,7 +341,7 @@ class Session:
             if response.status_code == 401 and self.source.auth == RestAuth.OAUTH2 and attempt == 1:  # noqa: PLR2004
                 continue
             break
-        if response.status_code >= 400:  # noqa: PLR2004
+        if check and response.status_code >= 400:  # noqa: PLR2004
             raise _error(response)
         return response
 

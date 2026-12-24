@@ -20,8 +20,8 @@ E2E_BASE_URL=http://localhost:8080 npm test
 servidor de correo del stack de pruebas (`deploy/tests/compose.e2e.yaml`); su API se indica con
 `E2E_MAILPIT_URL` (por defecto `http://localhost:18025`). El mismo test entrega en la carpeta de
 red del servicio `samba` (recurso `envios`, usuario `envios`) y en el servidor SFTP del servicio
-`sftp` (carpeta `subidas`, aceptando su huella desde el formulario), y comprueba las rutas en el
-historial.
+`sftp` (carpeta `subidas`, aceptando su huella desde el formulario), comprueba las rutas en el
+historial y reenvía una entrega.
 
 Convenciones:
 

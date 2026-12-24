@@ -327,6 +327,7 @@ y requieren reiniciar.
    docker compose run --rm api diag             # todo; -v para ver todos los pasos
    docker compose run --rm api diag --only ldap --ldap-user ana --ask-password
    docker compose run --rm api diag --only database redis processes
+   docker compose run --rm api diag --only sources targets   # fuentes y destinos de los envíos
    docker compose run --rm api diag --json      # para monitorización
    ```
 

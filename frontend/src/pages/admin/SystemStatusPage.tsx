@@ -29,7 +29,7 @@ const LOOK: Record<SystemSection['status'], { color: string; icon: Icon }> = {
   failed: { color: 'red', icon: IconX },
   skipped: { color: 'gray', icon: IconMinus },
 }
-const GROUPS: SystemSection['group'][] = ['app', 'integrations', 'sources']
+const GROUPS: SystemSection['group'][] = ['app', 'integrations', 'sources', 'targets']
 
 /** Resumen de un apartado: el primer paso con problemas o «Correcto». */
 function summary(section: SystemSection, ok: string): string {

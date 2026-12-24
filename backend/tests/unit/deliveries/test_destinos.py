@@ -91,7 +91,7 @@ def test_destino_smb_normalizado() -> None:
     assert opciones == {"port": 445, "encrypt": False}
     with pytest.raises(ValueError, match="Opciones no válidas"):
         check_target(DeliveryKind.SMB, r"\\nas\datos", {"puerto": 1})
-    with pytest.raises(ValueError, match="aún no está disponible"):
+    with pytest.raises(ValueError, match="no es un tipo de destino"):
         check_target(DeliveryKind.EMAIL, "x", {})
 
 
@@ -185,8 +185,8 @@ def test_opciones_de_ftp_y_sftp() -> None:
 
 def test_clave_ssh_solo_en_sftp() -> None:
     clave = DbCredential(name="Clave", kind=CredentialKind.SSH_KEY, username="u")
-    check_credential(DeliveryKind.SFTP, clave)
+    check_credential(DeliveryKind.SFTP, clave, {})
     for tipo in (DeliveryKind.SMB, DeliveryKind.FTP):
         with pytest.raises(ValueError, match="solo sirve para destinos SFTP"):
-            check_credential(tipo, clave)
-    check_credential(DeliveryKind.SMB, DbCredential(name="C", kind=CredentialKind.PASSWORD))
+            check_credential(tipo, clave, {})
+    check_credential(DeliveryKind.SMB, DbCredential(name="C", kind=CredentialKind.PASSWORD), {})

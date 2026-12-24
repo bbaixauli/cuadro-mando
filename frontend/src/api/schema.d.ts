@@ -993,7 +993,7 @@ export interface paths {
         put?: never;
         /**
          * Probar un destino sin guardarlo
-         * @description Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint.
+         * @description Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint. En REST no se envían datos: DNS, TCP, TLS, el token OAuth2 y un GET a test_path, si lo hay.
          */
         post: operations["try_unsaved_target_api_v1_delivery_targets_test_post"];
         delete?: never;
@@ -1031,7 +1031,7 @@ export interface paths {
         put?: never;
         /**
          * Probar un destino
-         * @description Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint.
+         * @description Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint. En REST no se envían datos: DNS, TCP, TLS, el token OAuth2 y un GET a test_path, si lo hay.
          */
         post: operations["try_saved_target_api_v1_delivery_targets__target_id__test_post"];
         delete?: never;
@@ -1663,6 +1663,26 @@ export interface paths {
          * @description Borra el fichero: el enlace del correo deja de funcionar (responde 410).
          */
         delete: operations["revoke_link_api_v1_queries__query_id__deliveries_runs__run_id__link_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/queries/{query_id}/deliveries/runs/{run_id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reenviar una entrega
+         * @description Repite la entrega con el mismo resultado (el de la ejecución planificada) y la configuración actual del envío. Crea una entrega nueva «en cola»; la original no cambia. 409 si la entrega aún está en curso o el resultado ya no existe.
+         */
+        post: operations["resend_run_api_v1_queries__query_id__deliveries_runs__run_id__resend_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3903,7 +3923,7 @@ export interface components {
          * Group
          * @enum {string}
          */
-        Group: "app" | "integrations" | "sources";
+        Group: "app" | "integrations" | "sources" | "targets";
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -5712,18 +5732,21 @@ export interface components {
             name: string;
             /** Description */
             description?: string | null;
-            /** @description «smb» (carpeta de red), «ftp» o «sftp». */
+            /** @description «smb» (carpeta de red), «ftp», «sftp» o «rest» (servicio web). */
             kind: components["schemas"]["DeliveryKind"];
             /**
              * Address
-             * @description Carpeta de red: \\servidor\recurso[\carpeta]; FTP: ftp://servidor[:puerto]/carpeta; SFTP: sftp://servidor[:puerto]/carpeta.
+             * @description Carpeta de red: \\servidor\recurso[\carpeta]; FTP: ftp://servidor[:puerto]/carpeta; SFTP: sftp://servidor[:puerto]/carpeta; REST: la URL a la que se envía (http:// o https://).
              */
             address: string;
-            /** Credential Id */
-            credential_id: number;
+            /**
+             * Credential Id
+             * @description Obligatoria salvo en REST sin autenticación.
+             */
+            credential_id?: number | null;
             /**
              * Options
-             * @description Carpeta de red: port y encrypt. FTP: tls, tls_verify, ca_pem y passive. SFTP: host_key (huella SHA256:… aceptada; sin ella no se entrega).
+             * @description Carpeta de red: port y encrypt. FTP: tls, tls_verify, ca_pem y passive. SFTP: host_key (huella SHA256:… aceptada; sin ella no se entrega). REST: method, body (multipart o file), field_name, auth (none, basic, bearer, api_key u oauth2), api_key_name, api_key_in, token_url, scope, headers, proxy, tls_verify, ca_pem, test_path y timeout_seconds.
              */
             options?: {
                 [key: string]: unknown;
@@ -5793,7 +5816,7 @@ export interface components {
             /** Address */
             address: string;
             /** Credential Id */
-            credential_id: number;
+            credential_id?: number | null;
             /** Options */
             options?: {
                 [key: string]: unknown;
@@ -14564,6 +14587,92 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resend_run_api_v1_queries__query_id__deliveries_runs__run_id__resend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: number;
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryRunOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

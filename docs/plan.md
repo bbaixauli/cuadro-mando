@@ -28,9 +28,9 @@ A diciembre de 2026:
   por SID (#90), diagnóstico de integraciones externas (#92), ejecución con parámetros desde la
   cabecera de la consulta (#95), documentación (#87) y volumen de datasets del planificador
   (#105).
-- **En curso**: envío de los resultados a otros sistemas (#100: correo, carpeta de red, FTP/SFTP
-  y REST; [plan](plan-envios.md)). Fases 1 (base y correo), 2 (destinos y carpetas de red) y 3
-  (FTP y SFTP) hechas.
+- **#100 hecha**: envío de los resultados planificados a otros sistemas (correo, carpeta de red,
+  FTP/SFTP y REST, con historial, reenvío y destinos en *Estado del sistema*;
+  [plan](plan-envios.md)).
 - **#98 hecha**: configuración desde la administración ([plan](plan-administracion.md)):
   políticas, límites, LDAP y LLM editables en *Administración → Configuración*, sin reiniciar, con
   secretos cifrados, pruebas con los valores del formulario y modelos del servidor LLM.

@@ -5761,7 +5761,7 @@
           "envíos"
         ],
         "summary": "Probar un destino sin guardarlo",
-        "description": "Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint.",
+        "description": "Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint. En REST no se envían datos: DNS, TCP, TLS, el token OAuth2 y un GET a test_path, si lo hay.",
         "operationId": "try_unsaved_target_api_v1_delivery_targets_test_post",
         "requestBody": {
           "content": {
@@ -6038,7 +6038,7 @@
           "envíos"
         ],
         "summary": "Probar un destino",
-        "description": "Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint.",
+        "description": "Por pasos: DNS, conexión, TLS o huella SSH, inicio de sesión y escritura de un fichero de prueba, que se borra. En SFTP, el paso «host_key» lleva la huella en detail.fingerprint. En REST no se envían datos: DNS, TCP, TLS, el token OAuth2 y un GET a test_path, si lo hay.",
         "operationId": "try_saved_target_api_v1_delivery_targets__target_id__test_post",
         "parameters": [
           {
@@ -10785,6 +10785,118 @@
               }
             },
             "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/queries/{query_id}/deliveries/runs/{run_id}/resend": {
+      "post": {
+        "tags": [
+          "envíos"
+        ],
+        "summary": "Reenviar una entrega",
+        "description": "Repite la entrega con el mismo resultado (el de la ejecución planificada) y la configuración actual del envío. Crea una entrega nueva «en cola»; la original no cambia. 409 si la entrega aún está en curso o el resultado ya no existe.",
+        "operationId": "resend_run_api_v1_queries__query_id__deliveries_runs__run_id__resend_post",
+        "parameters": [
+          {
+            "name": "query_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Query Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryRunOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         }
       }
@@ -18522,7 +18634,8 @@
         "enum": [
           "app",
           "integrations",
-          "sources"
+          "sources",
+          "targets"
         ],
         "title": "Group"
       },
@@ -23415,24 +23528,32 @@
           },
           "kind": {
             "$ref": "#/components/schemas/DeliveryKind",
-            "description": "«smb» (carpeta de red), «ftp» o «sftp»."
+            "description": "«smb» (carpeta de red), «ftp», «sftp» o «rest» (servicio web)."
           },
           "address": {
             "type": "string",
             "maxLength": 2000,
             "minLength": 1,
             "title": "Address",
-            "description": "Carpeta de red: \\\\servidor\\recurso[\\carpeta]; FTP: ftp://servidor[:puerto]/carpeta; SFTP: sftp://servidor[:puerto]/carpeta."
+            "description": "Carpeta de red: \\\\servidor\\recurso[\\carpeta]; FTP: ftp://servidor[:puerto]/carpeta; SFTP: sftp://servidor[:puerto]/carpeta; REST: la URL a la que se envía (http:// o https://)."
           },
           "credential_id": {
-            "type": "integer",
-            "title": "Credential Id"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Id",
+            "description": "Obligatoria salvo en REST sin autenticación."
           },
           "options": {
             "additionalProperties": true,
             "type": "object",
             "title": "Options",
-            "description": "Carpeta de red: port y encrypt. FTP: tls, tls_verify, ca_pem y passive. SFTP: host_key (huella SHA256:… aceptada; sin ella no se entrega)."
+            "description": "Carpeta de red: port y encrypt. FTP: tls, tls_verify, ca_pem y passive. SFTP: host_key (huella SHA256:… aceptada; sin ella no se entrega). REST: method, body (multipart o file), field_name, auth (none, basic, bearer, api_key u oauth2), api_key_name, api_key_in, token_url, scope, headers, proxy, tls_verify, ca_pem, test_path y timeout_seconds."
           },
           "is_active": {
             "type": "boolean",
@@ -23444,8 +23565,7 @@
         "required": [
           "name",
           "kind",
-          "address",
-          "credential_id"
+          "address"
         ],
         "title": "TargetIn"
       },
@@ -23605,7 +23725,14 @@
             "title": "Address"
           },
           "credential_id": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Credential Id"
           },
           "options": {
@@ -23617,8 +23744,7 @@
         "type": "object",
         "required": [
           "kind",
-          "address",
-          "credential_id"
+          "address"
         ],
         "title": "TargetTest"
       },
