@@ -8,7 +8,7 @@ cambia nada de la aplicación. La issue pide:
    favoritos, para lo que hace falta poder marcar favoritos.
 3. Para algunos roles, un resumen de las consultas planificadas ejecutadas.
 
-**Progreso**: pendiente de decidir las preguntas del final.
+**Progreso**: decidido (ver [Decisiones](#decisiones)); fases 1 a 3 pendientes.
 
 ## Estado actual
 
@@ -38,52 +38,55 @@ La página de inicio pasa a ser un **resumen personal**. Cada apartado solo apar
 que mostrar o si el usuario puede actuar sobre él.
 
 ```
-┌───────────────────────────────────────────────────────────────────────┐
-│ Hola, Ana                                [+ Nueva consulta] [+ Nuevo cuadro] │
-├───────────────────────────────────────────────────────────────────────┤
-│ ★ Favoritos                                                           │
-│  [Cuadro] Ventas mensuales   [Cuadro] Padrón   [Consulta] Recibos…     │
-├─────────────────────────────────┬─────────────────────────────────────┤
-│ Cuadros más usados (90 días)    │ Consultas más usadas (90 días)      │
-│  Ventas mensuales   23 veces    │  Recibos pendientes   12 veces      │
-│  Padrón             9 veces     │  Altas del mes         4 veces      │
-├─────────────────────────────────┴─────────────────────────────────────┤
-│ Consultas planificadas                         2 con errores (7 días) │
-│  Recibos pendientes  ✖ Error · hoy 06:00 · próxima mañana 06:00       │
-│  Padrón semanal      ✔ 1.234 filas · lunes 07:00 · 2 envíos ✔         │
-├───────────────────────────────────────────────────────────────────────┤
-│ Sistema (solo administración)  ✔ BBDD ✔ Redis ✔ Workers ✔ Planificador│
-│                                                  → Estado del sistema │
-└───────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────┐
+│ Hola, Ana                              [+ Nueva consulta] [+ Nuevo cuadro] │
+│ Texto de bienvenida de la organización (Apariencia), con sus enlaces       │
+├──────────────────────────────────────────────────────────────────────────┤
+│ Destacados                                                               │
+│  [Cuadro] Cuadro de la Dirección   [Cuadro] Padrón                       │
+├──────────────────────────────────────────────────────────────────────────┤
+│ ★ Favoritos                                                              │
+│  [Cuadro] Ventas mensuales  [Consulta] Recibos…  [Tabla] Calles          │
+├──────────────────────────────────────────────────────────────────────────┤
+│ Usados recientemente                                                     │
+│  [Cuadro] Ventas mensuales        hoy 09:12                              │
+│  [Consulta] Recibos pendientes    ayer 17:40                             │
+├──────────────────────────────────────────────────────────────────────────┤
+│ Consultas planificadas                          2 con errores (7 días)   │
+│  Recibos pendientes  ✖ Error · hoy 06:00 · próxima mañana 06:00          │
+│  Padrón semanal      ✔ 1.234 filas · lunes 07:00 · 2 envíos ✔            │
+├──────────────────────────────────────────────────────────────────────────┤
+│ Sistema  ✔ BBDD  ✔ Redis  ✔ Workers  ✔ Planificador   → Estado del sistema │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Favoritos
 
-- **Una estrella** en los listados de *Cuadros de mando* y *Consultas* y en la cabecera de cada
-  cuadro y de cada consulta. Cada usuario tiene los suyos; no hace falta ningún permiso, solo poder
-  ver el objeto.
-- **En la página de inicio**, los favoritos en tarjetas, primero los cuadros. Los listados
-  añaden un filtro *Solo favoritos*.
+- **De cuatro tipos de objeto**: cuadros de mando, consultas, tablas internas y datos combinados.
+- **Una estrella** en los listados de *Cuadros de mando*, *Consultas*, *Tablas* y *Datos
+  combinados* y en la cabecera de cada objeto. Cada usuario tiene los suyos; no hace falta ningún
+  permiso, solo poder ver el objeto.
+- **En la página de inicio**, los favoritos en tarjetas, agrupados por tipo (primero los cuadros).
+  Los listados añaden un filtro *Solo favoritos*.
 - **Datos**: una tabla nueva `user_favorite` (usuario, tipo de objeto, id, fecha), única por usuario
-  y objeto. Al borrar un cuadro o una consulta se borran sus favoritos, como sus permisos. Si un
-  usuario deja de poder ver un objeto, no se le muestra (se filtra con `accessible_object_ids`),
-  pero la marca se conserva por si recupera el acceso.
+  y objeto. Al borrar un objeto se borran sus favoritos, como sus permisos. Si un usuario deja de
+  poder verlo, no se le muestra (se filtra con `accessible_object_ids`), pero la marca se conserva
+  por si recupera el acceso.
 - **API**: `GET /api/v1/favorites`, `PUT` y `DELETE /api/v1/favorites/{tipo}/{id}`. Los listados
   devuelven `favorite: true/false` en cada elemento.
 - No se audita: es una preferencia personal, como el idioma.
 
-### Más usados
+### Usados recientemente
 
-- Se calculan **desde la auditoría** del propio usuario: aperturas de cada cuadro, y ejecuciones,
-  vistas previas y descargas de cada consulta (las descargas se apuntan en su dataset), en los
-  **últimos 90 días**. Se muestran los 6 con más
-  usos que el usuario aún puede ver, con el número de veces y la última.
-- Sin tablas nuevas ni contadores que mantener. La consulta usa el índice
-  `(user_id, occurred_at)`.
-- Si la auditoría se conserva menos de 90 días, se usa lo que haya. Un usuario nuevo ve en su
-  lugar los cuadros publicados más recientes que puede ver, para no empezar con la página vacía.
-- **API**: `GET /api/v1/me/home` devuelve en una sola llamada todo lo que necesita la página:
-  favoritos, más usados, planificadas y, si procede, el estado.
+- Los **últimos 8 objetos distintos** que ha usado el usuario, del más reciente al más antiguo, con
+  la fecha del último uso y sin contar veces.
+- Se calculan **desde la auditoría** del propio usuario, sin tablas nuevas ni contadores: aperturas
+  de cuadros (`dashboard.view`), ejecuciones y vistas previas de consultas (`query.run`,
+  `query.preview`) y descargas de datasets (`dataset.download`), que se atribuyen a su consulta,
+  tabla o dato combinado. La consulta usa el índice `(user_id, occurred_at)` y mira solo los
+  últimos 90 días, para que sea rápida aunque la auditoría sea grande.
+- Solo los objetos que el usuario aún puede ver. Un usuario sin actividad ve en su lugar los
+  cuadros publicados más recientes que puede ver, para no empezar con la página vacía.
 
 ### Consultas planificadas
 
@@ -98,53 +101,86 @@ que mostrar o si el usuario puede actuar sobre él.
 
 ### Estado del sistema
 
-- Desaparece para quien no administra.
-- Con *Gestionar conexiones* queda una línea compacta: BBDD interna, Redis, workers y planificador,
-  con un enlace a *Estado del sistema*. Son las mismas comprobaciones ligeras de
-  `/health/ready` más los latidos de los procesos, sin probar conexiones ni destinos, para que
-  la página cargue rápido.
+- **Permiso nuevo** `system.status` (*Ver el estado del sistema en el inicio*). Quien lo tiene ve
+  una línea compacta: BBDD interna, Redis, workers y planificador. Son las comprobaciones ligeras
+  de `/health/ready` más los latidos de los procesos (`jobs/heartbeat.py`), sin probar conexiones
+  ni destinos, para que la página cargue rápido.
+- Quien además tiene *Gestionar conexiones* ve el enlace a *Estado del sistema*, que no cambia.
+- Sin el permiso, el apartado no aparece. La migración no concede el permiso a ningún rol: el
+  superusuario lo tiene siempre y lo asigna a quien haga falta.
+
+### Destacados
+
+- **Quién los elige**: quien tiene *Configurar la apariencia*, en *Administración → Apariencia*,
+  en una pestaña nueva *Página de inicio*.
+- **Qué**: cuadros, consultas, tablas o datos combinados (los mismos tipos que los favoritos), cada
+  uno **para todos o para uno o varios roles**, en el orden que se elija.
+- **Quién los ve**: quien tenga alguno de esos roles (o todos, si es para todos) y además pueda ver
+  el objeto. Destacar no concede permisos: si alguien no puede verlo, no le aparece. Al guardar, la
+  pantalla avisa si algún rol elegido no tiene permiso para ver el objeto.
+- **Datos**: una tabla nueva `home_featured` (tipo de objeto, id, rol o vacío para todos,
+  posición). Al borrar el objeto o el rol se borran sus filas.
+- **Auditoría**: los cambios se auditan como el resto de la apariencia (`appearance.update`).
+
+### Texto de bienvenida
+
+- En la misma pestaña *Página de inicio* de *Apariencia*: un **texto** (hasta 2.000 caracteres,
+  con saltos de párrafo; sin HTML) y hasta **6 enlaces** (texto y URL, con las mismas reglas que
+  los enlaces del pie).
+- Se muestra bajo el saludo, a todos los usuarios. Vacío, no aparece nada.
+- Se guarda con la apariencia, pero **no sale en la apariencia pública** (la que lee la pantalla
+  de acceso sin sesión): solo en `GET /api/v1/me/home`, por si incluye información interna.
+- Se exporta e importa con el resto de la apariencia.
 
 ### Otros cambios
 
 - **Saludo con el nombre** del usuario, y accesos para crear una consulta o un cuadro si tiene el
   permiso.
 - **La versión se quita** de la página de inicio: ya está en el pie.
+- **API**: `GET /api/v1/me/home` devuelve en una sola llamada todo lo que necesita la página:
+  bienvenida, destacados, favoritos, usados recientemente, planificadas y, si procede, el estado.
 - Todo en el mismo estilo de la aplicación, con la apariencia de #96, y accesible: cada apartado con
   su encabezado, tablas con título y estrellas como botones con nombre («Añadir a favoritos:
   Ventas mensuales»).
 
 ## Pruebas
 
-- **Backend**: favoritos (alta, baja, unicidad, borrado en cascada, objetos que ya no se pueden
-  ver); más usados con eventos de auditoría de varios usuarios y fechas; planificadas solo de las
-  consultas que se pueden editar; estado solo con *Gestionar conexiones*. En PostgreSQL y Oracle
-  (la migración nueva).
+- **Backend**:
+  - favoritos de los cuatro tipos (alta, baja, unicidad, borrado en cascada, objetos que ya no se
+    pueden ver);
+  - usados recientemente con eventos de auditoría de varios usuarios, tipos y fechas, y descargas
+    atribuidas a su objeto;
+  - planificadas solo de las consultas que se pueden editar;
+  - estado solo con `system.status`;
+  - destacados por rol y para todos, filtrados por lo que el usuario puede ver;
+  - el texto de bienvenida fuera de la apariencia pública.
+
+  En PostgreSQL y Oracle (las migraciones nuevas).
 - **Frontend**: la página con cada combinación de apartados (usuario nuevo, con favoritos, con
-  planificadas, administración); la estrella en listados y cabeceras.
-- **E2E**: marcar un cuadro como favorito y verlo en la página de inicio; la página de inicio de un
-  usuario sin permisos de administración no muestra el estado. Con axe y una captura nueva para el
-  manual.
+  planificadas, con destacados y bienvenida, con el estado); la estrella en listados y cabeceras; la
+  pestaña *Página de inicio* de *Apariencia*.
+- **E2E**: marcar un cuadro como favorito y verlo en la página de inicio; destacar un cuadro para un
+  rol y verlo con un usuario de ese rol; la página de inicio de un usuario sin `system.status` no
+  muestra el estado. Con axe y capturas nuevas para los manuales.
 
 ## Fases
 
-1. **Favoritos**: tabla, API, estrella en listados y cabeceras, filtro *Solo favoritos*.
-2. **Página de inicio**: `GET /api/v1/me/home` (favoritos, más usados, planificadas y estado) y la
-   página nueva. Manual de usuario y de administración. Cierra #121.
-
-## Preguntas
-
-1. **Estado para la administración**: ¿la línea compacta (BBDD, Redis, workers, planificador)
-   solo con *Gestionar conexiones*, o quitarlo del todo y dejar solo *Estado del sistema*?
-2. **Favoritos de qué**: ¿solo cuadros y consultas, o también tablas internas y datos combinados?
-3. **Más usados**: ¿desde la auditoría de los últimos 90 días, o mejor *usados recientemente* (los
-   últimos abiertos, sin contar veces)?
-4. **Planificadas**: ¿cada uno las que puede editar, o hace falta un permiso para verlas todas (por
-   ejemplo, para quien supervisa los procesos)?
-5. **Destacados**: ¿hace falta que la administración pueda destacar cuadros para todos o para un rol
-   (por ejemplo, el cuadro de la Dirección), además de los favoritos de cada uno?
-6. **Texto de bienvenida**: ¿configurable en *Apariencia* (por ejemplo, avisos o enlaces de la
-   organización), o basta con el saludo?
+1. **Favoritos**: tabla, API, estrella en los cuatro listados y en las cabeceras, filtro *Solo
+   favoritos*. Manual de usuario.
+2. **Página de inicio**: permiso `system.status`, `GET /api/v1/me/home` (favoritos, usados
+   recientemente, planificadas y estado) y la página nueva. Manuales de usuario y de
+   administración.
+3. **Destacados y bienvenida**: tabla `home_featured`, pestaña *Página de inicio* en *Apariencia* y
+   los dos apartados en la página de inicio. Manual de administración. Cierra #121.
 
 ## Decisiones
 
-Pendientes.
+Respuestas del 24 de diciembre de 2026 a las preguntas del análisis:
+
+1. **Estado para la administración**: línea compacta, pero con un **permiso nuevo**
+   (`system.status`) en lugar de *Gestionar conexiones*.
+2. **Favoritos**: también de **tablas internas y datos combinados**, además de cuadros y consultas.
+3. **Más usados**: mejor **usados recientemente** (últimos usados, sin contar veces).
+4. **Planificadas**: cada uno las que **puede editar**.
+5. **Destacados**: sí, la administración puede **destacar objetos para todos o para un rol**.
+6. **Texto de bienvenida**: sí, **configurable** en *Apariencia*.
