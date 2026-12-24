@@ -74,12 +74,17 @@ export function useDownloadDataset() {
     mutationFn: async ({
       datasetId,
       body,
+      snapshotId = null,
     }: {
       datasetId: number
       body: ExportRequest
+      snapshotId?: number | null
     }): Promise<DownloadResult> => {
       const { data, response } = await api.POST('/api/v1/datasets/{dataset_id}/export', {
-        params: { path: { dataset_id: datasetId } },
+        params: {
+          path: { dataset_id: datasetId },
+          query: snapshotId === null ? {} : { snapshot_id: snapshotId },
+        },
         body,
         parseAs: 'blob',
       })
@@ -99,13 +104,21 @@ export function useDownloadDataset() {
 }
 
 /** Primeras filas del último snapshot de un dataset. */
-export function useDatasetRows(datasetId: number | null, body: DatasetQueryInput) {
+/** Filas de un dataset: del último snapshot o, con ``snapshotId``, de uno anterior. */
+export function useDatasetRows(
+  datasetId: number | null,
+  body: DatasetQueryInput,
+  snapshotId: number | null = null,
+) {
   return useQuery({
-    queryKey: ['datasets', datasetId, 'rows', body],
+    queryKey: ['datasets', datasetId, 'rows', body, snapshotId],
     queryFn: async () =>
       unwrap(
         await api.POST('/api/v1/datasets/{dataset_id}/query', {
-          params: { path: { dataset_id: datasetId! } },
+          params: {
+            path: { dataset_id: datasetId! },
+            query: snapshotId === null ? {} : { snapshot_id: snapshotId },
+          },
           body: body as DatasetQuery,
         }),
       ),

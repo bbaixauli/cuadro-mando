@@ -871,6 +871,13 @@ export const es = {
     aggregatedOnly:
       'Solo puedes ver estos datos agregados ({{columns}}): úsalos desde un cuadro de mando o descárgalos agrupados por la API.',
     snapshot: 'Datos del {{date}} · {{rows}} filas.',
+    history: {
+      label: 'Resultado',
+      latest: 'Último: {{date}}',
+      option: '{{date}} · {{rows}} filas · {{reasons}}',
+      viewing:
+        'Estás viendo un resultado anterior. Los cuadros de mando y el análisis usan siempre el último.',
+    },
     showing_one: 'Se muestra {{count}}.',
     showing_other: 'Se muestran las {{count}} primeras.',
     dataTable: 'Datos',

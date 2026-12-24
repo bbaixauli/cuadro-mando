@@ -195,4 +195,57 @@ describe('datos y descargas', () => {
     )
     expect(within(tabla).getByText('250.000')).toBeInTheDocument()
   })
+
+  it('permite ver y descargar un resultado anterior de los que se conservan', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const snap = (id: number, started_at: string, retention: string[], row_count: number) => ({
+      id,
+      status: 'success',
+      started_at,
+      finished_at: started_at,
+      duration_ms: 100,
+      row_count,
+      size_bytes: 10,
+      truncated: false,
+      sql_hash: null,
+      parameters: null,
+      query_version: 1,
+      trigger: 'schedule',
+      triggered_by: null,
+      attempt: 1,
+      error: null,
+      retention,
+    })
+    const requests = mockFetch(
+      api({
+        'GET /api/v1/datasets/11/snapshots': () =>
+          jsonResponse([
+            snap(5, '2026-12-01T06:00:00Z', ['last', 'daily'], 250),
+            snap(3, '2026-11-30T06:00:00Z', ['monthly'], 240),
+          ]),
+        'POST /api/v1/datasets/11/export': () =>
+          new Response('{}', {
+            status: 200,
+            headers: { 'Content-Disposition': 'attachment; filename="ventas.json"' },
+          }),
+      }),
+    )
+    renderApp({ path: '/consultas/7' })
+    await openTab()
+
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Resultado' }))
+    await userEvent.click(await screen.findByRole('option', { name: /240 filas · Mensual/ }))
+
+    expect(await screen.findByText(/Estás viendo un resultado anterior/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(requests.some((r) => r.url.includes('/datasets/11/query?snapshot_id=3'))).toBe(true),
+    )
+    // El análisis con el LLM no se ofrece sobre resultados anteriores.
+    expect(screen.queryByRole('button', { name: /Analizar/ })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Descargar' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'JSON' }))
+    await waitFor(() => expect(click).toHaveBeenCalled())
+    expect(requests.some((r) => r.url.endsWith('/datasets/11/export?snapshot_id=3'))).toBe(true)
+  })
 })

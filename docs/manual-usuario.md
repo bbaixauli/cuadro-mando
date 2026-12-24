@@ -125,7 +125,10 @@ planificación no crea versión.
 
 ### Datos y seguridad
 
-- La pestaña **Datos** muestra las primeras filas del último resultado y permite descargarlo.
+- La pestaña **Datos** muestra las primeras filas del último resultado y permite descargarlo. Si
+  se conservan resultados anteriores (ver *Retención de resultados*), el selector *Resultado*
+  permite ver y descargar uno de ellos, por ejemplo el cierre del mes pasado. Los cuadros de mando
+  muestran siempre el último.
 - La pestaña **Seguridad** (para quien edita) limita qué filas ve cada usuario y si los datos
   pueden enviarse al LLM. Ver
   [Seguridad de los datos](manual-administracion.md#seguridad-de-los-datos).

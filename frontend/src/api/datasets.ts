@@ -27,3 +27,19 @@ export function useDataset(datasetId: number | null, enabled = true) {
     enabled: enabled && datasetId !== null,
   })
 }
+
+export type DatasetSnapshot = components['schemas']['SnapshotOut']
+
+/** Snapshots de un dataset, los más recientes primero (también los fallidos). */
+export function useDatasetSnapshots(datasetId: number | null) {
+  return useQuery({
+    queryKey: ['datasets', 'snapshots', datasetId],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/datasets/{dataset_id}/snapshots', {
+          params: { path: { dataset_id: datasetId! }, query: { limit: 200 } },
+        }),
+      ),
+    enabled: datasetId !== null,
+  })
+}

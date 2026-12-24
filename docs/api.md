@@ -59,6 +59,7 @@ curl -H "Authorization: Bearer $TOKEN" -o resumen.xlsx \
 | `sort` | `-importe,provincia` (`-`, descendente) |
 | `limit` y `offset` | Paginación |
 | `csv_delimiter` | `comma`, `semicolon`, `tab` |
+| `snapshot_id` | Un resultado anterior de los que se conservan (sin él, el último) |
 
 Operadores de `filter`: `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `in`, `not_in`, `between`, `contains`,
 `starts_with`, `is_null` y `not_null`. Agregaciones: `count`, `count_distinct`, `sum`, `avg`, `min`
@@ -70,6 +71,19 @@ y `max`.
   precisión.
 - Para consultas complejas, `POST` a la misma ruta con la consulta en JSON (la misma estructura que
   `POST /api/v1/datasets/{id}/query`, más `format` y `csv_delimiter`).
+
+**Resultados anteriores**: si la consulta conserva resultados pasados (ver la [retención de
+resultados](manual-administracion.md#retención-de-resultados)), `GET /api/v1/datasets/{id}/snapshots`
+los lista, con su fecha (`started_at`), filas y por qué se conservan (`retention`). Para descargar
+uno, pasa su `id` en `snapshot_id`:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$CM/api/v1/datasets/12/snapshots"
+curl -H "Authorization: Bearer $TOKEN" -o cierre-noviembre.csv \
+  "$CM/api/v1/datasets/12/data?snapshot_id=345"
+```
+
+Si el resultado ya no se conserva, la respuesta es 404.
 
 **Desde Excel o Power BI**: *Obtener datos → Desde la web*, con la URL de `…/data?format=csv` y la
 cabecera `Authorization: Bearer …` en las opciones avanzadas.

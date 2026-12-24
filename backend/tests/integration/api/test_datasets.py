@@ -290,3 +290,44 @@ def test_retencion_abuelo_padre_hijo_por_consulta(
 
     invalida = autor.patch(url, json={"retention": {"last": 0}})
     assert invalida.status_code == 422
+
+
+def test_consulta_y_descarga_de_snapshots_historicos(
+    app: FastAPI, migrated_engine: Engine, autor: TestClient, consulta: dict[str, Any]
+) -> None:
+    antiguo = _materialize(app, migrated_engine, consulta["id"], {"minimo": "30"})
+    actual = _materialize(app, migrated_engine, consulta["id"], {"minimo": "0"})
+    dataset_id = _dataset_id(autor, consulta["id"])
+    url = f"/api/v1/datasets/{dataset_id}"
+
+    def total(**params: Any) -> Any:
+        r = autor.post(f"{url}/query", params=params, json={"with_total": True, "limit": 1})
+        return r.json()["total"] if r.status_code == 200 else r.status_code
+
+    assert total() == 300
+    assert total(snapshot_id=antiguo.id) == 281
+    resultado = autor.post(f"{url}/query", params={"snapshot_id": antiguo.id}, json={})
+    assert resultado.json()["snapshot_id"] == antiguo.id
+    assert resultado.json()["columns"][2]["label"] == "Importe"
+
+    descarga = autor.get(f"{url}/data", params={"snapshot_id": antiguo.id, "format": "csv"})
+    assert descarga.status_code == 200, descarga.text
+    assert descarga.headers["x-row-count"] == "281"
+    exportacion = autor.post(
+        f"{url}/export", params={"snapshot_id": antiguo.id}, json={"format": "json"}
+    )
+    assert exportacion.status_code == 200, exportacion.text
+    assert len(exportacion.json()) == 281
+    post = autor.post(f"{url}/data", params={"snapshot_id": actual.id}, json={"format": "json"})
+    assert len(post.json()) == 300
+
+    # Un snapshot fallido, inexistente o de otro dataset no se sirve.
+    with Session(migrated_engine) as db, db.begin():
+        db.get_one(SavedQuery, consulta["id"]).sql_text = "SELECT * FROM datasets_src.no_existe"
+    fallido = _materialize(app, migrated_engine, consulta["id"])
+    assert fallido.status == SnapshotStatus.FAILED
+    assert total(snapshot_id=fallido.id) == 404
+    assert total(snapshot_id=999_999) == 404
+    error = autor.get(f"{url}/data", params={"snapshot_id": 999_999})
+    assert error.status_code == 404
+    assert error.json()["error"]["message"] == "El resultado no existe o ya no se conserva"

@@ -14,11 +14,13 @@ interface Props {
   datasetId: number
   /** Filtros, agrupación y orden actuales: se exporta lo mismo que se ve (sin paginar). */
   query?: DatasetQueryInput
+  /** Snapshot anterior que se descarga (sin él, el último). */
+  snapshotId?: number | null
   disabled?: boolean
 }
 
 /** Menú «Descargar» de un dataset en CSV, Excel o JSON. */
-export function DownloadMenu({ datasetId, query = {}, disabled }: Props) {
+export function DownloadMenu({ datasetId, query = {}, snapshotId = null, disabled }: Props) {
   const { t } = useTranslation()
   const download = useDownloadDataset()
 
@@ -27,6 +29,7 @@ export function DownloadMenu({ datasetId, query = {}, disabled }: Props) {
       {
         datasetId,
         body: { ...query, format, csv_delimiter: csvDelimiter } as ExportRequest,
+        snapshotId,
       },
       {
         onSuccess: (result) =>

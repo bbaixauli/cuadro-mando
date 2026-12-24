@@ -1003,7 +1003,7 @@ export interface paths {
         put?: never;
         /**
          * Consultar los datos de un dataset
-         * @description Filtros, agrupación, agregaciones, orden y paginación sobre el último snapshot. Todos los valores se enlazan como parámetros.
+         * @description Filtros, agrupación, agregaciones, orden y paginación sobre el último snapshot (o el indicado en `snapshot_id`). Todos los valores se enlazan como parámetros.
          */
         post: operations["query_dataset_api_v1_datasets__dataset_id__query_post"];
         delete?: never;
@@ -9519,7 +9519,10 @@ export interface operations {
     };
     query_dataset_api_v1_datasets__dataset_id__query_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último. */
+                snapshot_id?: number | null;
+            };
             header?: never;
             path: {
                 dataset_id: number;
@@ -9608,7 +9611,10 @@ export interface operations {
     };
     export_dataset_api_v1_datasets__dataset_id__export_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último. */
+                snapshot_id?: number | null;
+            };
             header?: never;
             path: {
                 dataset_id: number;
@@ -9715,6 +9721,8 @@ export interface operations {
                 offset?: number;
                 /** @description Separador del CSV. */
                 csv_delimiter?: "comma" | "semicolon" | "tab";
+                /** @description Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último. */
+                snapshot_id?: number | null;
             };
             header?: never;
             path: {
@@ -9806,7 +9814,10 @@ export interface operations {
     };
     post_dataset_data_api_v1_datasets__dataset_id__data_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Snapshot que se lee (uno correcto de los que se conservan, ver `GET /datasets/{id}/snapshots`). Sin él, el último. */
+                snapshot_id?: number | null;
+            };
             header?: never;
             path: {
                 dataset_id: number;
