@@ -10,7 +10,8 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -22,6 +23,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cuadro_mando.config import DatasetsSettings
+from cuadro_mando.connections import RestPool
+from cuadro_mando.connectors import rest
 from cuadro_mando.connectors.errors import SourceError
 from cuadro_mando.connectors.pool import ConnectionPool
 from cuadro_mando.connectors.query import QueryLimits, QueryStream, execute
@@ -281,10 +284,24 @@ def queue_snapshot(
     return snapshot
 
 
+@contextmanager
+def _open_stream(
+    pool: ConnectionPool | RestPool, sql: str, values: Mapping[str, Any], limits: QueryLimits
+) -> Iterator[QueryStream]:
+    """Resultado de la consulta: de la BBDD (con una conexión del pool) o de la fuente REST."""
+    if isinstance(pool, RestPool):
+        yield rest.execute(pool.source, rest.parse_request(sql), values, limits)
+        return
+    engine = pool.params.engine
+    bound = bind(sql, engine, values)
+    with pool.connection() as conn:
+        yield execute(conn, engine, bound.sql, bound.params, limits)
+
+
 def materialize(
     db: Session,
     storage: Storage,
-    pool: ConnectionPool,
+    pool: ConnectionPool | RestPool,
     query: SavedQuery,
     values: Mapping[str, Any],
     *,
@@ -322,10 +339,8 @@ def materialize(
         snapshot.parameters = stored
         snapshot.query_version = query.version
         snapshot.sql_hash = sql_hash(query.sql_text, stored)
-        bound = bind(query.sql_text, engine, resolved)
         path = snapshot_path(dataset.id, snapshot.id)
-        with pool.connection() as conn:
-            stream = execute(conn, engine, bound.sql, bound.params, limits)
+        with _open_stream(pool, query.sql_text, resolved, limits) as stream:
             result = write_parquet(
                 storage,
                 path,

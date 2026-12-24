@@ -13158,8 +13158,16 @@
             "title": "Server Id"
           },
           "credential_id": {
-            "type": "integer",
-            "title": "Credential Id"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Id",
+            "description": "Solo vacía en REST sin autenticación."
           },
           "default_schema": {
             "anyOf": [
@@ -13226,8 +13234,7 @@
         "type": "object",
         "required": [
           "name",
-          "server_id",
-          "credential_id"
+          "server_id"
         ],
         "title": "ConnectionCreate"
       },
@@ -13256,7 +13263,14 @@
             "$ref": "#/components/schemas/ServerRef"
           },
           "credential": {
-            "$ref": "#/components/schemas/CredentialRef"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "default_schema": {
             "anyOf": [
@@ -13403,7 +13417,14 @@
             "title": "Server Id"
           },
           "credential_id": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Credential Id"
           },
           "default_schema": {
@@ -13423,8 +13444,7 @@
         },
         "type": "object",
         "required": [
-          "server_id",
-          "credential_id"
+          "server_id"
         ],
         "title": "ConnectionTest"
       },
@@ -16752,6 +16772,116 @@
         ],
         "title": "QueryVersionSummary"
       },
+      "RestAuth": {
+        "type": "string",
+        "enum": [
+          "none",
+          "basic",
+          "bearer",
+          "api_key",
+          "oauth2"
+        ],
+        "title": "RestAuth"
+      },
+      "RestOptions": {
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/RestAuth",
+            "default": "none"
+          },
+          "api_key_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9!#$%&'*+.^_`|~-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key Name",
+            "description": "Cabecera o parámetro con la clave (`api_key`)."
+          },
+          "api_key_in": {
+            "type": "string",
+            "enum": [
+              "header",
+              "query"
+            ],
+            "title": "Api Key In",
+            "default": "header"
+          },
+          "token_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 8,
+                "pattern": "^https?://\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Url",
+            "description": "URL del token (`oauth2`)."
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "headers": {
+            "patternProperties": {
+              "^[A-Za-z0-9!#$%&'*+.^_`|~-]+$": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "propertyNames": {
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 30,
+            "title": "Headers",
+            "description": "Cabeceras fijas de todas las peticiones."
+          },
+          "proxy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^(https?|socks5h?)://\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy",
+            "description": "Proxy de esta fuente (sin él, el del entorno)."
+          },
+          "check_path": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Check Path",
+            "description": "Ruta que se pide al probar la fuente.",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "RestOptions",
+        "description": "Opciones de un servidor REST. La credencial de la conexión lleva el usuario (o client_id) y\nel secreto (contraseña, token o clave)."
+      },
       "ResultColumnOut": {
         "properties": {
           "name": {
@@ -17887,11 +18017,19 @@
             "$ref": "#/components/schemas/ServerEngine"
           },
           "host": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9._:\\-\\[\\]]+$",
-            "title": "Host"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9._:\\-\\[\\]]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host",
+            "description": "BBDD: obligatorio."
           },
           "port": {
             "anyOf": [
@@ -17908,11 +18046,18 @@
             "description": "Por defecto, el del motor."
           },
           "database": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Database",
-            "description": "BBDD (PostgreSQL, MySQL) o nombre de servicio o SID (Oracle)."
+            "description": "BBDD (PostgreSQL, MySQL) o nombre de servicio o SID (Oracle). Obligatoria."
           },
           "use_sid": {
             "type": "boolean",
@@ -17936,14 +18081,37 @@
             ],
             "title": "Ca Cert",
             "description": "CA en PEM; sin ella se usan las del sistema."
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 8,
+                "description": "REST: URL base (http o https)."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "rest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestOptions"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "REST: autenticación y opciones."
           }
         },
         "type": "object",
         "required": [
           "name",
-          "engine",
-          "host",
-          "database"
+          "engine"
         ],
         "title": "ServerCreate"
       },
@@ -17952,7 +18120,8 @@
         "enum": [
           "postgresql",
           "oracle",
-          "mysql"
+          "mysql",
+          "rest"
         ],
         "title": "ServerEngine"
       },
@@ -18009,6 +18178,27 @@
               }
             ],
             "title": "Ca Cert"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "rest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "insecure": {
             "type": "boolean",
@@ -18070,6 +18260,17 @@
           },
           "tls_mode": {
             "$ref": "#/components/schemas/TlsMode"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
           }
         },
         "type": "object",
@@ -18090,10 +18291,17 @@
             "$ref": "#/components/schemas/ServerEngine"
           },
           "host": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9._:\\-\\[\\]]+$",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9._:\\-\\[\\]]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Host"
           },
           "port": {
@@ -18110,9 +18318,16 @@
             "title": "Port"
           },
           "database": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Database"
           },
           "use_sid": {
@@ -18135,13 +18350,35 @@
               }
             ],
             "title": "Ca Cert"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 8,
+                "description": "REST: URL base (http o https)."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "rest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
-          "engine",
-          "host",
-          "database"
+          "engine"
         ],
         "title": "ServerTest",
         "description": "Datos de un servidor para probarlo sin guardarlo."
@@ -18281,6 +18518,30 @@
               }
             ],
             "title": "Ca Cert"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 8,
+                "description": "REST: URL base (http o https)."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "rest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

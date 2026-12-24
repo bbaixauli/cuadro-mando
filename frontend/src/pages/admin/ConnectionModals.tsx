@@ -447,7 +447,7 @@ function ConnectionForm({
       name: connection?.name ?? '',
       description: connection?.description ?? '',
       server_id: connection ? String(connection.server.id) : null,
-      credential_id: connection ? String(connection.credential.id) : null,
+      credential_id: connection?.credential ? String(connection.credential.id) : null,
       default_schema: connection?.default_schema ?? '',
       is_active: connection?.is_active ?? true,
       max_concurrency: connection?.max_concurrency ?? '',

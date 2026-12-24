@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from cuadro_mando.db.base import Base, IdMixin, TimestampMixin
+from cuadro_mando.db.types import PortableJSON
 
 
 class ServerEngine(StrEnum):
@@ -15,6 +17,8 @@ class ServerEngine(StrEnum):
     ORACLE = "oracle"
     MYSQL = "mysql"
     """MySQL y MariaDB."""
+    REST = "rest"
+    """Servicio REST (JSON, CSV o Excel): ver ``connectors.rest``."""
 
 
 class TlsMode(StrEnum):
@@ -42,6 +46,10 @@ class DbServer(IdMixin, TimestampMixin, Base):
     tls_mode: Mapped[str] = mapped_column(String(16))
     ca_cert: Mapped[str | None] = mapped_column(Text)
     """CA en PEM para verificar el servidor; sin ella se usan las del sistema."""
+    base_url: Mapped[str | None] = mapped_column(String(2000))
+    """REST: URL base del servicio (``host`` y ``port`` salen de ella)."""
+    rest_options: Mapped[dict[str, Any] | None] = mapped_column(PortableJSON())
+    """REST: autenticación, cabeceras, proxy y ruta de prueba (ver ``api.v1.connections``)."""
 
 
 class DbCredential(IdMixin, TimestampMixin, Base):
@@ -64,9 +72,10 @@ class DbConnection(IdMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(100), unique=True)
     description: Mapped[str | None] = mapped_column(String(500))
     server_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("db_server.id"), index=True)
-    credential_id: Mapped[int] = mapped_column(
+    credential_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("db_credential.id"), index=True
     )
+    """Vacía solo en fuentes REST sin autenticación."""
     default_schema: Mapped[str | None] = mapped_column(String(128))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     max_concurrency: Mapped[int | None] = mapped_column(Integer)
@@ -75,4 +84,4 @@ class DbConnection(IdMixin, TimestampMixin, Base):
     max_rows: Mapped[int | None] = mapped_column(BigInteger)
 
     server: Mapped[DbServer] = relationship()
-    credential: Mapped[DbCredential] = relationship()
+    credential: Mapped[DbCredential | None] = relationship()

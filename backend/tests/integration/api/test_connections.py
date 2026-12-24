@@ -309,7 +309,7 @@ def test_limites_por_conexion_y_pool(
     admin: TestClient, postgres_db: DbParams, migrated_engine: Engine, app: FastAPI
 ) -> None:
     from cuadro_mando.connections import pool_for, query_limits  # noqa: PLC0415
-    from cuadro_mando.connectors.pool import ConnectionBusyError  # noqa: PLC0415
+    from cuadro_mando.connectors.pool import ConnectionBusyError, ConnectionPool  # noqa: PLC0415
     from cuadro_mando.connectors.query import execute  # noqa: PLC0415
     from cuadro_mando.db.models import DbConnection  # noqa: PLC0415
 
@@ -321,6 +321,7 @@ def test_limites_por_conexion_y_pool(
     with Session(migrated_engine) as db:
         conexion = db.get_one(DbConnection, creada["id"])
         pool = pool_for(app.state.pools, app.state.secret_box, conexion, settings)
+        assert isinstance(pool, ConnectionPool)
         limites = query_limits(conexion, settings)
         with pool.connection() as conn:
             flujo = execute(

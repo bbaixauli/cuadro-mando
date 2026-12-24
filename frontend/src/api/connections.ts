@@ -25,6 +25,7 @@ export const DEFAULT_PORTS: Record<ServerEngine, number> = {
   postgresql: 5432,
   oracle: 1521,
   mysql: 3306,
+  rest: 443,
 }
 
 /** Servidores, credenciales y conexiones se muestran juntos (contadores de uso): se invalidan a la vez. */

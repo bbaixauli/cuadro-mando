@@ -15,7 +15,12 @@ class SourceError(AppError):
     code = "source_error"
 
     def __init__(self, exc: BaseException) -> None:
-        super().__init__(f"Error de la base de datos de origen: {describe(exc)}")
+        from cuadro_mando.connectors.rest import RestError  # noqa: PLC0415 (evita el ciclo)
+
+        if isinstance(exc, RestError):
+            super().__init__(f"Error de la fuente REST: {describe(exc)}")
+        else:
+            super().__init__(f"Error de la base de datos de origen: {describe(exc)}")
 
 
 MAX_MESSAGE = 1000
@@ -46,3 +51,13 @@ class ConnectionInactiveError(AppError):
 
     def __init__(self) -> None:
         super().__init__("La conexión está desactivada")
+
+
+class RestSourceError(AppError):
+    """La operación solo tiene sentido en una BBDD (explorador, asistente de SQL)."""
+
+    status_code = HTTPStatus.UNPROCESSABLE_ENTITY
+    code = "rest_source"
+
+    def __init__(self) -> None:
+        super().__init__("Una fuente REST no tiene esquema ni admite SQL")

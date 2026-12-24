@@ -9,22 +9,24 @@ from __future__ import annotations
 import datetime as dt
 import ssl
 from http import HTTPStatus
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal, Self
+from urllib.parse import urlsplit
 
 import structlog
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from cuadro_mando.api.deps import SessionDep, SettingsDep
-from cuadro_mando.api.errors import ConflictError, ErrorResponse, NotFoundError
+from cuadro_mando.api.errors import AppError, ConflictError, ErrorResponse, NotFoundError
 from cuadro_mando.api.v1.schemas import StepOut
 from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType, AuditResult
 from cuadro_mando.auth.deps import require
 from cuadro_mando.auth.permissions import Permission, Principal
-from cuadro_mando.connections import encrypt_password, params_for
+from cuadro_mando.connections import encrypt_password, params_for, rest_source_for
 from cuadro_mando.connectors import DEFAULT_PORTS, ConnectionParams
+from cuadro_mando.connectors.rest import RestAuth, RestSource
 from cuadro_mando.crypto import SecretBox
 from cuadro_mando.db.base import Base
 from cuadro_mando.db.models import (
@@ -37,6 +39,7 @@ from cuadro_mando.db.models import (
 )
 from cuadro_mando.diagnostics import StepStatus
 from cuadro_mando.diagnostics.databases import ProbeResult, diagnose_server, probe_connection
+from cuadro_mando.diagnostics.rest import probe_rest
 
 log = structlog.get_logger(__name__)
 router = APIRouter(
@@ -73,6 +76,71 @@ def _check_ca(value: str | None) -> str | None:
     return value.strip() + "\n"
 
 
+# --- Fuentes REST -------------------------------------------------------------------------------
+
+BaseUrl = Field(min_length=8, max_length=2000, description="REST: URL base (http o https).")
+HttpUrl = Field(min_length=8, max_length=2000, pattern=r"^https?://\S+$")
+HeaderName = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
+
+
+class RestOptions(BaseModel):
+    """Opciones de un servidor REST. La credencial de la conexión lleva el usuario (o client_id) y
+    el secreto (contraseña, token o clave)."""
+
+    auth: RestAuth = RestAuth.NONE
+    api_key_name: Annotated[str, HeaderName] | None = Field(
+        default=None, description="Cabecera o parámetro con la clave (`api_key`)."
+    )
+    api_key_in: Literal["header", "query"] = "header"
+    token_url: Annotated[str, HttpUrl] | None = Field(
+        default=None, description="URL del token (`oauth2`)."
+    )
+    scope: Annotated[str, Field(max_length=500)] | None = None
+    headers: dict[Annotated[str, HeaderName], Annotated[str, Field(max_length=2000)]] = Field(
+        default_factory=dict, max_length=30, description="Cabeceras fijas de todas las peticiones."
+    )
+    proxy: Annotated[str, Field(max_length=500, pattern=r"^(https?|socks5h?)://\S+$")] | None = (
+        Field(default=None, description="Proxy de esta fuente (sin él, el del entorno).")
+    )
+    check_path: Annotated[str, Field(max_length=500)] = Field(
+        default="", description="Ruta que se pide al probar la fuente."
+    )
+
+    @model_validator(mode="after")
+    def _required(self) -> Self:
+        if self.auth == RestAuth.OAUTH2 and not self.token_url:
+            raise ValueError("OAuth2 necesita la URL del token")
+        if self.auth == RestAuth.API_KEY and not self.api_key_name:
+            raise ValueError("Indica la cabecera o el parámetro de la clave")
+        return self
+
+
+def _check_base_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    url = urlsplit(value.strip())
+    if url.scheme not in {"http", "https"} or not url.hostname:
+        raise ValueError("La URL base debe empezar por http:// o https://")
+    if url.username or url.password:
+        raise ValueError("Las credenciales van en la credencial de la conexión, no en la URL")
+    return value.strip()
+
+
+def rest_target(base_url: str, tls_mode: TlsMode) -> tuple[str, int, TlsMode]:
+    """Host, puerto y modo TLS de una URL base (con https, TLS siempre)."""
+    url = urlsplit(base_url)
+    https = url.scheme == "https"
+    tls = (
+        (tls_mode if tls_mode != TlsMode.DISABLE else TlsMode.VERIFY) if https else TlsMode.DISABLE
+    )
+    return url.hostname or "", url.port or (443 if https else 80), tls
+
+
+def _sql_fields(engine: ServerEngine, host: str | None, database: str | None) -> None:
+    if engine != ServerEngine.REST and (not host or not database):
+        raise ValueError("Un servidor de BBDD necesita host y BBDD")
+
+
 # --- Servidores --------------------------------------------------------------------------------
 
 
@@ -80,12 +148,13 @@ class ServerCreate(BaseModel):
     name: Annotated[str, Name]
     description: Annotated[str, Description] | None = None
     engine: ServerEngine
-    host: Annotated[str, Host]
+    host: Annotated[str, Host] | None = Field(default=None, description="BBDD: obligatorio.")
     port: Annotated[int, Port] | None = Field(
         default=None, description="Por defecto, el del motor."
     )
-    database: Annotated[str, Field(min_length=1, max_length=128)] = Field(
-        description="BBDD (PostgreSQL, MySQL) o nombre de servicio o SID (Oracle)."
+    database: Annotated[str, Field(min_length=1, max_length=128)] | None = Field(
+        default=None,
+        description="BBDD (PostgreSQL, MySQL) o nombre de servicio o SID (Oracle). Obligatoria.",
     )
     use_sid: bool = Field(
         default=False, description="Oracle: «database» es un SID en lugar de un nombre de servicio."
@@ -94,8 +163,18 @@ class ServerCreate(BaseModel):
     ca_cert: Annotated[str, CaCert] | None = Field(
         default=None, description="CA en PEM; sin ella se usan las del sistema."
     )
+    base_url: Annotated[str, BaseUrl] | None = None
+    rest: RestOptions | None = Field(default=None, description="REST: autenticación y opciones.")
 
     _ca = field_validator("ca_cert")(_check_ca)
+    _url = field_validator("base_url")(_check_base_url)
+
+    @model_validator(mode="after")
+    def _by_engine(self) -> Self:
+        if self.engine == ServerEngine.REST and not self.base_url:
+            raise ValueError("Una fuente REST necesita la URL base")
+        _sql_fields(self.engine, self.host, self.database)
+        return self
 
 
 class ServerUpdate(BaseModel):
@@ -108,8 +187,11 @@ class ServerUpdate(BaseModel):
     use_sid: bool | None = None
     tls_mode: TlsMode | None = None
     ca_cert: Annotated[str, CaCert] | None = None
+    base_url: Annotated[str, BaseUrl] | None = None
+    rest: RestOptions | None = None
 
     _ca = field_validator("ca_cert")(_check_ca)
+    _url = field_validator("base_url")(_check_base_url)
 
 
 class ServerOut(BaseModel):
@@ -123,6 +205,8 @@ class ServerOut(BaseModel):
     use_sid: bool
     tls_mode: TlsMode
     ca_cert: str | None
+    base_url: str | None = None
+    rest: RestOptions | None = None
     insecure: bool = Field(description="TLS sin verificar el certificado.")
     connection_count: int
     updated_at: dt.datetime
@@ -140,6 +224,8 @@ class ServerOut(BaseModel):
             use_sid=server.use_sid,
             tls_mode=TlsMode(server.tls_mode),
             ca_cert=server.ca_cert,
+            base_url=server.base_url,
+            rest=RestOptions.model_validate(server.rest_options) if server.rest_options else None,
             insecure=server.tls_mode == TlsMode.REQUIRE,
             connection_count=connection_count,
             updated_at=server.updated_at,
@@ -194,7 +280,9 @@ class ConnectionCreate(BaseModel):
     name: Annotated[str, Name]
     description: Annotated[str, Description] | None = None
     server_id: int
-    credential_id: int
+    credential_id: int | None = Field(
+        default=None, description="Solo vacía en REST sin autenticación."
+    )
     default_schema: Annotated[str, Schema] | None = None
     is_active: bool = True
     max_concurrency: Annotated[int, MaxConcurrency] | None = None
@@ -222,6 +310,7 @@ class ServerRef(BaseModel):
     port: int
     database: str
     tls_mode: TlsMode
+    base_url: str | None = None
 
 
 class CredentialRef(BaseModel):
@@ -235,7 +324,7 @@ class ConnectionOut(BaseModel):
     name: str
     description: str | None
     server: ServerRef
-    credential: CredentialRef
+    credential: CredentialRef | None
     default_schema: str | None
     is_active: bool
     max_concurrency: int | None
@@ -258,8 +347,9 @@ class ConnectionOut(BaseModel):
                 port=s.port,
                 database=s.database,
                 tls_mode=TlsMode(s.tls_mode),
+                base_url=s.base_url,
             ),
-            credential=CredentialRef(id=c.id, name=c.name, username=c.username),
+            credential=CredentialRef(id=c.id, name=c.name, username=c.username) if c else None,
             default_schema=connection.default_schema,
             is_active=connection.is_active,
             max_concurrency=connection.max_concurrency,
@@ -279,7 +369,7 @@ class ConnectionSummary(BaseModel):
 
 class ConnectionTest(BaseModel):
     server_id: int
-    credential_id: int
+    credential_id: int | None = None
     default_schema: Annotated[str, Schema] | None = None
 
 
@@ -307,14 +397,24 @@ class ServerTest(BaseModel):
     """Datos de un servidor para probarlo sin guardarlo."""
 
     engine: ServerEngine
-    host: Annotated[str, Host]
+    host: Annotated[str, Host] | None = None
     port: Annotated[int, Port] | None = None
-    database: Annotated[str, Field(min_length=1, max_length=128)]
+    database: Annotated[str, Field(min_length=1, max_length=128)] | None = None
     use_sid: bool = False
     tls_mode: TlsMode = TlsMode.DISABLE
     ca_cert: Annotated[str, CaCert] | None = None
+    base_url: Annotated[str, BaseUrl] | None = None
+    rest: RestOptions | None = None
 
     _ca = field_validator("ca_cert")(_check_ca)
+    _url = field_validator("base_url")(_check_base_url)
+
+    @model_validator(mode="after")
+    def _by_engine(self) -> Self:
+        if self.engine == ServerEngine.REST and not self.base_url:
+            raise ValueError("Una fuente REST necesita la URL base")
+        _sql_fields(self.engine, self.host, self.database)
+        return self
 
 
 class ServerTestResult(BaseModel):
@@ -344,6 +444,10 @@ def _server(db: Session, server_id: int) -> DbServer:
 
 def _credential(db: Session, credential_id: int) -> DbCredential:
     return _get(db, DbCredential, credential_id, "La credencial no existe")
+
+
+def _optional_credential(db: Session, credential_id: int | None) -> DbCredential | None:
+    return None if credential_id is None else _credential(db, credential_id)
 
 
 def _connection(db: Session, connection_id: int) -> DbConnection:
@@ -391,14 +495,41 @@ def _audit(  # noqa: PLR0917 (datos del evento)
     )
 
 
+class InvalidServerError(AppError):
+    status_code = HTTPStatus.UNPROCESSABLE_ENTITY
+    code = "invalid_server"
+
+
+class CredentialRequiredError(ConflictError):
+    def __init__(self) -> None:
+        super().__init__(
+            "La conexión necesita una credencial (solo una fuente REST sin autenticación puede "
+            "no tenerla)",
+            code="credential_required",
+        )
+
+
+def _ensure_credential(server: DbServer, credential: DbCredential | None) -> None:
+    rest_without_auth = server.engine == ServerEngine.REST and (
+        (server.rest_options or {}).get("auth", RestAuth.NONE) == RestAuth.NONE
+    )
+    if credential is None and not rest_without_auth:
+        raise CredentialRequiredError
+
+
 def _run_test(
     box: SecretBox,
     settings: SettingsDep,
     server: DbServer,
-    credential: DbCredential,
+    credential: DbCredential | None,
     schema: str | None,
 ) -> ProbeResult:
     timeout = settings.connections.test_timeout_seconds
+    _ensure_credential(server, credential)
+    if server.engine == ServerEngine.REST:
+        source = rest_source_for(box, server, credential, timeout_seconds=timeout)
+        return probe_rest(source, (server.rest_options or {}).get("check_path") or "")
+    assert credential is not None  # noqa: S101 (lo garantiza _ensure_credential)
     params = params_for(
         box,
         server,
@@ -412,6 +543,23 @@ def _run_test(
 
 def _test_server(settings: SettingsDep, body: ServerTest) -> ServerTestResult:
     timeout = settings.connections.test_timeout_seconds
+    if body.engine == ServerEngine.REST:
+        assert body.base_url is not None  # noqa: S101 (lo exige ServerTest)
+        options = body.rest or RestOptions()
+        source = RestSource(
+            body.base_url,
+            headers=options.headers,
+            proxy=options.proxy,
+            tls_verify=rest_target(body.base_url, body.tls_mode)[2] != TlsMode.REQUIRE,
+            ca_cert=body.ca_cert,
+            timeout_seconds=timeout,
+        )
+        probe = probe_rest(source, options.check_path, with_credentials=False)
+        return ServerTestResult(
+            ok=probe.ok, duration_ms=probe.duration_ms, steps=[StepOut.of(s) for s in probe.steps]
+        )
+    assert body.host is not None  # noqa: S101 (lo exige ServerTest)
+    assert body.database is not None  # noqa: S101
     params = ConnectionParams(
         engine=body.engine,
         host=body.host.strip(),
@@ -458,17 +606,33 @@ def create_server(
     body: ServerCreate, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep
 ) -> ServerOut:
     _ensure_name_free(db, DbServer, body.name, None)
-    server = DbServer(
-        name=body.name.strip(),
-        description=body.description or None,
-        engine=body.engine,
-        host=body.host,
-        port=body.port or DEFAULT_PORTS[body.engine],
-        database=body.database,
-        use_sid=body.use_sid and body.engine == ServerEngine.ORACLE,
-        tls_mode=body.tls_mode,
-        ca_cert=body.ca_cert,
-    )
+    if body.engine == ServerEngine.REST:
+        assert body.base_url is not None  # noqa: S101 (lo exige ServerCreate)
+        host, port, tls_mode = rest_target(body.base_url, body.tls_mode)
+        server = DbServer(
+            name=body.name.strip(),
+            description=body.description or None,
+            engine=body.engine,
+            host=host,
+            port=port,
+            database="-",
+            tls_mode=tls_mode,
+            ca_cert=body.ca_cert,
+            base_url=body.base_url,
+            rest_options=(body.rest or RestOptions()).model_dump(),
+        )
+    else:
+        server = DbServer(
+            name=body.name.strip(),
+            description=body.description or None,
+            engine=body.engine,
+            host=body.host,
+            port=body.port or DEFAULT_PORTS[body.engine],
+            database=body.database,
+            use_sid=body.use_sid and body.engine == ServerEngine.ORACLE,
+            tls_mode=body.tls_mode,
+            ca_cert=body.ca_cert,
+        )
     db.add(server)
     db.flush()
     _audit(
@@ -529,6 +693,8 @@ def test_saved_server(
             use_sid=server.use_sid,
             tls_mode=TlsMode(server.tls_mode),
             ca_cert=server.ca_cert,
+            base_url=server.base_url,
+            rest=RestOptions.model_validate(server.rest_options) if server.rest_options else None,
         ),
     )
     _audit(
@@ -572,6 +738,19 @@ def update_server(
     server.use_sid = server.use_sid and server.engine == ServerEngine.ORACLE
     if "ca_cert" in changes:
         server.ca_cert = changes["ca_cert"]
+    if changes.get("base_url") is not None:
+        server.base_url = changes["base_url"]
+    if body.rest is not None:
+        server.rest_options = body.rest.model_dump()
+    if server.engine == ServerEngine.REST:
+        if not server.base_url:
+            raise InvalidServerError("Una fuente REST necesita la URL base")
+        server.host, server.port, tls_mode = rest_target(server.base_url, TlsMode(server.tls_mode))
+        server.tls_mode = tls_mode
+        server.database = "-"
+        server.rest_options = server.rest_options or RestOptions().model_dump()
+    else:
+        server.base_url = server.rest_options = None
     db.flush()
     detail: dict[str, Any] = {"changes": sorted(changes)}
     if "tls_mode" in changes:
@@ -739,13 +918,17 @@ def test_unsaved_connection(  # noqa: PLR0917 (cuerpo y dependencias)
     audit: AuditDep,
 ) -> ConnectionTestResult:
     server = _server(db, body.server_id)
-    credential = _credential(db, body.credential_id)
+    credential = _optional_credential(db, body.credential_id)
     result = _run_test(_box(request), settings, server, credential, body.default_schema)
     audit(
         AuditAction.CONNECTION_TEST,
         actor.user,
         result=AuditResult.SUCCESS if result.ok else AuditResult.FAILURE,
-        detail={"server": server.name, "credential": credential.name, "error": result.error},
+        detail={
+            "server": server.name,
+            "credential": credential.name if credential else None,
+            "error": result.error,
+        },
     )
     return ConnectionTestResult.of(result)
 
@@ -761,11 +944,14 @@ def create_connection(
     body: ConnectionCreate, db: SessionDep, actor: ConnectionsAdmin, audit: AuditDep
 ) -> ConnectionOut:
     _ensure_name_free(db, DbConnection, body.name, None)
+    server = _server(db, body.server_id)
+    credential = _optional_credential(db, body.credential_id)
+    _ensure_credential(server, credential)
     connection = DbConnection(
         name=body.name.strip(),
         description=body.description or None,
-        server=_server(db, body.server_id),
-        credential=_credential(db, body.credential_id),
+        server=server,
+        credential=credential,
         default_schema=body.default_schema,
         is_active=body.is_active,
         max_concurrency=body.max_concurrency,
@@ -780,7 +966,10 @@ def create_connection(
         actor,
         AuditObjectType.CONNECTION,
         connection,
-        {"server": connection.server.name, "credential": connection.credential.name},
+        {
+            "server": connection.server.name,
+            "credential": connection.credential.name if connection.credential else None,
+        },
     )
     return ConnectionOut.of(connection)
 
@@ -815,8 +1004,9 @@ def update_connection(  # noqa: PLR0917 (parámetros de ruta, cuerpo y dependenc
         connection.description = changes["description"] or None
     if changes.get("server_id") is not None:
         connection.server = _server(db, changes["server_id"])
-    if changes.get("credential_id") is not None:
-        connection.credential = _credential(db, changes["credential_id"])
+    if "credential_id" in changes:
+        connection.credential = _optional_credential(db, changes["credential_id"])
+    _ensure_credential(connection.server, connection.credential)
     if "default_schema" in changes:
         connection.default_schema = changes["default_schema"]
     if changes.get("is_active") is not None:

@@ -223,10 +223,16 @@ function ConnectionsTable({
                   </Text>
                 </Table.Td>
                 <Table.Td>
-                  {c.credential.name}{' '}
-                  <Text span size="xs" c="dimmed">
-                    ({c.credential.username})
-                  </Text>
+                  {c.credential ? (
+                    <>
+                      {c.credential.name}{' '}
+                      <Text span size="xs" c="dimmed">
+                        ({c.credential.username})
+                      </Text>
+                    </>
+                  ) : (
+                    '—'
+                  )}
                 </Table.Td>
                 <Table.Td>{c.default_schema ?? '—'}</Table.Td>
                 <Table.Td>

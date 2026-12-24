@@ -97,9 +97,18 @@ def _unique(names: list[str]) -> list[str]:
 
 
 def analyze(sql: str, engine: ServerEngine) -> SqlAnalysis:
-    """Valida que ``sql`` sea una única sentencia de lectura y extrae sus parámetros."""
+    """Valida que ``sql`` sea una única sentencia de lectura y extrae sus parámetros.
+
+    En una fuente REST, ``sql`` es la definición de la petición en JSON (``connectors.rest``).
+    """
     if not sql.strip():
         return SqlAnalysis([SqlIssue("La consulta está vacía")])
+    if engine == ServerEngine.REST:
+        return _analyze_rest(sql)
+    return _analyze_sql(sql, engine)
+
+
+def _analyze_sql(sql: str, engine: ServerEngine) -> SqlAnalysis:
     try:
         tokens = _tokens(sql, engine)
         statements = [s for s in sqlglot.parse(sql, read=DIALECTS[engine]) if s is not None]
@@ -126,6 +135,16 @@ def analyze(sql: str, engine: ServerEngine) -> SqlAnalysis:
                 errors.append(SqlIssue(f"La consulta {reason}: {node.key.upper()}"))
                 break
     return SqlAnalysis(_unique_issues(errors), placeholders)
+
+
+def _analyze_rest(text: str) -> SqlAnalysis:
+    from cuadro_mando.connectors.rest import RestError, parse_request  # noqa: PLC0415
+
+    try:
+        request = parse_request(text)
+    except RestError as exc:
+        return SqlAnalysis([SqlIssue(str(exc))])
+    return SqlAnalysis([], sorted(request.placeholders()))
 
 
 def _unique_issues(issues: list[SqlIssue]) -> list[SqlIssue]:

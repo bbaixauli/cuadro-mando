@@ -1167,7 +1167,12 @@ export const es = {
       create: 'Nuevo servidor',
       edit: 'Editar servidor',
       engine: 'Motor',
-      engines: { postgresql: 'PostgreSQL', oracle: 'Oracle', mysql: 'MySQL / MariaDB' },
+      engines: {
+        postgresql: 'PostgreSQL',
+        oracle: 'Oracle',
+        mysql: 'MySQL / MariaDB',
+        rest: 'Servicio REST',
+      },
       host: 'Host',
       port: 'Puerto',
       database: 'Base de datos',
