@@ -7,7 +7,7 @@
 | Quien la instala y mantiene | [Manual de despliegue](manual-despliegue.md) y [referencia de configuración](configuracion.md) |
 | Quien la integra con otros sistemas | [Guía de la API](api.md) |
 | Quien resuelve problemas | [Errores conocidos](errores-conocidos.md) y [diagnóstico](manual-despliegue.md#diagnóstico) |
-| Quien la desarrolla | [Cómo contribuir](../CONTRIBUTING.md), [backend](../backend/README.md), [frontend](../frontend/README.md), [pruebas E2E](../e2e/README.md), [BBDD interna](bbdd-interna.md), [análisis y arquitectura](analisis-arquitectura.md) y [plan](plan.md) |
+| Quien la desarrolla | [Cómo contribuir](../CONTRIBUTING.md), [backend](../backend/README.md), [frontend](../frontend/README.md), [pruebas E2E](../e2e/README.md), [BBDD interna](bbdd-interna.md), [análisis y arquitectura](analisis-arquitectura.md), [plan](plan.md) y [plan de apariencia configurable](plan-estilos.md) |
 
 Generado desde el código (no se edita a mano): la parte de referencia de
 [configuracion.md](configuracion.md) (`make docs-config`), [errores-conocidos.md](errores-conocidos.md)
