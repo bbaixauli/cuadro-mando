@@ -116,7 +116,7 @@ Los permisos se conceden a **roles**, y los roles se asignan a usuarios. El supe
 El catálogo está en `cuadro_mando/auth/permissions.py`:
 
 - **Globales** (`Permission`): `users.manage`, `roles.manage`, `connections.manage`,
-  `queries.create`, `dashboards.create`, `tables.manage` y `audit.view`. `/api/v1/auth/me` devuelve
+  `queries.create`, `dashboards.create`, `tables.manage`, `audit.view` y `appearance.manage`. `/api/v1/auth/me` devuelve
   los efectivos del usuario.
 - **Por objeto** (`ObjectPermission` sobre un `ObjectType`): `view`, `edit`, `execute` y
   `download`. `edit` implica los demás; `execute` y `download` implican `view`.
@@ -669,6 +669,46 @@ Cada apartado trae sus pasos con pistas; los que fallan se muestran abiertos.
 - **Catálogo de errores**: [docs/errores-conocidos.md](../docs/errores-conocidos.md), generado con
   `uv run cuadro-mando-diag --catalog`; una prueba comprueba que está al día y que todos los códigos
   que usan los pasos están documentados.
+
+### Apariencia
+
+Identidad, colores, tipografía, cabecera, pie y logos (`cuadro_mando/appearance.py`, #96; diseño
+en [plan de apariencia](../docs/plan-estilos.md)).
+
+- **Almacenamiento**: en `app_config`, sin tablas propias. La fila `appearance` guarda la
+  configuración. Cada imagen tiene su fila (`appearance.logo_light`, `appearance.logo_dark` y
+  `appearance.favicon`), en base64 con su SHA-256. Sin fila se usan los valores por defecto, que
+  son los del tema de la interfaz.
+- **Colores**: los 14 tokens del manual de estilos (`marca`, `marca-oscuro`, `enlace`,
+  `marca-suave`, `texto`, `texto-secundario`, `borde-control`, `fondo`, `fondo-alt`, `foco`,
+  `error`, `exito`, `aviso` e `info`), en claro y en oscuro.
+- **Contraste**: al guardar se rechazan con 422 `insufficient_contrast` los pares por debajo de
+  WCAG 2.1 AA, y `detail` lista cada par con su razón y el mínimo:
+  - 4,5:1 para el texto, el texto secundario y los enlaces sobre `fondo` y `fondo-alt`, para los
+    colores de estado sobre `fondo` y para el texto sobre `marca-suave`;
+  - 3:1 para el borde de los controles, el foco y la marca sobre `fondo`.
+
+  El modo oscuro solo se comprueba con `color_scheme: "auto"`.
+- **Imágenes**:
+  - SVG, PNG o WebP (el favicon, SVG o PNG) de hasta 256 KB;
+  - el tipo se deduce del contenido, no del nombre ni de la cabecera;
+  - un SVG con `<script>`, `<foreignObject>`, `on…=` o `javascript:` se rechaza;
+  - se sirven con `Content-Security-Policy: default-src 'none'; …; sandbox` y `nosniff`, así que
+    un SVG no ejecuta nada aunque se abra directamente.
+- **API** (`/api/v1/appearance`):
+  - `GET` es pública, porque la pantalla de acceso la necesita. Lleva `ETag`, con 304 si no ha
+    cambiado, y la huella de cada imagen.
+  - `GET /images/{kind}` también es pública.
+  - Con `appearance.manage`:
+    - `PUT` (los campos que faltan toman el valor por defecto);
+    - `DELETE`, que restaura los valores por defecto y conserva las imágenes;
+    - `PUT`/`DELETE /images/{kind}` (multipart, campo `file`);
+    - `GET /export` y `POST /import`. Importar acepta el JSON exportado, con las imágenes en
+      base64 (`null` las quita), o solo la configuración, que no toca las imágenes. Valida todo
+      antes de guardar nada.
+- **Auditoría**: `appearance.update` e `appearance.import` (con las rutas de los valores que
+  cambian, p. ej. `colors.light.marca`), `appearance.reset`, `appearance.image_update` y
+  `appearance.image_delete`.
 
 ### Clave maestra y cifrado
 

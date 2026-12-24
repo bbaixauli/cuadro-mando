@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from cuadro_mando.auth.service import create_local_user
 from cuadro_mando.config import Settings
 from cuadro_mando.db.models import (
+    AppConfig,
     AuditEvent,
     Dashboard,
     Dataset,
@@ -69,6 +70,7 @@ def clean_users(migrated_engine: Engine) -> None:
         db.execute(delete(DbServer))
         db.execute(delete(DbCredential))
         db.execute(delete(AuditEvent))  # borrado masivo: no pasa por la protección del ORM
+        db.execute(delete(AppConfig).where(AppConfig.name.like("appearance%")))
 
 
 @pytest.fixture

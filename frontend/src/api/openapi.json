@@ -169,6 +169,474 @@
         }
       }
     },
+    "/api/v1/appearance": {
+      "get": {
+        "tags": [
+          "apariencia"
+        ],
+        "summary": "Apariencia de la aplicación",
+        "description": "Pública (la necesita la pantalla de acceso). Devuelve `ETag`: con `If-None-Match` responde 304 si no ha cambiado.",
+        "operationId": "get_appearance_api_v1_appearance_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "apariencia"
+        ],
+        "summary": "Guardar la apariencia",
+        "description": "Sustituye la configuración (los campos que faltan toman su valor por defecto). Rechaza con 422 `insufficient_contrast` los colores sin el contraste de WCAG 2.1 AA, con la lista de pares en `detail`.",
+        "operationId": "put_appearance_api_v1_appearance_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Appearance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "apariencia"
+        ],
+        "summary": "Restaurar la apariencia por defecto",
+        "description": "Vuelve a los valores por defecto. Las imágenes se conservan.",
+        "operationId": "reset_appearance_api_v1_appearance_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/appearance/images/{kind}": {
+      "get": {
+        "tags": [
+          "apariencia"
+        ],
+        "summary": "Imagen de la apariencia",
+        "description": "Pública. Logo para fondo claro, logo en negativo o favicon.",
+        "operationId": "get_image_api_v1_appearance_images__kind__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ImageKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "image/svg+xml": {},
+              "image/png": {},
+              "image/webp": {}
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "apariencia"
+        ],
+        "summary": "Cambiar una imagen",
+        "description": "SVG, PNG o WebP (el favicon, SVG o PNG) de hasta 256 KB. El tipo se deduce del contenido. Un SVG con scripts o manejadores de eventos se rechaza.",
+        "operationId": "put_image_api_v1_appearance_images__kind__put",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ImageKind"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_put_image_api_v1_appearance_images__kind__put"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "apariencia"
+        ],
+        "summary": "Quitar una imagen",
+        "operationId": "delete_image_api_v1_appearance_images__kind__delete",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ImageKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/appearance/export": {
+      "get": {
+        "tags": [
+          "apariencia"
+        ],
+        "summary": "Exportar la apariencia",
+        "description": "La configuración y sus imágenes, en un JSON que se importa en otra instalación.",
+        "operationId": "export_appearance_api_v1_appearance_export_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceExport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/appearance/import": {
+      "post": {
+        "tags": [
+          "apariencia"
+        ],
+        "summary": "Importar la apariencia",
+        "description": "El JSON de `export` o solo la configuración (sin `images`, las imágenes no cambian). Se valida todo antes de guardar nada: contraste e imágenes.",
+        "operationId": "import_appearance_api_v1_appearance_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppearanceExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -12195,6 +12663,465 @@
         "title": "AnalysisSent",
         "description": "Qué se ha enviado al LLM."
       },
+      "Appearance": {
+        "properties": {
+          "app_name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "App Name",
+            "default": "Cuadro de mando"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle",
+            "default": "Cuadros de mando y explotación de información"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization",
+            "description": "Para el título de la pestaña (página, aplicación y organización)."
+          },
+          "header": {
+            "type": "string",
+            "enum": [
+              "light",
+              "brand"
+            ],
+            "title": "Header",
+            "description": "Cabecera clara o con el color de marca y el logo en negativo.",
+            "default": "light"
+          },
+          "color_scheme": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "light"
+            ],
+            "title": "Color Scheme",
+            "description": "Claro u oscuro según el sistema, o solo claro.",
+            "default": "auto"
+          },
+          "font_family": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "pattern": "^[\\w\\s\"',.-]+$",
+            "title": "Font Family",
+            "default": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"
+          },
+          "font_family_mono": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "pattern": "^[\\w\\s\"',.-]+$",
+            "title": "Font Family Mono",
+            "default": "ui-monospace, SFMono-Regular, Consolas, \"Liberation Mono\", monospace"
+          },
+          "radius": {
+            "$ref": "#/components/schemas/Radius",
+            "default": {
+              "controls": 4,
+              "cards": 8
+            }
+          },
+          "colors": {
+            "$ref": "#/components/schemas/Colors",
+            "default": {
+              "light": {
+                "aviso": "#8a5a00",
+                "borde-control": "#868e96",
+                "enlace": "#1864ab",
+                "error": "#b3261e",
+                "exito": "#1e6b3a",
+                "foco": "#005fcc",
+                "fondo": "#ffffff",
+                "fondo-alt": "#f8f9fa",
+                "info": "#0b5c8a",
+                "marca": "#1971c2",
+                "marca-oscuro": "#1864ab",
+                "marca-suave": "#e7f5ff",
+                "texto": "#212529",
+                "texto-secundario": "#5c636a"
+              },
+              "dark": {
+                "aviso": "#ffd43b",
+                "borde-control": "#6b7078",
+                "enlace": "#74c0fc",
+                "error": "#ff8787",
+                "exito": "#69db7c",
+                "foco": "#74c0fc",
+                "fondo": "#1a1b1e",
+                "fondo-alt": "#242424",
+                "info": "#66d9e8",
+                "marca": "#4dabf7",
+                "marca-oscuro": "#74c0fc",
+                "marca-suave": "#1c3a55",
+                "texto": "#e9ecef",
+                "texto-secundario": "#a6a7ab"
+              }
+            }
+          },
+          "footer": {
+            "$ref": "#/components/schemas/Footer",
+            "default": {}
+          },
+          "login_notice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Notice",
+            "description": "Aviso de la pantalla de acceso."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Appearance",
+        "description": "Configuración de la apariencia. Los campos que faltan toman el valor por defecto."
+      },
+      "AppearanceExport": {
+        "properties": {
+          "app_name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "App Name",
+            "default": "Cuadro de mando"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle",
+            "default": "Cuadros de mando y explotación de información"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization",
+            "description": "Para el título de la pestaña (página, aplicación y organización)."
+          },
+          "header": {
+            "type": "string",
+            "enum": [
+              "light",
+              "brand"
+            ],
+            "title": "Header",
+            "description": "Cabecera clara o con el color de marca y el logo en negativo.",
+            "default": "light"
+          },
+          "color_scheme": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "light"
+            ],
+            "title": "Color Scheme",
+            "description": "Claro u oscuro según el sistema, o solo claro.",
+            "default": "auto"
+          },
+          "font_family": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "pattern": "^[\\w\\s\"',.-]+$",
+            "title": "Font Family",
+            "default": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"
+          },
+          "font_family_mono": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "pattern": "^[\\w\\s\"',.-]+$",
+            "title": "Font Family Mono",
+            "default": "ui-monospace, SFMono-Regular, Consolas, \"Liberation Mono\", monospace"
+          },
+          "radius": {
+            "$ref": "#/components/schemas/Radius",
+            "default": {
+              "controls": 4,
+              "cards": 8
+            }
+          },
+          "colors": {
+            "$ref": "#/components/schemas/Colors",
+            "default": {
+              "light": {
+                "aviso": "#8a5a00",
+                "borde-control": "#868e96",
+                "enlace": "#1864ab",
+                "error": "#b3261e",
+                "exito": "#1e6b3a",
+                "foco": "#005fcc",
+                "fondo": "#ffffff",
+                "fondo-alt": "#f8f9fa",
+                "info": "#0b5c8a",
+                "marca": "#1971c2",
+                "marca-oscuro": "#1864ab",
+                "marca-suave": "#e7f5ff",
+                "texto": "#212529",
+                "texto-secundario": "#5c636a"
+              },
+              "dark": {
+                "aviso": "#ffd43b",
+                "borde-control": "#6b7078",
+                "enlace": "#74c0fc",
+                "error": "#ff8787",
+                "exito": "#69db7c",
+                "foco": "#74c0fc",
+                "fondo": "#1a1b1e",
+                "fondo-alt": "#242424",
+                "info": "#66d9e8",
+                "marca": "#4dabf7",
+                "marca-oscuro": "#74c0fc",
+                "marca-suave": "#1c3a55",
+                "texto": "#e9ecef",
+                "texto-secundario": "#a6a7ab"
+              }
+            }
+          },
+          "footer": {
+            "$ref": "#/components/schemas/Footer",
+            "default": {}
+          },
+          "login_notice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Notice",
+            "description": "Aviso de la pantalla de acceso."
+          },
+          "images": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ImageData"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "propertyNames": {
+                  "$ref": "#/components/schemas/ImageKind"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Images",
+            "description": "Imágenes que se cambian (null: se quita). Sin la clave, no se tocan."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AppearanceExport",
+        "description": "Configuración con sus imágenes, para copiarla a otra instalación."
+      },
+      "AppearanceOut": {
+        "properties": {
+          "app_name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "App Name",
+            "default": "Cuadro de mando"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle",
+            "default": "Cuadros de mando y explotación de información"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization",
+            "description": "Para el título de la pestaña (página, aplicación y organización)."
+          },
+          "header": {
+            "type": "string",
+            "enum": [
+              "light",
+              "brand"
+            ],
+            "title": "Header",
+            "description": "Cabecera clara o con el color de marca y el logo en negativo.",
+            "default": "light"
+          },
+          "color_scheme": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "light"
+            ],
+            "title": "Color Scheme",
+            "description": "Claro u oscuro según el sistema, o solo claro.",
+            "default": "auto"
+          },
+          "font_family": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "pattern": "^[\\w\\s\"',.-]+$",
+            "title": "Font Family",
+            "default": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"
+          },
+          "font_family_mono": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "pattern": "^[\\w\\s\"',.-]+$",
+            "title": "Font Family Mono",
+            "default": "ui-monospace, SFMono-Regular, Consolas, \"Liberation Mono\", monospace"
+          },
+          "radius": {
+            "$ref": "#/components/schemas/Radius",
+            "default": {
+              "controls": 4,
+              "cards": 8
+            }
+          },
+          "colors": {
+            "$ref": "#/components/schemas/Colors",
+            "default": {
+              "light": {
+                "aviso": "#8a5a00",
+                "borde-control": "#868e96",
+                "enlace": "#1864ab",
+                "error": "#b3261e",
+                "exito": "#1e6b3a",
+                "foco": "#005fcc",
+                "fondo": "#ffffff",
+                "fondo-alt": "#f8f9fa",
+                "info": "#0b5c8a",
+                "marca": "#1971c2",
+                "marca-oscuro": "#1864ab",
+                "marca-suave": "#e7f5ff",
+                "texto": "#212529",
+                "texto-secundario": "#5c636a"
+              },
+              "dark": {
+                "aviso": "#ffd43b",
+                "borde-control": "#6b7078",
+                "enlace": "#74c0fc",
+                "error": "#ff8787",
+                "exito": "#69db7c",
+                "foco": "#74c0fc",
+                "fondo": "#1a1b1e",
+                "fondo-alt": "#242424",
+                "info": "#66d9e8",
+                "marca": "#4dabf7",
+                "marca-oscuro": "#74c0fc",
+                "marca-suave": "#1c3a55",
+                "texto": "#e9ecef",
+                "texto-secundario": "#a6a7ab"
+              }
+            }
+          },
+          "footer": {
+            "$ref": "#/components/schemas/Footer",
+            "default": {}
+          },
+          "login_notice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Notice",
+            "description": "Aviso de la pantalla de acceso."
+          },
+          "images": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ImageKind"
+            },
+            "type": "object",
+            "title": "Images",
+            "description": "Huella SHA-256 de cada imagen (para la caché), o null si no hay."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "images"
+        ],
+        "title": "AppearanceOut"
+      },
       "AuditAction": {
         "type": "string",
         "enum": [
@@ -12256,7 +13183,12 @@
           "audit.export",
           "audit.purge",
           "llm.request",
-          "ldap.test"
+          "ldap.test",
+          "appearance.update",
+          "appearance.reset",
+          "appearance.import",
+          "appearance.image_update",
+          "appearance.image_delete"
         ],
         "title": "AuditAction"
       },
@@ -12487,6 +13419,22 @@
         ],
         "title": "Body_import_table_api_v1_tables__table_id__import_post"
       },
+      "Body_put_image_api_v1_appearance_images__kind__put": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "La imagen."
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_put_image_api_v1_appearance_images__kind__put"
+      },
       "Catalog": {
         "properties": {
           "permissions": {
@@ -12632,6 +13580,51 @@
         ],
         "title": "ChoicesFrom",
         "description": "Valores permitidos sacados de una tabla interna."
+      },
+      "Colors": {
+        "properties": {
+          "light": {
+            "$ref": "#/components/schemas/Palette",
+            "default": {
+              "marca": "#1971c2",
+              "marca-oscuro": "#1864ab",
+              "enlace": "#1864ab",
+              "marca-suave": "#e7f5ff",
+              "texto": "#212529",
+              "texto-secundario": "#5c636a",
+              "borde-control": "#868e96",
+              "fondo": "#ffffff",
+              "fondo-alt": "#f8f9fa",
+              "foco": "#005fcc",
+              "error": "#b3261e",
+              "exito": "#1e6b3a",
+              "aviso": "#8a5a00",
+              "info": "#0b5c8a"
+            }
+          },
+          "dark": {
+            "$ref": "#/components/schemas/Palette",
+            "default": {
+              "marca": "#4dabf7",
+              "marca-oscuro": "#74c0fc",
+              "enlace": "#74c0fc",
+              "marca-suave": "#1c3a55",
+              "texto": "#e9ecef",
+              "texto-secundario": "#a6a7ab",
+              "borde-control": "#6b7078",
+              "fondo": "#1a1b1e",
+              "fondo-alt": "#242424",
+              "foco": "#74c0fc",
+              "error": "#ff8787",
+              "exito": "#69db7c",
+              "aviso": "#ffd43b",
+              "info": "#66d9e8"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Colors"
       },
       "ColumnMeta": {
         "properties": {
@@ -15064,6 +16057,62 @@
         ],
         "title": "FilterValuesRequest"
       },
+      "Footer": {
+        "properties": {
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit",
+            "description": "Unidad responsable."
+          },
+          "accessibility_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accessibility Url",
+            "description": "Declaración de accesibilidad."
+          },
+          "support_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Support Text",
+            "description": "Canal de soporte."
+          },
+          "support_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Support Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Footer"
+      },
       "GlobalFilter": {
         "properties": {
           "id": {
@@ -15196,6 +16245,36 @@
           "status"
         ],
         "title": "HealthResponse"
+      },
+      "ImageData": {
+        "properties": {
+          "content_type": {
+            "type": "string",
+            "title": "Content Type",
+            "description": "Informativo: el tipo real se deduce del contenido."
+          },
+          "data": {
+            "type": "string",
+            "title": "Data",
+            "description": "Contenido en base64."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content_type",
+          "data"
+        ],
+        "title": "ImageData"
+      },
+      "ImageKind": {
+        "type": "string",
+        "enum": [
+          "logo_light",
+          "logo_dark",
+          "favicon"
+        ],
+        "title": "ImageKind"
       },
       "ImportMode": {
         "type": "string",
@@ -15992,6 +17071,110 @@
         ],
         "title": "Page[UserOut]"
       },
+      "Palette": {
+        "properties": {
+          "marca": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Marca",
+            "description": "Cabecera de color, botón principal, elementos activos."
+          },
+          "marca-oscuro": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Marca-Oscuro",
+            "description": "Hover del botón principal."
+          },
+          "enlace": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Enlace",
+            "description": "Enlaces."
+          },
+          "marca-suave": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Marca-Suave",
+            "description": "Menú activo y fila seleccionada (solo fondo)."
+          },
+          "texto": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Texto",
+            "description": "Texto principal."
+          },
+          "texto-secundario": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Texto-Secundario",
+            "description": "Ayudas y metadatos."
+          },
+          "borde-control": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Borde-Control",
+            "description": "Borde de campos y casillas."
+          },
+          "fondo": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Fondo",
+            "description": "Fondo de página."
+          },
+          "fondo-alt": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Fondo-Alt",
+            "description": "Paneles y cabecera de tabla."
+          },
+          "foco": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Foco",
+            "description": "Anillo de foco."
+          },
+          "error": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Error"
+          },
+          "exito": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Exito"
+          },
+          "aviso": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Aviso"
+          },
+          "info": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Info"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "marca",
+          "marca-oscuro",
+          "enlace",
+          "marca-suave",
+          "texto",
+          "texto-secundario",
+          "borde-control",
+          "fondo",
+          "fondo-alt",
+          "foco",
+          "error",
+          "exito",
+          "aviso",
+          "info"
+        ],
+        "title": "Palette",
+        "description": "Colores de un modo (claro u oscuro), con los nombres del manual de estilos."
+      },
       "ParamType": {
         "type": "string",
         "enum": [
@@ -16100,7 +17283,8 @@
           "queries.create",
           "dashboards.create",
           "tables.manage",
-          "audit.view"
+          "audit.view",
+          "appearance.manage"
         ],
         "title": "Permission"
       },
@@ -16771,6 +17955,29 @@
           "current"
         ],
         "title": "QueryVersionSummary"
+      },
+      "Radius": {
+        "properties": {
+          "controls": {
+            "type": "integer",
+            "maximum": 16.0,
+            "minimum": 0.0,
+            "title": "Controls",
+            "description": "Campos y botones (px).",
+            "default": 4
+          },
+          "cards": {
+            "type": "integer",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Cards",
+            "description": "Tarjetas y diálogos (px).",
+            "default": 8
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Radius"
       },
       "RestAuth": {
         "type": "string",
