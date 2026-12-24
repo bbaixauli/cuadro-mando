@@ -24,6 +24,7 @@ import {
 import { notifications } from '@mantine/notifications'
 import {
   IconChevronDown,
+  IconCloudUpload,
   IconFolder,
   IconLinkOff,
   IconMail,
@@ -61,7 +62,7 @@ import {
 /** Icono del tipo de envío; ``decorative`` cuando el texto de al lado ya lo dice. */
 function KindIcon({ kind, decorative = false }: { kind: DeliveryKind; decorative?: boolean }) {
   const { t } = useTranslation()
-  const Icon = kind === 'email' ? IconMail : IconFolder
+  const Icon = kind === 'email' ? IconMail : kind === 'smb' ? IconFolder : IconCloudUpload
   return decorative ? (
     <Icon size={16} aria-hidden />
   ) : (

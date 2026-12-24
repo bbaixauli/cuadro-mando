@@ -151,7 +151,10 @@ env` debe mostrar las `CM_LDAP__*`.
 - **Servidores**: motor, host, puerto, base de datos o servicio, y TLS. También los servicios REST
   (ver [Fuentes REST](#fuentes-rest)).
 - **Credenciales**: usuario y contraseña, que se guarda cifrada y no se vuelve a mostrar. Una misma
-  credencial puede servir para varios servidores y para los destinos de los envíos.
+  credencial puede servir para varios servidores y para los destinos de los envíos. Para los
+  destinos SFTP también puede ser de tipo **Clave SSH**: usuario, clave privada (OpenSSH, PEM o
+  PKCS#8; RSA, ECDSA o Ed25519) y, si la tiene, su frase de paso. La clave se comprueba al
+  guardarla, se cifra como las contraseñas y no se vuelve a mostrar; las conexiones no la admiten.
 - **Conexiones**: un servidor y una credencial, con un esquema por defecto opcional y sus límites.
   Solo las conexiones **activas** se pueden usar en consultas.
 - **Destinos**: a dónde se pueden enviar los resultados de las consultas planificadas (ver
@@ -348,8 +351,9 @@ que tiene controles propios:
 - **Permiso**: además de poder editar la consulta, hace falta *Programar envíos*. Quien edita una
   consulta ya ve todos sus datos: el envío no aplica seguridad de fila.
 - **Servidor de correo**: uno para toda la aplicación, en *Configuración → Correo*.
-- **Destinos**: las carpetas de red las define quien tiene *Gestionar conexiones*, con su
-  credencial; quien programa envíos solo elige uno de los activos y una subcarpeta.
+- **Destinos**: las carpetas de red y los servidores FTP y SFTP los define quien tiene *Gestionar
+  conexiones*, con su credencial; quien programa envíos solo elige uno de los activos y una
+  subcarpeta.
 - **Dominios permitidos**: si hay lista, solo se envía a esos dominios (y sus subdominios); se
   comprueba al guardar el envío y al enviar.
 - **Ficheros grandes**: por encima del tamaño máximo de los adjuntos, el fichero se guarda en la
@@ -357,8 +361,8 @@ que tiene controles propios:
   iniciar sesión hasta que caduca. Solo se guarda la huella del token. Cada descarga queda en la
   auditoría con la IP, y el enlace se puede revocar desde el historial de entregas. Hace falta la
   *URL pública* de la aplicación; sin ella, esas entregas fallan.
-- **Reintentos**: un fallo pasajero (sin conexión con el servidor de correo o la carpeta, código
-  SMTP 4xx) se reintenta como las ejecuciones (`CM_WORKER__*`). Una dirección rechazada, un dominio
+- **Reintentos**: un fallo pasajero (sin conexión con el servidor de correo, la carpeta o el
+  servidor FTP o SFTP, código SMTP 4xx o FTP 4xx) se reintenta como las ejecuciones (`CM_WORKER__*`). Una dirección rechazada, un dominio
   no permitido o una contraseña incorrecta, no.
 - **Auditoría**: `delivery.create`, `delivery.update` y `delivery.delete` (la configuración del
   envío), `delivery.send` (cada entrega: direcciones, fichero, filas, bytes y resultado, nunca los
@@ -382,6 +386,21 @@ ofrece en los envíos nuevos, y los envíos que ya lo usan fallan. No se puede b
   (`.cuadro-mando-prueba-….txt`), que se borra. Si falla, indica el paso y qué revisar
   (`SMB-auth`, `SMB-recurso`, `SMB-escritura`, `SMB-cifrado`; ver
   [errores conocidos](errores-conocidos.md)).
+- **FTP**: `ftp://servidor/carpeta` (puerto 21). Por defecto **FTPS explícito** (`AUTH TLS`, con
+  canal de datos cifrado) y verificando el certificado; se puede añadir la CA de la empresa en
+  PEM o, si no queda otra, no verificarlo. *Usar TLS* desactivado envía la contraseña sin cifrar
+  (la prueba lo avisa). *Modo pasivo* viene activado; quítalo solo si el servidor lo pide. La
+  carpeta es relativa a la de inicio del usuario y las subcarpetas se crean solas. Códigos
+  `FTP-auth`, `FTP-carpeta`, `FTP-escritura` y `FTP-datos`.
+- **SFTP**: `sftp://servidor/carpeta` (puerto 22), con una credencial de contraseña o de clave SSH.
+  La carpeta es relativa a la de inicio del usuario. Para evitar suplantaciones se guarda la
+  **huella** del servidor (`SHA256:…`): la primera vez, *Probar destino* la muestra con un aviso y
+  el botón *Aceptar la huella …*, que la copia al campo; compruébala con la del servidor
+  (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) y guarda el destino. Sin huella los envíos
+  fallan, y si el servidor cambia de clave fallan con `SFTP-huella` hasta que se acepte la nueva.
+  Otros códigos: `SFTP-auth`, `SFTP-carpeta` y `SFTP-escritura`.
+- En FTP y SFTP el fichero también se sube como `nombre.part` y se renombra al terminar,
+  sustituyendo al que haya.
 
 ### Retención de resultados
 

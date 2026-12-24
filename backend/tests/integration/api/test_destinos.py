@@ -5,22 +5,29 @@ from __future__ import annotations
 import csv
 import io
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 import smbclient
 from dramatiq import Worker
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 from cuadro_mando.config import Settings, WorkerSettings
-from cuadro_mando.db.models import SnapshotStatus
+from cuadro_mando.db.models import DbCredential, SnapshotStatus
 from cuadro_mando.jobs.tasks import Jobs
 from tests.integration.api.conftest import USER_PASSWORD, login
 from tests.integration.api.test_envios import _audit, _fire, _plan, _runs, _terminadas
 from tests.integration.api.test_jobs import _finished, _query, _wait
-from tests.support.containers import DbParams, SmbParams
+from tests.support.containers import DbParams, SftpParams, SmbParams
+from tests.support.ftp import PASSWORD as FTP_PASSWORD
+from tests.support.ftp import USERNAME as FTP_USER
+from tests.support.ftp import FakeFtp
+from tests.support.tls import create_server_cert
 
 AddUser = Callable[..., int]
 AddRole = Callable[..., int]
@@ -311,3 +318,237 @@ def test_envio_a_carpeta_con_credencial_erronea_falla(  # noqa: PLR0917
     assert run["status"] == "failed"
     assert run["attempt"] == 1  # un error de credenciales no se reintenta
     assert "usuario o la contraseña" in run["error"]
+
+
+# --- Credenciales con clave SSH, FTP(S) y SFTP -------------------------------------------------
+
+
+@pytest.fixture
+def ftps(tmp_path: Path) -> Iterator[tuple[FakeFtp, str]]:
+    """Servidor FTPS en proceso y la CA de su certificado."""
+    certs = create_server_cert(tmp_path / "certs", ["localhost"])
+    with FakeFtp(tmp_path / "ftp", certs) as servidor:
+        (servidor.root / "entrada").mkdir()
+        yield servidor, certs.ca_file.read_text()
+
+
+def _clave_ssh(client: TestClient, sftp: SftpParams, **extra: Any) -> httpx2.Response:
+    return client.post(
+        "/api/v1/db-credentials",
+        json={
+            "name": f"Clave {uuid.uuid4().hex[:6]}",
+            "kind": "ssh_key",
+            "username": sftp.username,
+            "private_key": sftp.private_key,
+        }
+        | extra,
+    )
+
+
+def test_credenciales_con_clave_ssh(
+    programador: TestClient, sftp_server: SftpParams, migrated_engine: Engine
+) -> None:
+    sin_clave = programador.post(
+        "/api/v1/db-credentials", json={"name": "X", "kind": "ssh_key", "username": "u"}
+    )
+    assert sin_clave.status_code == 422
+    mala = _clave_ssh(programador, sftp_server, private_key="no es una clave")
+    assert mala.status_code == 422
+    assert mala.json()["error"]["code"] == "invalid_credential"
+    con_frase = _clave_ssh(programador, sftp_server, password="frase")
+    assert con_frase.status_code == 422
+    assert "no está cifrada" in con_frase.text
+
+    creada = _clave_ssh(programador, sftp_server)
+    assert creada.status_code == 201, creada.text
+    datos = creada.json()
+    assert datos["kind"] == "ssh_key"
+    assert "private_key" not in datos
+    with Session(migrated_engine) as db:
+        fila = db.get(DbCredential, datos["id"])
+        assert fila is not None
+        assert fila.private_key_encrypted is not None
+        assert "PRIVATE KEY" not in fila.private_key_encrypted
+
+    # Cambiar el nombre no toca la clave; una clave que no vale, no se guarda.
+    cambio = programador.patch(
+        f"/api/v1/db-credentials/{datos['id']}", json={"name": "Clave renombrada"}
+    )
+    assert cambio.status_code == 200, cambio.text
+    otra = programador.patch(
+        f"/api/v1/db-credentials/{datos['id']}", json={"private_key": "tampoco"}
+    )
+    assert otra.status_code == 422
+
+    # Una clave SSH no sirve para una conexión a una BBDD ni para una carpeta de red.
+    servidor = programador.post(
+        "/api/v1/db-servers",
+        json={"name": "PG", "engine": "postgresql", "host": "pg", "database": "x"},
+    ).json()
+    conexion = programador.post(
+        "/api/v1/connections",
+        json={"name": "C", "server_id": servidor["id"], "credential_id": datos["id"]},
+    )
+    assert conexion.status_code == 409
+    assert conexion.json()["error"]["code"] == "credential_kind"
+    smb = programador.post(
+        "/api/v1/delivery-targets",
+        json={"name": "S", "kind": "smb", "address": r"\\a\b", "credential_id": datos["id"]},
+    )
+    assert smb.status_code == 422
+    assert "solo sirve para destinos SFTP" in smb.text
+
+
+def test_destino_sftp_con_huella_y_clave(
+    programador: TestClient, sftp_server: SftpParams, migrated_engine: Engine
+) -> None:
+    clave = _clave_ssh(programador, sftp_server).json()
+    sin_guardar = {"kind": "sftp", "address": sftp_server.address(), "credential_id": clave["id"]}
+    prueba = programador.post("/api/v1/delivery-targets/test", json=sin_guardar).json()
+    assert prueba["ok"] is True, prueba
+    pasos = {s["key"]: s for s in prueba["steps"]}
+    assert list(pasos) == ["dns", "tcp", "host_key", "session", "write"]
+    assert pasos["host_key"]["status"] == "warning"  # aún no está aceptada
+    huella = pasos["host_key"]["detail"]["fingerprint"]
+    assert huella.startswith("SHA256:")
+    assert "con clave" in pasos["session"]["message"]
+
+    destino = programador.post(
+        "/api/v1/delivery-targets",
+        json={"name": "SFTP", **sin_guardar, "options": {"host_key": huella}},
+    )
+    assert destino.status_code == 201, destino.text
+    guardada = programador.post(f"/api/v1/delivery-targets/{destino.json()['id']}/test").json()
+    assert guardada["ok"] is True
+    assert next(s for s in guardada["steps"] if s["key"] == "host_key")["status"] == "ok"
+
+    cambiada = programador.post(
+        "/api/v1/delivery-targets/test",
+        json=sin_guardar | {"options": {"host_key": "SHA256:" + "A" * 43}},
+    ).json()
+    paso = next(s for s in cambiada["steps"] if s["status"] == "failed")
+    assert (paso["key"], paso["code"]) == ("host_key", "SFTP-huella")
+
+    sin_carpeta = programador.post(
+        "/api/v1/delivery-targets/test",
+        json=sin_guardar | {"address": sftp_server.address("noexiste")},
+    ).json()
+    paso = next(s for s in sin_carpeta["steps"] if s["status"] == "failed")
+    assert (paso["key"], paso["code"]) == ("write", "SFTP-carpeta")
+
+
+def test_destino_ftps(programador: TestClient, ftps: tuple[FakeFtp, str]) -> None:
+    servidor, ca = ftps
+    credencial = programador.post(
+        "/api/v1/db-credentials",
+        json={"name": "FTP", "username": FTP_USER, "password": FTP_PASSWORD},
+    ).json()
+    cuerpo = {
+        "kind": "ftp",
+        "address": f"ftp://localhost:{servidor.port}/entrada",
+        "credential_id": credencial["id"],
+        "options": {"ca_pem": ca},
+    }
+    prueba = programador.post("/api/v1/delivery-targets/test", json=cuerpo).json()
+    assert prueba["ok"] is True, prueba
+    assert [s["key"] for s in prueba["steps"]] == ["dns", "tcp", "tls", "session", "write"]
+    assert list((servidor.root / "entrada").iterdir()) == []
+
+    sin_ca = programador.post("/api/v1/delivery-targets/test", json=cuerpo | {"options": {}}).json()
+    paso = next(s for s in sin_ca["steps"] if s["status"] == "failed")
+    assert paso["key"] == "tls"
+    assert paso["code"] == "TLS-CA"
+
+    sin_tls = programador.post(
+        "/api/v1/delivery-targets/test", json=cuerpo | {"options": {"tls": False}}
+    ).json()
+    paso = next(s for s in sin_tls["steps"] if s["status"] == "failed")
+    assert paso["key"] == "session"  # el servidor exige TLS
+
+
+def test_envios_a_sftp_y_ftps_tras_la_ejecucion_planificada(  # noqa: PLR0917
+    programador: TestClient,
+    fuente: DbParams,
+    sftp_server: SftpParams,
+    ftps: tuple[FakeFtp, str],
+    jobs: Jobs,
+    worker: Worker,
+    migrated_engine: Engine,
+) -> None:
+    clave = _clave_ssh(programador, sftp_server).json()
+    contrasena = programador.post(
+        "/api/v1/db-credentials",
+        json={"name": "SFTP", "username": sftp_server.username, "password": sftp_server.password},
+    ).json()
+    prueba = programador.post(
+        "/api/v1/delivery-targets/test",
+        json={"kind": "sftp", "address": sftp_server.address(), "credential_id": clave["id"]},
+    ).json()
+    huella = next(s for s in prueba["steps"] if s["key"] == "host_key")["detail"]["fingerprint"]
+
+    def destino(nombre: str, **cuerpo: Any) -> int:
+        respuesta = programador.post("/api/v1/delivery-targets", json={"name": nombre, **cuerpo})
+        assert respuesta.status_code == 201, respuesta.text
+        return int(respuesta.json()["id"])
+
+    sftp_clave = destino(
+        "SFTP con clave",
+        kind="sftp",
+        address=sftp_server.address(),
+        credential_id=clave["id"],
+        options={"host_key": huella},
+    )
+    sftp_sin_huella = destino(
+        "SFTP sin huella",
+        kind="sftp",
+        address=sftp_server.address(),
+        credential_id=contrasena["id"],
+    )
+    servidor, ca = ftps
+    ftp_credencial = programador.post(
+        "/api/v1/db-credentials",
+        json={"name": "FTP", "username": FTP_USER, "password": FTP_PASSWORD},
+    ).json()
+    ftp_tls = destino(
+        "FTPS",
+        kind="ftp",
+        address=f"ftp://localhost:{servidor.port}/entrada",
+        credential_id=ftp_credencial["id"],
+        options={"ca_pem": ca},
+    )
+
+    qid = _query(programador, fuente)["id"]
+    _plan(programador, qid, hasta=3)
+    carpeta = f"pruebas-{uuid.uuid4().hex[:6]}"
+    for nombre, tipo, target_id in (
+        ("SFTP", "sftp", sftp_clave),
+        ("Sin huella", "sftp", sftp_sin_huella),
+        ("FTPS", "ftp", ftp_tls),
+    ):
+        respuesta = programador.post(
+            f"/api/v1/queries/{qid}/deliveries",
+            json={
+                "name": nombre,
+                "kind": tipo,
+                "target_id": target_id,
+                "export_format": "csv",
+                "file_name": "numeros",
+                "options": {"folder": f"{carpeta}/{{param.hasta}}"},
+            },
+        )
+        assert respuesta.status_code == 201, respuesta.text
+
+    _fire(jobs, qid)
+    _wait(migrated_engine, qid, _finished)
+    runs = {r["delivery_name"]: r for r in _runs(programador, qid, lambda r: _terminadas(r, 3))}
+    assert runs["SFTP"]["status"] == "success", runs["SFTP"]["error"]
+    assert runs["SFTP"]["detail"]["path"].endswith(f"/subidas/{carpeta}/3/numeros.csv")
+    assert runs["FTPS"]["status"] == "success", runs["FTPS"]["error"]
+    assert runs["FTPS"]["detail"]["path"].endswith(f"/entrada/{carpeta}/3/numeros.csv")
+    destino_ftp = servidor.root / "entrada" / carpeta / "3"
+    assert [p.name for p in destino_ftp.iterdir()] == ["numeros.csv"]
+    assert len(destino_ftp.joinpath("numeros.csv").read_text("utf-8-sig").splitlines()) == 4
+    # Sin huella guardada no se entrega ni se reintenta.
+    assert runs["Sin huella"]["status"] == "failed"
+    assert runs["Sin huella"]["attempt"] == 1
+    assert "huella" in runs["Sin huella"]["error"]

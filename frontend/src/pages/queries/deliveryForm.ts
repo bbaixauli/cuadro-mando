@@ -5,7 +5,12 @@ export type ExportFormat = components['schemas']['ExportFormat']
 export type DeliveryKind = components['schemas']['DeliveryKind']
 
 /** Tipos de envío que se pueden crear desde la pantalla, en el orden del menú. */
-export const DELIVERY_KINDS = ['email', 'smb'] as const satisfies readonly DeliveryKind[]
+export const DELIVERY_KINDS = [
+  'email',
+  'smb',
+  'ftp',
+  'sftp',
+] as const satisfies readonly DeliveryKind[]
 export type CreatableKind = (typeof DELIVERY_KINDS)[number]
 
 /** Los mismos valores por defecto que el servidor (``deliveries/options.py``). */

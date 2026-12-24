@@ -22,7 +22,7 @@ cuadros de mando con filtros, descargas y una API.
   objeto, seguridad de fila y agregación obligatoria, auditoría de todo.
 - **Descargas** CSV, Excel y JSON, y una **API** con tokens para integraciones.
 - **Envíos** del resultado de las consultas planificadas por correo (con enlace de descarga para
-  los ficheros grandes y dominios permitidos) y a carpetas de red.
+  los ficheros grandes y dominios permitidos), a carpetas de red y a servidores FTP y SFTP.
 - **LLM opcional** (a través de LiteLLM, también con modelos locales): asistentes de consultas y de
   cuadros y análisis de datos, con control de qué se envía.
 - **Diagnóstico** de cada integración (BBDD, LDAP, LLM…) con errores explicados.

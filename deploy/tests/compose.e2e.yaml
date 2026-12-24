@@ -14,7 +14,7 @@ x-e2e-env: &e2e-env
   CM_MAIL__SECURITY: none
   CM_MAIL__FROM_ADDRESS: cuadro@e2e.local
   CM_MAIL__PUBLIC_URL: http://localhost:${HTTP_PORT:-8080}
-  NO_PROXY: ${NO_PROXY:-localhost},127.0.0.1,localhost,postgres,redis,oracle,ldap,api,frontend,fake-llm,mailpit,samba
+  NO_PROXY: ${NO_PROXY:-localhost},127.0.0.1,localhost,postgres,redis,oracle,ldap,api,frontend,fake-llm,mailpit,samba,sftp
 
 services:
   # Todos los procesos del backend con el mismo entorno, como con el .env (migrate copia la
@@ -35,6 +35,8 @@ services:
         condition: service_healthy
       samba:
         condition: service_healthy
+      sftp:
+        condition: service_healthy
   mailpit:
     image: docker.io/axllent/mailpit:v1.27
     ports:
@@ -53,6 +55,15 @@ services:
       PASS: secreto-e2e
     healthcheck:
       test: ["CMD", "nc", "-z", "localhost", "445"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  # Servidor SFTP de los envíos (#100): usuario envios / secreto-e2e, carpeta «subidas».
+  sftp:
+    image: docker.io/atmoz/sftp:alpine
+    command: ["envios:secreto-e2e:1001::subidas"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "22"]
       interval: 5s
       timeout: 3s
       retries: 10

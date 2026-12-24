@@ -384,6 +384,9 @@ function CredentialsTable({
               <Table.Tr key={c.id}>
                 <Table.Td>
                   <Text size="sm">{c.name}</Text>
+                  {c.kind === 'ssh_key' && (
+                    <Badge variant="outline">{t('connections.credential.sshBadge')}</Badge>
+                  )}
                   {c.needs_rotation && (
                     <Badge color="yellow" variant="light">
                       {t('connections.credential.needsRotation')}

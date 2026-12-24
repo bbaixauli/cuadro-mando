@@ -1311,6 +1311,17 @@ export const es = {
       passwordKeep: 'Déjala vacía para mantener la actual.',
       passwordHelp: 'Se guarda cifrada y no se vuelve a mostrar.',
       needsRotation: 'Cifrada con una clave anterior',
+      kind: 'Tipo',
+      kinds: { password: 'Usuario y contraseña', ssh_key: 'Clave SSH' },
+      sshBadge: 'Clave SSH',
+      privateKey: 'Clave privada',
+      privateKeyHelp:
+        'OpenSSH, PEM o PKCS#8 (RSA, ECDSA o Ed25519). Solo para destinos SFTP. Se guarda cifrada y no se vuelve a mostrar.',
+      privateKeyKeep: 'Déjala vacía para mantener la actual.',
+      passphrase: 'Frase de paso',
+      passphraseHelp:
+        'Solo si la clave está cifrada. Vacía al editar: se mantiene la actual (marca la opción de abajo si la clave nueva no tiene).',
+      clearPassphrase: 'La clave no tiene frase de paso',
     },
     target: {
       intro:
@@ -1319,11 +1330,38 @@ export const es = {
       edit: 'Editar destino',
       kind: 'Tipo',
       address: 'Dirección',
-      addressHelp:
-        'Carpeta de red: \\\\servidor\\recurso o \\\\servidor\\recurso\\carpeta. La carpeta debe existir; las subcarpetas de cada envío se crean solas.',
-      addressInvalid: 'Debe ser \\\\servidor\\recurso o \\\\servidor\\recurso\\carpeta',
-      credentialHelp:
-        'Usuario con permiso para crear, renombrar y borrar ficheros. Si es de un dominio: DOMINIO\\usuario o usuario@dominio.',
+      addressHelp: {
+        smb: 'La carpeta debe existir; las subcarpetas de cada envío se crean solas.',
+        ftp: 'La carpeta es relativa a la de inicio del usuario y debe existir; las subcarpetas de cada envío se crean solas.',
+        sftp: 'La carpeta es relativa a la de inicio del usuario y debe existir; las subcarpetas de cada envío se crean solas.',
+      },
+      addressPlaceholder: {
+        smb: '\\\\servidor\\recurso\\carpeta',
+        ftp: 'ftp://servidor/carpeta',
+        sftp: 'sftp://servidor/carpeta',
+      },
+      addressInvalid: {
+        smb: 'Debe ser \\\\servidor\\recurso o \\\\servidor\\recurso\\carpeta',
+        ftp: 'Debe ser ftp://servidor/carpeta (sin usuario ni contraseña)',
+        sftp: 'Debe ser sftp://servidor/carpeta (sin usuario ni contraseña)',
+      },
+      credentialHelp: {
+        smb: 'Usuario con permiso para crear, renombrar y borrar ficheros. Si es de un dominio: DOMINIO\\usuario o usuario@dominio.',
+        ftp: 'Usuario con permiso para crear, renombrar y borrar ficheros en la carpeta.',
+        sftp: 'Con contraseña o con clave SSH. Con clave, su parte pública debe estar en ~/.ssh/authorized_keys del usuario.',
+      },
+      tls: 'TLS explícito (FTPS)',
+      tlsHelp: 'Sin TLS, la contraseña y los datos viajan en claro: solo en redes internas.',
+      tlsVerify: 'Verificar el certificado',
+      caPem: 'CA (PEM)',
+      caPemHelp: 'Si el certificado lo firma una CA propia. Vacío: las CA del sistema.',
+      passive: 'Modo pasivo',
+      passiveHelp: 'El habitual. Desactívalo solo si el servidor está en la misma red y lo pide.',
+      hostKey: 'Huella del servidor',
+      hostKeyHelp:
+        'SHA256:… Se obtiene al probar el destino; compruébala con la administración del servidor antes de aceptarla. Sin ella no se entrega nada.',
+      acceptHostKey: 'Aceptar la huella {{fingerprint}}',
+      hostKeyAccepted: 'Huella aceptada: guarda el destino para conservarla.',
       encrypt: 'Exigir cifrado SMB 3',
       encryptHelp: 'Falla si el servidor no cifra la conexión.',
       activeHelp: 'Los envíos a un destino inactivo fallan; no se puede elegir en envíos nuevos.',
@@ -1695,7 +1733,12 @@ export const es = {
     loading: 'Cargando envíos…',
     none: 'La consulta no tiene envíos.',
     new: 'Nuevo envío',
-    newKinds: { email: 'Por correo', smb: 'A una carpeta de red' },
+    newKinds: {
+      email: 'Por correo',
+      smb: 'A una carpeta de red',
+      ftp: 'A un servidor FTP',
+      sftp: 'A un servidor SFTP',
+    },
     targetInactive: 'Destino desactivado',
     notScheduled:
       'La consulta no tiene una planificación activa: los envíos no se harán hasta que la tenga.',
@@ -1759,6 +1802,8 @@ export const es = {
       newTitles: {
         email: 'Nuevo envío por correo',
         smb: 'Nuevo envío a una carpeta de red',
+        ftp: 'Nuevo envío a un servidor FTP',
+        sftp: 'Nuevo envío a un servidor SFTP',
       },
       target: 'Destino',
       targetHelp: 'Los define la administración en Administración → Conexiones → Destinos.',

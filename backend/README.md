@@ -702,9 +702,9 @@ Las consultas se ejecutan **en segundo plano**, fuera de la API, con dos proceso
 ### Envíos de resultados
 
 `cuadro_mando/deliveries/` envía el resultado de las ejecuciones **planificadas** a otros
-sistemas (#100; de momento, por correo y a carpetas de red). Tablas `query_delivery` (envíos de
-cada consulta), `delivery_run` (entregas) y `delivery_target` (destinos: carpetas de red y, más
-adelante, FTP, SFTP y REST).
+sistemas (#100; de momento, por correo, a carpetas de red y a servidores FTP y SFTP). Tablas
+`query_delivery` (envíos de cada consulta), `delivery_run` (entregas) y `delivery_target`
+(destinos: carpetas de red, FTP, SFTP y, más adelante, REST).
 
 - **API** (`/api/v1/queries/{id}/deliveries`): `GET` (permiso de edición, con la última entrega de
   cada envío y lo que el formulario necesita del correo), `POST`, `PUT /{envío}` y
@@ -719,7 +719,15 @@ adelante, FTP, SFTP y REST).
   guardar) con el diagnóstico por pasos. `GET /available` (también con `deliveries.manage`): los
   activos, para el formulario. La credencial es una de `db_credential`, que ya no se puede borrar
   si la usa un destino. `targets.py` valida la dirección y las opciones de cada tipo
-  (`check_target`) y reparte la subida y la prueba al módulo del tipo.
+  (`check_target`; en FTP `tls`, `tls_verify`, `ca_pem` y `passive`, en SFTP `host_key`), que la
+  credencial sirva para el tipo (`check_credential`: las de clave SSH, solo SFTP) y reparte la
+  subida y la prueba al módulo del tipo.
+- **Credenciales con clave SSH** (migración 0027): `db_credential.kind` (`password` o `ssh_key`)
+  y `private_key_encrypted` (propósito `db_credential.private_key`; `rotate-secrets` también la
+  vuelve a cifrar). En `POST /api/v1/db-credentials` con `kind: ssh_key` van `private_key` y, si
+  la tiene, `password` como frase de paso; `PUT` admite una clave nueva y `clear_passphrase`. La
+  clave se valida al guardar con `sftp.load_key` (OpenSSH, PEM o PKCS#8, RSA, ECDSA o Ed25519; 422
+  `invalid_credential`) y una conexión no puede usarla (409 `credential_kind`).
 - **Plantillas** (`templates.py`): `{consulta}`, `{fecha}` o `{fecha:%Y%m%d}` (hora local de
   `CM_WORKER__TIMEZONE`), `{filas}` y `{param.X}` (valores del snapshot). En los nombres de
   fichero cada valor se limpia (sin separadores ni `..`) y en el asunto se quitan los saltos de
@@ -739,6 +747,16 @@ adelante, FTP, SFTP y REST).
   variables (`render_folder`), así que un valor no puede subir ni añadir carpetas. Sin conexión con
   el servidor se reintenta; con una contraseña o un recurso incorrectos, no. *Probar destino*:
   DNS, TCP, sesión y escritura y borrado de un fichero de prueba (códigos `SMB-*`).
+- **FTP** (`ftp.py`): `ftplib`, por defecto FTPS explícito (`AUTH TLS` antes del usuario y
+  `PROT P`) con la CA del sistema más `ca_pem`. Crea las carpetas, sube `.part` y lo renombra
+  (borrando antes el anterior si el servidor no sustituye). 530 no se reintenta; los 4xx y los
+  fallos de red, sí. Prueba: DNS, TCP, TLS, sesión (aviso si va sin cifrar) y escritura
+  (códigos `FTP-*`).
+- **SFTP** (`sftp.py`): `paramiko`, con contraseña o clave. Compara la huella SHA-256 de la clave
+  del servidor con `host_key` antes de autenticarse: sin huella o con otra, la entrega falla sin
+  reintentos. Sube `.part` y lo renombra con `posix-rename` si el servidor lo admite. Prueba:
+  DNS, TCP, huella (aviso con `detail.fingerprint` si no hay guardada; `SFTP-huella` si no
+  coincide), sesión y escritura (códigos `SFTP-*`).
 - **Enlaces públicos** (`links.py`): si el fichero supera `CM_MAIL__MAX_ATTACHMENT_MB`, se guarda en
   `deliveries/<entrega>/<fichero>` del almacenamiento y el correo lleva
   `{CM_MAIL__PUBLIC_URL}/api/v1/public/files/<token>`. El token tiene 256 bits y solo se guarda su

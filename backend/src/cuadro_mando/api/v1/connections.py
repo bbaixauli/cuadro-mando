@@ -24,12 +24,20 @@ from cuadro_mando.api.v1.schemas import StepOut
 from cuadro_mando.audit import AuditAction, AuditDep, AuditObjectType, AuditResult
 from cuadro_mando.auth.deps import require
 from cuadro_mando.auth.permissions import Permission, Principal
-from cuadro_mando.connections import encrypt_password, params_for, rest_source_for
+from cuadro_mando.connections import (
+    PASSWORD_PURPOSE,
+    encrypt_password,
+    encrypt_private_key,
+    params_for,
+    private_key_of,
+    rest_source_for,
+)
 from cuadro_mando.connectors import DEFAULT_PORTS, ConnectionParams
 from cuadro_mando.connectors.rest import RestAuth, RestSource
 from cuadro_mando.crypto import SecretBox
 from cuadro_mando.db.base import Base
 from cuadro_mando.db.models import (
+    CredentialKind,
     DbConnection,
     DbCredential,
     DbServer,
@@ -38,6 +46,7 @@ from cuadro_mando.db.models import (
     ServerEngine,
     TlsMode,
 )
+from cuadro_mando.deliveries.sftp import load_key
 from cuadro_mando.diagnostics import StepStatus
 from cuadro_mando.diagnostics.databases import ProbeResult, diagnose_server, probe_connection
 from cuadro_mando.diagnostics.rest import probe_rest
@@ -236,11 +245,47 @@ class ServerOut(BaseModel):
 # --- Credenciales ------------------------------------------------------------------------------
 
 
+PrivateKey = Field(min_length=1, max_length=16384)
+
+
+def _check_private_key(key: str | None, passphrase: str | None) -> None:
+    if key is not None:
+        try:
+            load_key(key, passphrase)
+        except ValueError as exc:
+            raise InvalidCredentialError(str(exc)) from exc
+
+
 class CredentialCreate(BaseModel):
     name: Annotated[str, Name]
     description: Annotated[str, Description] | None = None
+    kind: CredentialKind = Field(
+        default=CredentialKind.PASSWORD,
+        description="«password» (usuario y contraseña) o «ssh_key» (clave privada SSH, solo para "
+        "destinos SFTP).",
+    )
     username: Annotated[str, DbUsername]
-    password: Annotated[str, DbPassword]
+    password: Annotated[str, DbPassword] | None = Field(
+        default=None,
+        description="Obligatoria con «password»; con «ssh_key», la frase de paso de la clave (si "
+        "la tiene).",
+    )
+    private_key: Annotated[str, PrivateKey] | None = Field(
+        default=None,
+        description="Con «ssh_key»: la clave privada (OpenSSH, PEM o PKCS#8). No se vuelve a "
+        "mostrar.",
+    )
+
+    @model_validator(mode="after")
+    def _by_kind(self) -> Self:
+        if self.kind == CredentialKind.PASSWORD:
+            if not self.password:
+                raise ValueError("Falta la contraseña")
+            if self.private_key:
+                raise ValueError("Una credencial de contraseña no lleva clave privada")
+        elif not self.private_key:
+            raise ValueError("Falta la clave privada")
+        return self
 
 
 class CredentialUpdate(BaseModel):
@@ -248,7 +293,14 @@ class CredentialUpdate(BaseModel):
     description: Annotated[str, Description] | None = None
     username: Annotated[str, DbUsername] | None = None
     password: Annotated[str, DbPassword] | None = Field(
-        default=None, description="Sin valor se mantiene la actual."
+        default=None,
+        description="Sin valor se mantiene la actual. En una clave SSH, la frase de paso.",
+    )
+    private_key: Annotated[str, PrivateKey] | None = Field(
+        default=None, description="Solo en «ssh_key». Sin valor se mantiene la actual."
+    )
+    clear_passphrase: bool = Field(
+        default=False, description="Solo en «ssh_key»: la clave nueva no tiene frase de paso."
     )
 
 
@@ -256,6 +308,7 @@ class CredentialOut(BaseModel):
     id: int
     name: str
     description: str | None
+    kind: CredentialKind
     username: str
     connection_count: int
     target_count: int = Field(description="Destinos de envíos que la usan.")
@@ -271,10 +324,16 @@ class CredentialOut(BaseModel):
             id=credential.id,
             name=credential.name,
             description=credential.description,
+            kind=CredentialKind(credential.kind),
             username=credential.username,
             connection_count=count(DbConnection.credential_id),
             target_count=count(DeliveryTarget.credential_id),
-            needs_rotation=box.configured and box.needs_rotation(credential.password_encrypted),
+            needs_rotation=box.configured
+            and any(
+                box.needs_rotation(secret)
+                for secret in (credential.password_encrypted, credential.private_key_encrypted)
+                if secret is not None
+            ),
             updated_at=credential.updated_at,
         )
 
@@ -506,6 +565,11 @@ class InvalidServerError(AppError):
     code = "invalid_server"
 
 
+class InvalidCredentialError(AppError):
+    status_code = HTTPStatus.UNPROCESSABLE_ENTITY
+    code = "invalid_credential"
+
+
 class CredentialRequiredError(ConflictError):
     def __init__(self) -> None:
         super().__init__(
@@ -521,6 +585,11 @@ def _ensure_credential(server: DbServer, credential: DbCredential | None) -> Non
     )
     if credential is None and not rest_without_auth:
         raise CredentialRequiredError
+    if credential is not None and credential.kind == CredentialKind.SSH_KEY:
+        raise ConflictError(
+            f"La credencial «{credential.name}» es una clave SSH: solo sirve para destinos SFTP",
+            code="credential_kind",
+        )
 
 
 def _run_test(
@@ -803,12 +872,17 @@ def create_credential(
     audit: AuditDep,
 ) -> CredentialOut:
     _ensure_name_free(db, DbCredential, body.name, None)
+    _check_private_key(body.private_key, body.password)
     box = _box(request)
     credential = DbCredential(
         name=body.name.strip(),
         description=body.description or None,
+        kind=body.kind,
         username=body.username,
-        password_encrypted=encrypt_password(box, body.password),
+        password_encrypted=encrypt_password(box, body.password or ""),
+        private_key_encrypted=encrypt_private_key(box, body.private_key)
+        if body.private_key
+        else None,
     )
     db.add(credential)
     db.flush()
@@ -818,7 +892,7 @@ def create_credential(
         actor,
         AuditObjectType.DB_CREDENTIAL,
         credential,
-        {"username": credential.username},
+        {"username": credential.username, "kind": credential.kind},
     )
     return CredentialOut.of(credential, db, box)
 
@@ -847,7 +921,23 @@ def update_credential(  # noqa: PLR0917 (parámetros de ruta, cuerpo y dependenc
         credential.description = changes["description"] or None
     if changes.get("username") is not None:
         credential.username = changes["username"]
-    if changes.get("password") is not None:
+    ssh = credential.kind == CredentialKind.SSH_KEY
+    if not ssh and (body.private_key or body.clear_passphrase):
+        raise InvalidCredentialError("Una credencial de contraseña no lleva clave privada")
+    if ssh and (body.private_key or body.password or body.clear_passphrase):
+        # La clave y su frase de paso se comprueban juntas, con lo que no cambie.
+        key = body.private_key or private_key_of(box, credential)
+        if body.clear_passphrase:
+            phrase = None
+        elif body.password is not None:
+            phrase = body.password
+        else:
+            phrase = box.decrypt(credential.password_encrypted, PASSWORD_PURPOSE) or None
+        _check_private_key(key, phrase)
+        if body.private_key:
+            credential.private_key_encrypted = encrypt_private_key(box, body.private_key)
+        credential.password_encrypted = encrypt_password(box, phrase or "")
+    elif changes.get("password") is not None:
         credential.password_encrypted = encrypt_password(box, changes["password"])
     db.flush()
     _audit(

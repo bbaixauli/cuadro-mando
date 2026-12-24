@@ -19,6 +19,8 @@ class Kind(StrEnum):
     LLM = "llm"
     MAIL = "mail"
     SMB = "smb"
+    FTP = "ftp"
+    SFTP = "sftp"
     NETWORK = "network"
 
 
@@ -488,6 +490,15 @@ STEP_CODES: dict[str, str] = {
     "SMB-cifrado": "El servidor de la carpeta de red no admite el cifrado SMB 3.",
     "SMB-recurso": "No existe el recurso compartido o la carpeta del destino.",
     "SMB-escritura": "El usuario no puede crear, renombrar o borrar ficheros en la carpeta.",
+    "FTP-tls": "El servidor FTP no admite TLS explícito (AUTH TLS).",
+    "FTP-auth": "El servidor FTP no acepta el usuario o la contraseña.",
+    "FTP-carpeta": "No existe la carpeta del destino en el servidor FTP.",
+    "FTP-escritura": "El usuario no puede crear, renombrar o borrar ficheros en la carpeta FTP.",
+    "FTP-datos": "Falla la conexión de datos (modo pasivo o activo, cortafuegos).",
+    "SFTP-huella": "La huella del servidor SFTP no es la guardada en el destino.",
+    "SFTP-auth": "El servidor SFTP no acepta el usuario, la contraseña o la clave.",
+    "SFTP-carpeta": "No existe la carpeta del destino en el servidor SFTP.",
+    "SFTP-escritura": "El usuario no puede crear, renombrar o borrar ficheros en la carpeta SFTP.",
     "PROXY-407": "El proxy HTTP pide usuario y contraseña.",
     "BBDD-migraciones": "La BBDD interna no tiene las migraciones al día.",
     "CLAVE-maestra": "Hay credenciales cifradas, pero no hay clave maestra.",
@@ -504,6 +515,8 @@ _KIND_TITLES = {
     Kind.LLM: "LLM",
     Kind.MAIL: "Correo (SMTP)",
     Kind.SMB: "Carpeta de red (SMB)",
+    Kind.FTP: "FTP y FTPS",
+    Kind.SFTP: "SFTP",
     Kind.NETWORK: "Red y TLS (todas las integraciones)",
 }
 

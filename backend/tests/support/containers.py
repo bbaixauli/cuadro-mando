@@ -11,6 +11,8 @@ usar servicios del CI o una BBDD real (p. ej. Oracle 19c) sin levantar contenedo
 - ``TEST_LDAP_URL`` (+ ``TEST_LDAP_BIND_DN``, ``TEST_LDAP_BIND_PASSWORD``, ``TEST_LDAP_BASE_DN``,
   ``TEST_LDAP_CA_FILE``).
 - ``TEST_SMB_URL``: ``smb://usuario:contraseña@host:445/recurso`` (carpeta de red).
+- ``TEST_SFTP_URL`` (+ ``TEST_SFTP_KEY_FILE``, clave privada autorizada para ese usuario):
+  ``sftp://usuario:contraseña@host:22/carpeta``.
 """
 
 from __future__ import annotations
@@ -26,6 +28,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
 from testcontainers.community.mysql import MySqlContainer
 from testcontainers.community.oracle import OracleDbContainer
 from testcontainers.community.postgres import PostgresContainer
@@ -46,6 +50,7 @@ IMAGES = {
     # Servidor S3 compatible (MinIO ya no publica imágenes).
     "s3": os.environ.get("TEST_S3_IMAGE", "docker.io/chrislusf/seaweedfs:4.59"),
     "smb": os.environ.get("TEST_SMB_IMAGE", "docker.io/dockurr/samba:4.21"),
+    "sftp": os.environ.get("TEST_SFTP_IMAGE", "docker.io/atmoz/sftp:alpine"),
 }
 
 
@@ -423,3 +428,77 @@ def _wait_for_tcp(host: str, port: int, timeout: float = 30) -> None:
             if time.monotonic() > deadline:
                 raise
             time.sleep(0.5)
+
+
+@dataclass(frozen=True)
+class SftpParams:
+    """Servidor SFTP de prueba: usuario con contraseña y con clave, y una carpeta escribible."""
+
+    host: str
+    port: int
+    username: str
+    password: str
+    private_key: str
+    """Clave privada (OpenSSH, sin frase de paso) autorizada para el usuario."""
+    folder: str
+
+    def address(self, folder: str | None = None) -> str:
+        return f"sftp://{self.host}:{self.port}/{self.folder if folder is None else folder}"
+
+
+def _ssh_key() -> tuple[str, str]:
+    """Clave Ed25519 nueva: (privada en OpenSSH, pública para authorized_keys)."""
+    key = ed25519.Ed25519PrivateKey.generate()
+    private = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.OpenSSH,
+        serialization.NoEncryption(),
+    ).decode()
+    public = (
+        key.public_key()
+        .public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH)
+        .decode()
+    )
+    return private, public
+
+
+@contextmanager
+def sftp(tmp_dir: Path) -> Iterator[SftpParams]:
+    """OpenSSH (atmoz/sftp) con el usuario ``envios`` enjaulado y la carpeta ``subidas``."""
+    if url := os.environ.get("TEST_SFTP_URL"):
+        parts = urlsplit(url)
+        yield SftpParams(
+            host=parts.hostname or "localhost",
+            port=parts.port or 22,
+            username=unquote(parts.username or ""),
+            password=unquote(parts.password or ""),
+            private_key=Path(os.environ["TEST_SFTP_KEY_FILE"]).read_text(),
+            folder=parts.path.strip("/"),
+        )
+        return
+    private, public = _ssh_key()
+    keys = tmp_dir / "keys"
+    keys.mkdir(parents=True)
+    (keys / "pruebas.pub").write_text(public + "\n")
+    keys.chmod(0o755)
+    (keys / "pruebas.pub").chmod(0o644)
+    container = (
+        DockerContainer(
+            IMAGES["sftp"],
+            _wait_strategy=LogMessageWaitStrategy(re.compile(r"Server listening on")),
+        )
+        .with_command("envios:secreto:1001::subidas")
+        .with_volume_mapping(str(keys), "/home/envios/.ssh/keys", "ro")
+        .with_exposed_ports(22)
+    )
+    with container as c:
+        params = SftpParams(
+            host=_container_host(c),
+            port=int(c.get_exposed_port(22)),
+            username="envios",
+            password="secreto",
+            private_key=private,
+            folder="subidas",
+        )
+        _wait_for_tcp(params.host, params.port)
+        yield params

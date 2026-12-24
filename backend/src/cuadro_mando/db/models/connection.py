@@ -52,16 +52,26 @@ class DbServer(IdMixin, TimestampMixin, Base):
     """REST: autenticación, cabeceras, proxy y ruta de prueba (ver ``api.v1.connections``)."""
 
 
+class CredentialKind(StrEnum):
+    PASSWORD = "password"  # noqa: S105 (tipo de credencial, no una contraseña)
+    SSH_KEY = "ssh_key"
+    """Clave privada SSH (destinos SFTP); la contraseña es su frase de paso, si la tiene."""
+
+
 class DbCredential(IdMixin, TimestampMixin, Base):
-    """Usuario y contraseña de BBDD, reutilizable en varios servidores."""
+    """Usuario y contraseña (o clave SSH), reutilizable en servidores y destinos de envíos."""
 
     __tablename__ = "db_credential"
 
     name: Mapped[str] = mapped_column(String(100), unique=True)
     description: Mapped[str | None] = mapped_column(String(500))
+    kind: Mapped[str] = mapped_column(String(16), default=CredentialKind.PASSWORD)
     username: Mapped[str] = mapped_column(String(128))
     password_encrypted: Mapped[str] = mapped_column(String(1000))
-    """Contraseña cifrada (ver ``cuadro_mando.crypto``); nunca sale por la API."""
+    """Contraseña (o frase de paso de la clave) cifrada (``cuadro_mando.crypto``); nunca sale por
+    la API. Vacía (cifrada) en una clave SSH sin frase de paso."""
+    private_key_encrypted: Mapped[str | None] = mapped_column(Text)
+    """Clave privada SSH (PEM u OpenSSH) cifrada; solo en las credenciales ``ssh_key``."""
 
 
 class DbConnection(IdMixin, TimestampMixin, Base):

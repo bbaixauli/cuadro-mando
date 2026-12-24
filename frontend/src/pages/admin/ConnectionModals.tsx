@@ -21,8 +21,8 @@ import { useTranslation } from 'react-i18next'
 import {
   type Connection,
   type Credential,
+  type CredentialKind,
   type DiagnosisStep,
-  type CredentialCreate,
   DEFAULT_PORTS,
   type DeletableKind,
   ENGINES,
@@ -443,8 +443,12 @@ function RestServerFields({
 interface CredentialValues {
   name: string
   description: string
+  kind: CredentialKind
   username: string
+  /** Contraseña o, en una clave SSH, su frase de paso. */
   password: string
+  private_key: string
+  clear_passphrase: boolean
 }
 
 export function CredentialModal({
@@ -486,38 +490,49 @@ function CredentialForm({
     initialValues: {
       name: credential?.name ?? '',
       description: credential?.description ?? '',
+      kind: credential?.kind ?? 'password',
       username: credential?.username ?? '',
       password: '',
+      private_key: '',
+      clear_passphrase: false,
     },
     validate: {
       name: required,
       username: required,
-      password: (v) => (isNew && !v ? t('auth.required') : null),
+      password: (v, values) =>
+        isNew && values.kind === 'password' && !v ? t('auth.required') : null,
+      private_key: (v, values) =>
+        isNew && values.kind === 'ssh_key' && !v.trim() ? t('auth.required') : null,
     },
   })
+  const ssh = form.values.kind === 'ssh_key'
+
+  const submit = (v: CredentialValues) => {
+    const common = {
+      name: v.name.trim(),
+      description: v.description.trim() || null,
+      username: v.username.trim(),
+      ...(v.password ? { password: v.password } : {}),
+      ...(ssh && v.private_key.trim() ? { private_key: v.private_key.trim() } : {}),
+    }
+    save.mutate(
+      isNew
+        ? { body: { ...common, kind: v.kind } }
+        : {
+            id: credential.id,
+            body: { ...common, clear_passphrase: ssh && v.clear_passphrase && !v.password },
+          },
+      {
+        onSuccess: () => {
+          saved()
+          onClose()
+        },
+      },
+    )
+  }
 
   return (
-    <form
-      onSubmit={form.onSubmit((v) =>
-        save.mutate(
-          {
-            id: credential?.id,
-            body: {
-              name: v.name.trim(),
-              description: v.description.trim() || null,
-              username: v.username.trim(),
-              ...(v.password ? { password: v.password } : {}),
-            } as CredentialCreate,
-          },
-          {
-            onSuccess: () => {
-              saved()
-              onClose()
-            },
-          },
-        ),
-      )}
-    >
+    <form onSubmit={form.onSubmit(submit)}>
       <Stack>
         <FormError error={save.error} />
         <TextInput label={t('connections.name')} {...form.getInputProps('name')} />
@@ -526,21 +541,60 @@ function CredentialForm({
           autosize
           {...form.getInputProps('description')}
         />
+        {isNew ? (
+          <Radio.Group label={t('connections.credential.kind')} {...form.getInputProps('kind')}>
+            <Group mt="xs">
+              <Radio value="password" label={t('connections.credential.kinds.password')} />
+              <Radio value="ssh_key" label={t('connections.credential.kinds.ssh_key')} />
+            </Group>
+          </Radio.Group>
+        ) : (
+          <Text size="sm">
+            {t('connections.credential.kind')}:{' '}
+            {t(`connections.credential.kinds.${form.values.kind}`)}
+          </Text>
+        )}
         <TextInput
           label={t('connections.credential.username')}
           autoComplete="off"
           {...form.getInputProps('username')}
         />
+        {ssh && (
+          <Textarea
+            label={t('connections.credential.privateKey')}
+            description={
+              isNew
+                ? t('connections.credential.privateKeyHelp')
+                : t('connections.credential.privateKeyKeep')
+            }
+            placeholder={`-----BEGIN OPENSSH ${'PRIVATE'} KEY-----`}
+            autosize
+            minRows={3}
+            maxRows={10}
+            styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)' } }}
+            {...form.getInputProps('private_key')}
+          />
+        )}
         <PasswordInput
-          label={t('connections.credential.password')}
+          label={
+            ssh ? t('connections.credential.passphrase') : t('connections.credential.password')
+          }
           description={
-            isNew
-              ? t('connections.credential.passwordHelp')
-              : t('connections.credential.passwordKeep')
+            ssh
+              ? t('connections.credential.passphraseHelp')
+              : isNew
+                ? t('connections.credential.passwordHelp')
+                : t('connections.credential.passwordKeep')
           }
           autoComplete="new-password"
           {...form.getInputProps('password')}
         />
+        {ssh && !isNew && (
+          <Switch
+            label={t('connections.credential.clearPassphrase')}
+            {...form.getInputProps('clear_passphrase', { type: 'checkbox' })}
+          />
+        )}
         <FormActions onCancel={onClose} loading={save.isPending} />
       </Stack>
     </form>

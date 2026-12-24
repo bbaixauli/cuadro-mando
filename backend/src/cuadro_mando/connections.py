@@ -16,10 +16,22 @@ from cuadro_mando.crypto import SecretBox
 from cuadro_mando.db.models import DbConnection, DbCredential, DbServer, ServerEngine, TlsMode
 
 PASSWORD_PURPOSE = "db_credential.password"  # noqa: S105 (propósito, no contraseña)
+PRIVATE_KEY_PURPOSE = "db_credential.private_key"
 
 
 def encrypt_password(box: SecretBox, password: str) -> str:
     return box.encrypt(password, PASSWORD_PURPOSE)
+
+
+def encrypt_private_key(box: SecretBox, key: str) -> str:
+    return box.encrypt(key, PRIVATE_KEY_PURPOSE)
+
+
+def private_key_of(box: SecretBox, credential: DbCredential) -> str | None:
+    """Clave privada SSH descifrada, o ``None`` si la credencial no la tiene."""
+    if credential.private_key_encrypted is None:
+        return None
+    return box.decrypt(credential.private_key_encrypted, PRIVATE_KEY_PURPOSE)
 
 
 def params_for(
@@ -148,5 +160,11 @@ def rotate_secrets(db: Session, box: SecretBox) -> int:
         if box.needs_rotation(credential.password_encrypted):
             plain = box.decrypt(credential.password_encrypted, PASSWORD_PURPOSE)
             credential.password_encrypted = encrypt_password(box, plain)
+            rotated += 1
+        key = credential.private_key_encrypted
+        if key is not None and box.needs_rotation(key):
+            credential.private_key_encrypted = encrypt_private_key(
+                box, box.decrypt(key, PRIVATE_KEY_PURPOSE)
+            )
             rotated += 1
     return rotated
