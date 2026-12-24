@@ -25,6 +25,7 @@ from cuadro_mando.db.models.delivery import (
 )
 from cuadro_mando.db.models.export import DatasetExport
 from cuadro_mando.db.models.favorite import UserFavorite
+from cuadro_mando.db.models.home import HomeFeatured
 from cuadro_mando.db.models.query import SavedQuery, SavedQueryVersion
 from cuadro_mando.db.models.role import (
     ObjectGrant,
@@ -65,6 +66,7 @@ __all__ = [
     "DeliveryRun",
     "DeliveryStatus",
     "DeliveryTarget",
+    "HomeFeatured",
     "InternalTable",
     "InternalTableRow",
     "ObjectGrant",

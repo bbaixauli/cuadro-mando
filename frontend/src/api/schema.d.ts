@@ -1863,10 +1863,31 @@ export interface paths {
         };
         /**
          * Página de inicio
-         * @description Favoritos, usados recientemente (de la auditoría del usuario, 90 días), consultas planificadas que puede editar y, con `system.status`, el estado compacto del sistema (BBDD interna, Redis, workers y planificador).
+         * @description Bienvenida y destacados, favoritos, usados recientemente (de la auditoría del usuario, 90 días), consultas planificadas que puede editar y, con `system.status`, el estado compacto del sistema (BBDD interna, Redis, workers y planificador).
          */
         get: operations["get_home_api_v1_me_home_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/home-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bienvenida y destacados del inicio */
+        get: operations["get_home_settings_api_v1_home_settings_get"];
+        /**
+         * Guardar la bienvenida y los destacados
+         * @description Sustituye todo. Los destacados, en el orden en que se muestran. 422 si un objeto o un rol no existe (de los datasets, solo los combinados).
+         */
+        put: operations["put_home_settings_api_v1_home_settings_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3866,6 +3887,50 @@ export interface components {
              */
             created_at: string;
         };
+        /** FeaturedIn */
+        FeaturedIn: {
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "dashboard" | "query" | "table" | "dataset";
+            /** Object Id */
+            object_id: number;
+            /**
+             * Role Ids
+             * @description Vacía: para todos.
+             * @default []
+             */
+            role_ids: number[];
+        };
+        /** FeaturedOut */
+        FeaturedOut: {
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "dashboard" | "query" | "table" | "dataset";
+            /** Object Id */
+            object_id: number;
+            /**
+             * Role Ids
+             * @description Vacía: para todos.
+             * @default []
+             */
+            role_ids: number[];
+            /** Name */
+            name: string;
+            /**
+             * Roles Without Access
+             * @description Roles elegidos que no tienen ningún permiso sobre el objeto: no lo verán.
+             */
+            roles_without_access: number[];
+            /**
+             * Unpublished
+             * @description Cuadro sin publicar: solo lo verá quien lo edita.
+             */
+            unpublished: boolean;
+        };
         /**
          * FieldSpec
          * @description Tipo y límites del valor, para el formulario.
@@ -4033,8 +4098,25 @@ export interface components {
                 [key: string]: components["schemas"]["CheckResult"];
             };
         };
+        /** HomeLink */
+        HomeLink: {
+            /** Label */
+            label: string;
+            /**
+             * Url
+             * @description http(s)://, mailto: o una ruta que empiece por /.
+             */
+            url: string;
+        };
         /** HomeOut */
         HomeOut: {
+            /** @description Texto de bienvenida de la organización. */
+            welcome: components["schemas"]["Welcome"] | null;
+            /**
+             * Featured
+             * @description Destacados por la administración para todos o para sus roles (que puede ver).
+             */
+            featured: components["schemas"]["ObjectRef"][];
             /** Favorites */
             favorites: components["schemas"]["FavoriteOut"][];
             /** Recent */
@@ -4051,6 +4133,31 @@ export interface components {
              * @description Estado compacto del sistema; solo con el permiso `system.status`.
              */
             status: components["schemas"]["StatusCheckOut"][] | null;
+        };
+        /** HomeSettingsIn */
+        HomeSettingsIn: {
+            /**
+             * @default {
+             *       "links": []
+             *     }
+             */
+            welcome: components["schemas"]["Welcome"];
+            /**
+             * Featured
+             * @default []
+             */
+            featured: components["schemas"]["FeaturedIn"][];
+        };
+        /** HomeSettingsOut */
+        HomeSettingsOut: {
+            welcome: components["schemas"]["Welcome"];
+            /** Featured */
+            featured: components["schemas"]["FeaturedOut"][];
+            /**
+             * Roles
+             * @description Todos los roles, para elegir a quién destacar.
+             */
+            roles: components["schemas"]["cuadro_mando__api__v1__home_settings__RoleRef"][];
         };
         /** ImageData */
         ImageData: {
@@ -6283,6 +6390,20 @@ export interface components {
             /** Permissions */
             permissions: components["schemas"]["Permission"][];
         };
+        /**
+         * Welcome
+         * @description Texto de bienvenida de la página de inicio, con sus enlaces. Sin HTML: los saltos de línea
+         *     separan párrafos.
+         */
+        Welcome: {
+            /** Text */
+            text?: string | null;
+            /**
+             * Links
+             * @default []
+             */
+            links: components["schemas"]["HomeLink"][];
+        };
         /** WhoAmI */
         WhoAmI: {
             user: components["schemas"]["UserOut"];
@@ -6294,6 +6415,13 @@ export interface components {
              */
             scopes: components["schemas"]["TokenScope"][] | null;
             token: components["schemas"]["TokenOut"] | null;
+        };
+        /** RoleRef */
+        cuadro_mando__api__v1__home_settings__RoleRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** RoleRef */
         cuadro_mando__api__v1__schemas__RoleRef: {
@@ -16015,6 +16143,140 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_home_settings_api_v1_home_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeSettingsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_home_settings_api_v1_home_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HomeSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeSettingsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

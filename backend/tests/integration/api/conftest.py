@@ -23,6 +23,7 @@ from cuadro_mando.db.models import (
     DbCredential,
     DbServer,
     DeliveryTarget,
+    HomeFeatured,
     InternalTable,
     Role,
     SavedQuery,
@@ -77,6 +78,8 @@ def clean_users(migrated_engine: Engine) -> None:
         db.execute(delete(AuditEvent))  # borrado masivo: no pasa por la protección del ORM
         db.execute(delete(AppConfig).where(AppConfig.name.like("appearance%")))
         db.execute(delete(AppConfig).where(AppConfig.name.like("settings.%")))
+        db.execute(delete(AppConfig).where(AppConfig.name.like("home.%")))
+        db.execute(delete(HomeFeatured))
 
 
 @pytest.fixture

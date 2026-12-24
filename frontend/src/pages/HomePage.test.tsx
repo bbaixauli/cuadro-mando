@@ -3,7 +3,15 @@ import { describe, expect, it } from 'vitest'
 import type { Home } from '../api/home'
 import { jsonResponse, makeUser, mockFetch, renderApp, sessionHandlers } from '../test/render'
 
-const vacio: Home = { favorites: [], recent: [], suggested: [], scheduled: null, status: null }
+const vacio: Home = {
+  welcome: null,
+  featured: [],
+  favorites: [],
+  recent: [],
+  suggested: [],
+  scheduled: null,
+  status: null,
+}
 
 function abrir(home: Partial<Home>, permissions: Parameters<typeof sessionHandlers>[1] = []) {
   mockFetch({
@@ -137,5 +145,28 @@ describe('página de inicio', () => {
     expect(
       within(sistema).queryByRole('link', { name: 'Ver el estado del sistema' }),
     ).not.toBeInTheDocument()
+  })
+})
+
+describe('bienvenida y destacados', () => {
+  it('muestra el texto por párrafos, sus enlaces y los destacados', async () => {
+    abrir({
+      welcome: {
+        text: 'Bienvenidos al cuadro de mando.\nLos datos se actualizan cada noche.',
+        links: [{ label: 'Soporte', url: 'https://intranet.example.org/soporte' }],
+      },
+      featured: [{ object_type: 'dashboard', object_id: 7, name: 'Dirección', description: null }],
+    })
+    const bienvenida = await screen.findByRole('region', { name: 'Bienvenida' })
+    expect(within(bienvenida).getByText('Los datos se actualizan cada noche.')).toBeInTheDocument()
+    expect(within(bienvenida).getByRole('link', { name: 'Soporte' })).toHaveAttribute(
+      'target',
+      '_blank',
+    )
+    const destacados = screen.getByRole('region', { name: 'Destacados' })
+    expect(within(destacados).getByRole('link', { name: 'Dirección' })).toHaveAttribute(
+      'href',
+      '/cuadros/7',
+    )
   })
 })

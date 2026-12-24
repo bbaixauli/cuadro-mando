@@ -12286,7 +12286,7 @@
           "inicio"
         ],
         "summary": "Página de inicio",
-        "description": "Favoritos, usados recientemente (de la auditoría del usuario, 90 días), consultas planificadas que puede editar y, con `system.status`, el estado compacto del sistema (BBDD interna, Redis, workers y planificador).",
+        "description": "Bienvenida y destacados, favoritos, usados recientemente (de la auditoría del usuario, 90 días), consultas planificadas que puede editar y, con `system.status`, el estado compacto del sistema (BBDD interna, Redis, workers y planificador).",
         "operationId": "get_home_api_v1_me_home_get",
         "responses": {
           "200": {
@@ -12331,6 +12331,157 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/home-settings": {
+      "get": {
+        "tags": [
+          "inicio"
+        ],
+        "summary": "Bienvenida y destacados del inicio",
+        "operationId": "get_home_settings_api_v1_home_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeSettingsOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "inicio"
+        ],
+        "summary": "Guardar la bienvenida y los destacados",
+        "description": "Sustituye todo. Los destacados, en el orden en que se muestran. 422 si un objeto o un rol no existe (de los datasets, solo los combinados).",
+        "operationId": "put_home_settings_api_v1_home_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeSettingsOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -18601,6 +18752,94 @@
         ],
         "title": "FavoriteOut"
       },
+      "FeaturedIn": {
+        "properties": {
+          "object_type": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "query",
+              "table",
+              "dataset"
+            ],
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "integer",
+            "title": "Object Id"
+          },
+          "role_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Role Ids",
+            "description": "Vacía: para todos.",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "object_type",
+          "object_id"
+        ],
+        "title": "FeaturedIn"
+      },
+      "FeaturedOut": {
+        "properties": {
+          "object_type": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "query",
+              "table",
+              "dataset"
+            ],
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "integer",
+            "title": "Object Id"
+          },
+          "role_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Role Ids",
+            "description": "Vacía: para todos.",
+            "default": []
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "roles_without_access": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Roles Without Access",
+            "description": "Roles elegidos que no tienen ningún permiso sobre el objeto: no lo verán."
+          },
+          "unpublished": {
+            "type": "boolean",
+            "title": "Unpublished",
+            "description": "Cuadro sin publicar: solo lo verá quien lo edita."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "object_type",
+          "object_id",
+          "name",
+          "roles_without_access",
+          "unpublished"
+        ],
+        "title": "FeaturedOut"
+      },
       "FieldSpec": {
         "properties": {
           "kind": {
@@ -19037,8 +19276,49 @@
         ],
         "title": "HealthResponse"
       },
+      "HomeLink": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "http(s)://, mailto: o una ruta que empiece por /."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "url"
+        ],
+        "title": "HomeLink"
+      },
       "HomeOut": {
         "properties": {
+          "welcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Welcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Texto de bienvenida de la organización."
+          },
+          "featured": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectRef"
+            },
+            "type": "array",
+            "title": "Featured",
+            "description": "Destacados por la administración para todos o para sus roles (que puede ver)."
+          },
           "favorites": {
             "items": {
               "$ref": "#/components/schemas/FavoriteOut"
@@ -19090,6 +19370,8 @@
         },
         "type": "object",
         "required": [
+          "welcome",
+          "featured",
           "favorites",
           "recent",
           "suggested",
@@ -19097,6 +19379,57 @@
           "status"
         ],
         "title": "HomeOut"
+      },
+      "HomeSettingsIn": {
+        "properties": {
+          "welcome": {
+            "$ref": "#/components/schemas/Welcome",
+            "default": {
+              "links": []
+            }
+          },
+          "featured": {
+            "items": {
+              "$ref": "#/components/schemas/FeaturedIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Featured",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "HomeSettingsIn"
+      },
+      "HomeSettingsOut": {
+        "properties": {
+          "welcome": {
+            "$ref": "#/components/schemas/Welcome"
+          },
+          "featured": {
+            "items": {
+              "$ref": "#/components/schemas/FeaturedOut"
+            },
+            "type": "array",
+            "title": "Featured"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/cuadro_mando__api__v1__home_settings__RoleRef"
+            },
+            "type": "array",
+            "title": "Roles",
+            "description": "Todos los roles, para elegir a quién destacar."
+          }
+        },
+        "type": "object",
+        "required": [
+          "welcome",
+          "featured",
+          "roles"
+        ],
+        "title": "HomeSettingsOut"
       },
       "ImageData": {
         "properties": {
@@ -25252,6 +25585,35 @@
         ],
         "title": "ViewAsResponse"
       },
+      "Welcome": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/HomeLink"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Links",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Welcome",
+        "description": "Texto de bienvenida de la página de inicio, con sus enlaces. Sin HTML: los saltos de línea\nseparan párrafos."
+      },
       "WhoAmI": {
         "properties": {
           "user": {
@@ -25298,6 +25660,24 @@
           "token"
         ],
         "title": "WhoAmI"
+      },
+      "cuadro_mando__api__v1__home_settings__RoleRef": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RoleRef"
       },
       "cuadro_mando__api__v1__schemas__RoleRef": {
         "properties": {
