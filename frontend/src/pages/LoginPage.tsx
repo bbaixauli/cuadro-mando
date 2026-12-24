@@ -5,6 +5,8 @@ import { Navigate, useSearchParams } from 'react-router'
 import { useLogin, useMe } from '../api/auth'
 import { errorMessage } from '../app/errorMessage'
 import { PageTitle } from '../components/PageTitle'
+import { BrandMark } from '../app/Brand'
+import { useAppearance } from '../api/appearance'
 
 /** Solo rutas internas como destino tras el login (evita redirecciones abiertas). */
 function safeNext(next: string | null): string {
@@ -15,6 +17,7 @@ export function LoginPage() {
   const { t } = useTranslation()
   const me = useMe()
   const login = useLogin()
+  const appearance = useAppearance()
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const form = useForm({
@@ -35,9 +38,7 @@ export function LoginPage() {
           onSubmit={form.onSubmit((values) => login.mutate(values))}
         >
           <Stack>
-            <Text fw={700} size="xl">
-              {t('app.title')}
-            </Text>
+            <BrandMark size="xl" />
             <PageTitle size="h4">{t('auth.loginTitle')}</PageTitle>
             {login.error && (
               <Alert color="red" role="alert">
@@ -57,6 +58,12 @@ export function LoginPage() {
             <Button type="submit" loading={login.isPending}>
               {t('auth.login')}
             </Button>
+            {/* Aviso de uso (manual de estilos 6.1). */}
+            {appearance.login_notice && (
+              <Text size="sm" c="dimmed">
+                {appearance.login_notice}
+              </Text>
+            )}
           </Stack>
         </form>
       </Paper>

@@ -7,7 +7,7 @@
 
 import type { EChartsOption } from 'echarts'
 import { formatShare, formatValue } from './format'
-import { CHROME, type Scheme, type SeriesColors } from './palette'
+import { chartFont, chromeFor, type Scheme, type SeriesColors } from './palette'
 import type { ComponentData, DashboardComponent } from '../api/dashboards'
 import { categorySeries, type CategorySeries, type Slice, slices as toSlices } from './shape'
 
@@ -19,16 +19,15 @@ export interface CartesianOptions {
   horizontal?: boolean
 }
 
-const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
 /** Más puntos que esto: la línea sin marcadores (se ven al pasar por encima). */
 const MAX_MARKERS = 31
 
 function base(scheme: Scheme, legend: boolean, names: string[]): EChartsOption {
-  const chrome = CHROME[scheme]
+  const chrome = chromeFor(scheme)
   return {
     backgroundColor: 'transparent',
     animationDuration: 300,
-    textStyle: { fontFamily: FONT, color: chrome.text },
+    textStyle: { fontFamily: chartFont(), color: chrome.text },
     aria: { enabled: false }, // la descripción accesible y la vista de tabla son nuestras
     legend: legend
       ? {
@@ -53,7 +52,7 @@ export function cartesianOption(
   scheme: Scheme,
   colors: SeriesColors,
 ): EChartsOption {
-  const chrome = CHROME[scheme]
+  const chrome = chromeFor(scheme)
   const legend = data.series.length >= 2
   const value = (v: unknown) => formatValue(v, data.valueColumn.format, data.valueColumn.type)
   const compact = (v: unknown) =>
@@ -158,7 +157,7 @@ export function pieOption(
   scheme: Scheme,
   colors: SeriesColors,
 ): EChartsOption {
-  const chrome = CHROME[scheme]
+  const chrome = chromeFor(scheme)
   const value = (v: unknown) => formatValue(v, valueColumn.format, valueColumn.type)
   // La leyenda va en HTML (pieLegend), no en el lienzo: así ocupa varias líneas en tarjetas
   // estrechas en lugar de paginarse, y lleva la proporción de cada porción.

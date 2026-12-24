@@ -49,6 +49,36 @@ export const CHROME: Record<Scheme, Chrome> = {
   },
 }
 
+/** Lee una variable CSS del tema (las pone la apariencia configurada); vacía fuera del navegador. */
+function themeVariable(name: string): string {
+  if (typeof document === 'undefined') return ''
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+}
+
+/**
+ * Colores de texto, fondo y estado de los gráficos según la apariencia configurada (variables del
+ * tema), con los de `CHROME` si no están. La rejilla y los ejes no se configuran.
+ */
+export function chromeFor(scheme: Scheme): Chrome {
+  const base = CHROME[scheme]
+  return {
+    ...base,
+    surface: themeVariable('--mantine-color-body') || base.surface,
+    text: themeVariable('--mantine-color-text') || base.text,
+    textSecondary: themeVariable('--mantine-color-dimmed') || base.textSecondary,
+    good: themeVariable('--mantine-color-green-text') || base.good,
+    bad: themeVariable('--mantine-color-red-text') || base.bad,
+  }
+}
+
+/** Fuente de los gráficos: la del tema. */
+export function chartFont(): string {
+  return (
+    themeVariable('--mantine-font-family') ||
+    'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
+  )
+}
+
 /**
  * Asigna a cada serie (por su nombre) una posición de la paleta la primera vez que aparece y la
  * conserva: al filtrar, las series que quedan no cambian de color.

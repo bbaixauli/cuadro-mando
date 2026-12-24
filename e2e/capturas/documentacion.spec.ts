@@ -581,3 +581,10 @@ test('administración', async ({ page }) => {
   await expect(page.getByText(/Comprobando/)).toHaveCount(0, { timeout: 30_000 })
   await captura(page, 'estado', true)
 })
+
+test('apariencia', async ({ page }) => {
+  await page.goto('/admin/apariencia')
+  await expect(page.getByRole('heading', { level: 1, name: 'Apariencia' })).toBeVisible()
+  await expect(page.getByLabel('Marca', { exact: true })).toBeVisible()
+  await captura(page, 'apariencia', true)
+})

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useAppearance } from '../api/appearance'
 
 /** «Página – Aplicación – Organización», sin las partes vacías (WCAG 2.4.2). */
 export function formatDocumentTitle(...parts: (string | null | undefined)[]): string {
@@ -11,9 +11,8 @@ export function formatDocumentTitle(...parts: (string | null | undefined)[]): st
 
 /** Pone el título de la pestaña del navegador con el de la página. */
 export function useDocumentTitle(page: string | null | undefined) {
-  const { t } = useTranslation()
-  const app = t('app.title')
+  const { app_name: app, organization } = useAppearance()
   useEffect(() => {
-    document.title = formatDocumentTitle(page, app)
-  }, [page, app])
+    document.title = formatDocumentTitle(page, app, organization)
+  }, [page, app, organization])
 }

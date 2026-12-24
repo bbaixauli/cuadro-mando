@@ -14,6 +14,10 @@ El producto sigue siendo genérico. Nada del Ayuntamiento va en el código: sus 
 configuración que se carga desde la administración (ver
 [Valores para el Ayuntamiento de Valladolid](#valores-para-el-ayuntamiento-de-valladolid)).
 
+**Hecho** en tres PR (#117, #118 y la de la pantalla). El uso está en el
+[manual de administración](manual-administracion.md#apariencia). El «Estado actual» de abajo
+describe la aplicación antes de #96.
+
 ## Estado actual
 
 - **Tema**: `frontend/src/app/theme.ts` solo fija `primaryColor: 'blue'`, `defaultRadius: 'md'` y
@@ -83,25 +87,25 @@ Tokens de color (los mismos nombres que el manual, para que sea fácil comprobar
 
 | Token | Uso | Por defecto (claro) | Por defecto (oscuro) |
 | --- | --- | --- | --- |
-| `marca` | Cabecera de color, botón principal, elementos activos | #1971C2 (5,02:1) | #4DABF7 (6,96:1) |
+| `marca` | Cabecera de color, botón principal, elementos activos | #1971C2 (5,02:1) | #4DABF7 (6,27:1) |
 | `marca-oscuro` | Hover del botón principal | #1864AB | #74C0FC |
-| `enlace` | Enlaces | #1864AB (6,09:1) | #74C0FC (8,76:1) |
+| `enlace` | Enlaces | #1864AB (6,09:1) | #74C0FC (7,90:1) |
 | `marca-suave` | Menú activo, fila seleccionada | #E7F5FF | #1C3A55 |
-| `texto` | Texto principal | #212529 (15,43:1) | #E9ECEF (14,52:1) |
-| `texto-secundario` | Ayudas y metadatos (`dimmed`) | #5C636A (6,09:1) | #A6A7AB (7,16:1) |
-| `borde-control` | Borde de campos y casillas | #868E96 (3,32:1) | #6B7078 (3,46:1) |
-| `fondo` | Fondo de página | #FFFFFF | #1A1B1E |
-| `fondo-alt` | Paneles y cabecera de tabla | #F8F9FA | #242424 |
-| `foco` | Anillo de foco | #005FCC (5,98:1) | #74C0FC (8,76:1) |
-| `error` | Errores y botón de borrar | #B3261E (6,54:1) | #FF8787 (7,44:1) |
-| `exito` | Confirmaciones | #1E6B3A (6,52:1) | #69DB7C (9,86:1) |
-| `aviso` | Advertencias | #8A5A00 (5,93:1) | #FFD43B (12,08:1) |
-| `info` | Mensajes informativos | #0B5C8A (7,21:1) | #66D9E8 (10,38:1) |
+| `texto` | Texto principal | #212529 (15,43:1) | #E9ECEF (13,09:1) |
+| `texto-secundario` | Ayudas y metadatos (`dimmed`) | #5C636A (6,09:1) | #A6A7AB (6,46:1) |
+| `borde-control` | Borde de campos y casillas | #868E96 (3,32:1) | #6B7078 (3,11:1) |
+| `fondo` | Fondo de página | #FFFFFF | #242424 |
+| `fondo-alt` | Paneles y cabecera de tabla | #F8F9FA | #2E2E2E |
+| `foco` | Anillo de foco | #005FCC (5,98:1) | #74C0FC (7,90:1) |
+| `error` | Errores y botón de borrar | #B3261E (6,54:1) | #FF8787 (6,70:1) |
+| `exito` | Confirmaciones | #1E6B3A (6,52:1) | #69DB7C (8,89:1) |
+| `aviso` | Advertencias | #8A5A00 (5,93:1) | #FFD43B (10,89:1) |
+| `info` | Mensajes informativos | #0B5C8A (7,21:1) | #66D9E8 (9,35:1) |
 
 Los valores por defecto son los azules y grises de ahora, oscurecidos lo justo para cumplir AA. El
 cambio se nota poco: el azul de los botones pasa de blue-6 a blue-8 de Mantine. Los colores de
 estado son los del manual, porque no son de marca y ya cumplen. Contrastes sobre el fondo de cada
-modo.
+modo. Los fondos oscuros son los de Mantine (dark-7 y dark-6), los mismos que antes de #96.
 
 ### Servidor
 
@@ -196,7 +200,8 @@ Quedan **fuera** de #96 porque no son de estilo. Si se quieren, irían en issues
 
 ## Valores para el Ayuntamiento de Valladolid
 
-Se cargan desde *Administración → Apariencia* (o importando el JSON de abajo). Todos los valores
+Se cargan desde *Administración → Apariencia*, importando el JSON de abajo (*Importar* admite la
+configuración sola, sin imágenes) y subiendo después los logotipos y el icono. Todos los valores
 salen del manual; los contrastes se han comprobado con la misma fórmula.
 
 | Campo | Valor |

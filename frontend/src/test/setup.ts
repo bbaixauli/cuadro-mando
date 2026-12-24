@@ -31,6 +31,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   sessionStorage.clear()
+  localStorage.clear()
   // El almacén de notificaciones de Mantine es global: sin limpiarlo pasan de una prueba a otra.
   notifications.clean()
   notifications.cleanQueue()

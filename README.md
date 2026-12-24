@@ -24,6 +24,8 @@ cuadros de mando con filtros, descargas y una API.
 - **LLM opcional** (a través de LiteLLM, también con modelos locales): asistentes de consultas y de
   cuadros y análisis de datos, con control de qué se envía.
 - **Diagnóstico** de cada integración (BBDD, LDAP, LLM…) con errores explicados.
+- **Apariencia configurable** (nombre, logotipos, colores, tipografía, pie) con comprobación de
+  contraste WCAG 2.1 AA; la interfaz se revisa con axe-core en las pruebas.
 
 ## Arranque rápido
 
