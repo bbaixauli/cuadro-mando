@@ -1,4 +1,5 @@
 import {
+  IconArrowsJoin,
   IconChartBar,
   IconDatabase,
   IconFileDatabase,
@@ -19,6 +20,7 @@ export interface NavItem {
     | 'nav.dashboards'
     | 'nav.queries'
     | 'nav.tables'
+    | 'nav.combined'
     | 'nav.users'
     | 'nav.roles'
     | 'nav.connections'
@@ -36,6 +38,7 @@ export const navItems: NavItem[] = [
   { label: 'nav.dashboards', to: '/cuadros', icon: <IconChartBar size={18} /> },
   { label: 'nav.queries', to: '/consultas', icon: <IconFileDatabase size={18} /> },
   { label: 'nav.tables', to: '/tablas', icon: <IconTable size={18} /> },
+  { label: 'nav.combined', to: '/combinados', icon: <IconArrowsJoin size={18} /> },
   {
     label: 'nav.users',
     to: '/admin/usuarios',

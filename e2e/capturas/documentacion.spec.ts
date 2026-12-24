@@ -29,6 +29,7 @@ interface Datos {
   ventas: Creado
   cuadro: number
   consulta: number
+  combinado: number
 }
 let datos: Datos
 
@@ -144,6 +145,58 @@ test.beforeAll(async ({ baseURL }) => {
     }
   }
   await ok(await api.post(`/api/v1/tables/${ventas.id}/load`, { data: { rows } }))
+
+  // Catálogo de provincias y un dataset combinado que lo cruza con las ventas.
+  const provincias = await ok(
+    await api.post('/api/v1/tables', {
+      data: {
+        name: 'Provincias',
+        description: 'Comunidad autónoma de cada provincia',
+        columns: [
+          { name: 'nombre', label: 'Provincia' },
+          { name: 'comunidad', label: 'Comunidad autónoma' },
+        ],
+        key_columns: ['nombre'],
+      },
+    }),
+  )
+  await ok(
+    await api.post(`/api/v1/tables/${provincias.id}/load`, {
+      data: {
+        rows: PROVINCIAS.map((nombre) => ({
+          nombre,
+          comunidad: nombre === 'Murcia' ? 'Región de Murcia' : 'Comunitat Valenciana',
+        })),
+      },
+    }),
+  )
+  const combinado = await ok(
+    await api.post('/api/v1/datasets', {
+      data: {
+        name: 'Ventas por comunidad',
+        description: 'Ventas mensuales con la comunidad autónoma de cada provincia',
+        definition: {
+          sources: [
+            { alias: 'ventas', dataset_id: ventas.dataset_id },
+            {
+              alias: 'provincias',
+              dataset_id: provincias.dataset_id,
+              join: 'left',
+              on: [{ source: 'ventas', column: 'provincia', other_column: 'nombre' }],
+            },
+          ],
+          columns: [
+            ...['mes', 'provincia', 'canal', 'importe'].map((column) => ({
+              source: 'ventas',
+              column,
+              name: column,
+            })),
+            { source: 'provincias', column: 'comunidad', name: 'comunidad' },
+          ],
+        },
+      },
+    }),
+  )
 
   // Tabla de mapeo para la seguridad de fila.
   const delegados = await ok(
@@ -375,7 +428,7 @@ test.beforeAll(async ({ baseURL }) => {
     }),
   )
   await api.dispose()
-  datos = { ventas, cuadro: cuadro.id, consulta: consulta.id }
+  datos = { ventas, cuadro: cuadro.id, consulta: consulta.id, combinado: combinado.id }
 })
 
 test('acceso', async ({ browser }) => {
@@ -439,6 +492,18 @@ test('tablas internas y seguridad', async ({ page }) => {
   await dialogo.getByRole('button', { name: 'Analizar' }).click()
   await expect(dialogo.getByLabel('Análisis').getByRole('heading').first()).toBeVisible()
   await captura(page, 'analisis-llm')
+})
+
+test('datos combinados', async ({ page }) => {
+  await page.goto(`/combinados/${datos.combinado}`)
+  await expect(page.getByRole('table', { name: 'Datos' })).toContainText('Comunitat Valenciana')
+  await page.getByRole('tab', { name: 'Definición' }).click()
+  await page.getByRole('button', { name: 'Vista previa' }).click()
+  await expect(page.getByRole('table', { name: 'Vista previa' })).toBeVisible()
+  // Ventana alta en lugar de página completa: la cabecera fija se pintaría en medio.
+  await page.setViewportSize({ width: 1366, height: 1500 })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await captura(page, 'combinado')
 })
 
 test('administración', async ({ page }) => {

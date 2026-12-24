@@ -14,6 +14,8 @@ cuadros de mando con filtros, descargas y una API.
   una rejilla, con borrador y publicación.
 - **Tablas internas** mantenidas desde la aplicación o cargadas por API (catálogos, objetivos,
   mapeos…).
+- **Datos combinados**: cruces de consultas y tablas internas de fuentes distintas, sin copiarlos,
+  con la seguridad de cada uno.
 - **Seguridad**: usuarios locales o del directorio (LDAP / Active Directory), roles y permisos por
   objeto, seguridad de fila y agregación obligatoria, auditoría de todo.
 - **Descargas** CSV, Excel y JSON, y una **API** con tokens para integraciones.

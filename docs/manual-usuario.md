@@ -150,9 +150,34 @@ API), en las listas de valores de los parámetros y en las reglas de seguridad.
   importa nada y se indica la línea y el problema.
 - Cambiar la definición convierte las filas existentes; si alguna no encaja, no se cambia nada.
 
+## Datos combinados
+
+Cruzan los datos de varias consultas o tablas internas, aunque vengan de bases de datos distintas:
+por ejemplo, las ventas de una consulta con la comunidad autónoma de cada provincia de una tabla
+interna. Se usan como cualquier otro conjunto de datos en los cuadros de mando, las descargas y la
+API.
+
+![Dataset combinado](img/combinado.png)
+
+- *Datos combinados → Nuevo dataset combinado* (hace falta poder crear consultas):
+  1. Elige los **datos base** y los que se cruzan con ellos (hasta 6). Cada uno tiene un *alias*
+     corto, que se propone a partir de su nombre.
+  2. Para cada cruce, indica **cuándo coinciden** las filas (columna de un dato anterior = columna
+     de este) y el tipo: *Todas las filas anteriores* (las que no coinciden quedan con las columnas
+     de este vacías) o *Solo las que coinciden*.
+  3. Marca las **columnas** del resultado y, si quieres, cámbiales el nombre. Las que se llaman
+     igual que otra ya incluida llevan el alias delante.
+  4. *Vista previa* muestra las primeras filas sin guardar.
+- **No se guarda una copia**: cada vez que se consulta se cruzan los últimos datos de cada consulta
+  o tabla, así que se actualiza cuando se actualizan ellas. Por eso no tiene resultados anteriores.
+- **Seguridad**: cada consulta o tabla aplica su seguridad de datos antes del cruce, con la tuya.
+  Para verlo hace falta que te lo compartan *y* poder ver todos los datos que cruza. Si alguno exige
+  ver solo datos agregados, el combinado también.
+- No se puede borrar una consulta o tabla mientras la use un dataset combinado.
+
 ## Descargas
 
-- Desde la pestaña *Datos* de una consulta o tabla, o desde un componente de un cuadro: **CSV**
+- Desde la pestaña *Datos* de una consulta, tabla o dataset combinado, o desde un componente de un cuadro: **CSV**
   (separado por comas o por `;`), **Excel** (con formatos y autofiltro) o **JSON**.
 - Las descargas grandes las prepara el servidor: la aplicación avisa cuando están listas y quedan
   en *Mis exportaciones* durante 24 horas.

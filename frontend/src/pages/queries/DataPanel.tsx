@@ -79,27 +79,42 @@ export function DatasetPanel({
         </Group>
       </Group>
       {snapshotId !== null && <Alert color="yellow">{t('downloads.history.viewing')}</Alert>}
-      <Table.ScrollContainer minWidth={500}>
-        <Table striped withTableBorder aria-label={t('downloads.dataTable')}>
-          <Table.Thead>
-            <Table.Tr>
-              {data.columns.map((c) => (
-                <Table.Th key={c.name}>{c.label || c.name}</Table.Th>
+      <ResultTable columns={data.columns} rows={data.rows} label={t('downloads.dataTable')} />
+    </Stack>
+  )
+}
+
+/** Tabla con las filas de un resultado (cabeceras con la etiqueta de cada columna). */
+export function ResultTable({
+  columns,
+  rows,
+  label,
+}: {
+  columns: { name: string; label?: string | null }[]
+  rows: unknown[][]
+  label: string
+}) {
+  return (
+    <Table.ScrollContainer minWidth={500}>
+      <Table striped withTableBorder aria-label={label}>
+        <Table.Thead>
+          <Table.Tr>
+            {columns.map((c) => (
+              <Table.Th key={c.name}>{c.label || c.name}</Table.Th>
+            ))}
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.map((row, i) => (
+            <Table.Tr key={i}>
+              {row.map((v, j) => (
+                <Table.Td key={j}>{cell(v)}</Table.Td>
               ))}
             </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {data.rows.map((row, i) => (
-              <Table.Tr key={i}>
-                {row.map((v, j) => (
-                  <Table.Td key={j}>{cell(v)}</Table.Td>
-                ))}
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      </Table.ScrollContainer>
-    </Stack>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
   )
 }
 
