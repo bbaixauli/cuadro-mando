@@ -12,7 +12,6 @@ import {
   Text,
   Textarea,
   TextInput,
-  Title,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import {
@@ -41,6 +40,7 @@ import { errorMessage } from '../../app/errorMessage'
 import { ShareModal } from '../../components/ShareModal'
 import { useLlmStatus } from '../../api/llm'
 import { DashboardAssistant } from './DashboardAssistant'
+import { PageTitle } from '../../components/PageTitle'
 
 export function DashboardsPage() {
   const { t, i18n } = useTranslation()
@@ -62,7 +62,7 @@ export function DashboardsPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>{t('dashboards.title')}</Title>
+        <PageTitle>{t('dashboards.title')}</PageTitle>
         {canCreate && (
           <Group gap="xs">
             {llm.data?.use_cases.dashboard && (

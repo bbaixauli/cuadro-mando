@@ -18,7 +18,6 @@ import {
   Text,
   Textarea,
   TextInput,
-  Title,
   Tooltip,
 } from '@mantine/core'
 import { useHotkeys } from '@mantine/hooks'
@@ -73,6 +72,7 @@ import {
   specIssues,
   updateComponent,
 } from './model'
+import { PageTitle } from '../../../components/PageTitle'
 
 /** Lo que se edita y se guarda. */
 interface Draft {
@@ -240,9 +240,7 @@ function Editor({ dashboard, onReload }: { dashboard: DashboardDetail; onReload:
     <Stack gap="sm">
       <Group justify="space-between" align="center">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-          <Title order={2} lineClamp={1}>
-            {draft.name}
-          </Title>
+          <PageTitle lineClamp={1}>{draft.name}</PageTitle>
           <Tooltip label={t('dashboards.editor.settings')}>
             <ActionIcon
               variant="subtle"

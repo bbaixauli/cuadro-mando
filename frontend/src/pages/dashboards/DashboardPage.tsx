@@ -59,6 +59,7 @@ import {
   valuesFromParams,
   valuesToParams,
 } from './filters/values'
+import { PageTitle } from '../../components/PageTitle'
 
 /** Parámetro de la URL con el intervalo de actualización automática, en minutos. */
 const REFRESH_PARAM = 'actualizar'
@@ -164,7 +165,7 @@ function DashboardView({
       <Group justify="space-between" align="flex-start">
         <div>
           <Group gap="xs">
-            <Title order={2}>{dashboard.name}</Title>
+            <PageTitle>{dashboard.name}</PageTitle>
             {dashboard.draft && <Badge variant="light">{t('dashboards.draft')}</Badge>}
           </Group>
           {dashboard.description && (
@@ -232,7 +233,13 @@ function DashboardView({
       >
         <Stack gap="sm">
           <Group justify="space-between" gap="xs">
-            {fullscreen.fullscreen ? <Title order={3}>{dashboard.name}</Title> : <span />}
+            {fullscreen.fullscreen ? (
+              <Title order={2} size="h3">
+                {dashboard.name}
+              </Title>
+            ) : (
+              <span />
+            )}
             <Group gap="xs">
               <SnapshotInfo snapshots={snapshots} />
               <Menu position="bottom-end">

@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Loader, Stack, Tabs, Text, Title } from '@mantine/core'
+import { Alert, Button, Group, Loader, Stack, Tabs, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconShare, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
@@ -15,6 +15,7 @@ import { DatasetSecurityPanel } from '../queries/SecurityPanel'
 import { RowsGrid } from './RowsGrid'
 import { TableDefinitionForm } from './TableDefinitionForm'
 import { DeleteTableModal } from './TablesPage'
+import { PageTitle } from '../../components/PageTitle'
 
 export function TableDetailPage() {
   const { t } = useTranslation()
@@ -41,7 +42,7 @@ function TableView({ table }: { table: TableDetail }) {
     <Stack>
       <Group justify="space-between" align="flex-start">
         <div>
-          <Title order={2}>{table.name}</Title>
+          <PageTitle>{table.name}</PageTitle>
           {table.description && (
             <Text size="sm" c="dimmed">
               {table.description}

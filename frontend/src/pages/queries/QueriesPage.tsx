@@ -10,7 +10,6 @@ import {
   Stack,
   Table,
   Text,
-  Title,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconDots, IconPlus, IconShare, IconTrash } from '@tabler/icons-react'
@@ -20,6 +19,7 @@ import { Link } from 'react-router'
 import { useCan } from '../../api/auth'
 import { type QuerySummary, useDeleteQuery, useSavedQueries } from '../../api/savedQueries'
 import { ShareModal } from '../../components/ShareModal'
+import { PageTitle } from '../../components/PageTitle'
 
 export function QueriesPage() {
   const { t, i18n } = useTranslation()
@@ -36,7 +36,7 @@ export function QueriesPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>{t('queries.title')}</Title>
+        <PageTitle>{t('queries.title')}</PageTitle>
         {can('queries.create') && (
           <Button component={Link} to="/consultas/nueva" leftSection={<IconPlus size={16} />}>
             {t('queries.new')}

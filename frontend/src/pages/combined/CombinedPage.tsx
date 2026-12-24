@@ -9,7 +9,6 @@ import {
   Stack,
   Table,
   Text,
-  Title,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconDots, IconPlus, IconShare, IconTrash } from '@tabler/icons-react'
@@ -20,6 +19,7 @@ import { useCan } from '../../api/auth'
 import { type Dataset, useDeleteCombined, useDatasets } from '../../api/datasets'
 import { errorMessage } from '../../app/errorMessage'
 import { ShareModal } from '../../components/ShareModal'
+import { PageTitle } from '../../components/PageTitle'
 
 /** Datasets combinados que el usuario puede ver. */
 export function CombinedPage() {
@@ -38,7 +38,7 @@ export function CombinedPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>{t('combined.title')}</Title>
+        <PageTitle>{t('combined.title')}</PageTitle>
         {can('queries.create') && (
           <Button component={Link} to="/combinados/nuevo" leftSection={<IconPlus size={16} />}>
             {t('combined.new')}

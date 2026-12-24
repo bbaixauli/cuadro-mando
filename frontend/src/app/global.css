@@ -1,0 +1,77 @@
+/* Reglas globales del manual de estilos (docs/plan-estilos.md). */
+
+/* Botones y campos de 40 px como mínimo (los compactos, xs, se quedan en 30 px ≥ 24 px). */
+:root {
+  --button-height-sm: 2.5rem;
+  --input-height-sm: 2.5rem;
+}
+
+/* Foco visible: 2 px de contorno y 2 px de separación (WCAG 2.4.7). */
+.mantine-focus-auto:focus-visible,
+a:focus-visible,
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--cm-color-focus);
+  outline-offset: 2px;
+}
+
+/* Bordes de los controles con contraste 3:1 (WCAG 1.4.11). */
+.mantine-Input-input,
+.mantine-Checkbox-input,
+.mantine-Radio-radio,
+.mantine-Switch-track,
+.mantine-SegmentedControl-root {
+  --mantine-color-default-border: var(--cm-color-border-control);
+}
+
+/* Obligatorios con texto, no solo con asterisco. El campo ya lleva `required` para los lectores. */
+.mantine-InputWrapper-required {
+  font-size: 0;
+}
+.mantine-InputWrapper-required::after {
+  content: ' (obligatorio)';
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 400;
+  color: var(--mantine-color-dimmed);
+}
+
+/* Enlace «Saltar al contenido principal»: oculto hasta que recibe el foco. */
+.cm-skip-link {
+  position: absolute;
+  left: var(--mantine-spacing-md);
+  top: -100px;
+  z-index: 1000;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-anchor);
+  border-radius: var(--mantine-radius-sm);
+}
+.cm-skip-link:focus {
+  top: var(--mantine-spacing-xs);
+}
+
+.cm-main:focus {
+  outline: none;
+}
+
+/* Menú activo: fondo suave y barra lateral de 4 px en el color de marca. */
+.cm-nav-link[data-active] {
+  background: var(--cm-color-brand-soft);
+  box-shadow: inset 4px 0 0 var(--mantine-primary-color-filled);
+}
+
+.cm-footer {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/* Cifras tabulares en las tablas. */
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Modo de alto contraste de Windows: el foco y los bordes siguen visibles. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+  }
+}

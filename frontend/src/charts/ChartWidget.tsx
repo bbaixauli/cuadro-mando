@@ -64,7 +64,7 @@ export function ChartWidget({
   let body: ReactNode
   if (component.type === 'text') {
     body = (
-      <ScrollArea h="100%">
+      <ScrollArea h="100%" viewportProps={{ tabIndex: 0 }}>
         <MarkdownText text={component.text ?? ''} />
       </ScrollArea>
     )
@@ -106,7 +106,7 @@ export function ChartWidget({
     )
   } else if (asTable && isChart) {
     body = (
-      <ScrollArea h="100%">
+      <ScrollArea h="100%" viewportProps={{ tabIndex: 0 }}>
         <DataTable result={result} label={t('charts.tableOf', { title: title || component.id })} />
       </ScrollArea>
     )
@@ -214,7 +214,7 @@ function Visualization({
   }
   if (component.type === 'pivot') {
     return (
-      <ScrollArea h="100%">
+      <ScrollArea h="100%" viewportProps={{ tabIndex: 0 }}>
         <PivotTable
           data={pivot(result, dimensions, measures.length, additive)}
           label={t('charts.tableOf', { title: label })}
@@ -223,7 +223,7 @@ function Visualization({
     )
   }
   return (
-    <ScrollArea h="100%">
+    <ScrollArea h="100%" viewportProps={{ tabIndex: 0 }}>
       <DataTable result={result} label={t('charts.tableOf', { title: label })} />
     </ScrollArea>
   )

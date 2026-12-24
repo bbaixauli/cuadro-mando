@@ -21,6 +21,9 @@ Convenciones:
 - Un fichero `*.spec.ts` por flujo de usuario en `tests/`.
 - Localizadores accesibles (`getByRole`, `getByLabel`) antes que selectores CSS.
 - Navegador con `locale` `es-ES` y zona horaria `Europe/Madrid`.
+- `tests/accesibilidad.spec.ts` pasa [axe-core](https://github.com/dequelabs/axe-core) con las reglas
+  de WCAG 2.1 A y AA por las pantallas principales, en claro y en oscuro, y falla con cualquier
+  incidencia grave o crítica. Una pantalla nueva se añade a su lista.
 
 ## Capturas de la documentación
 

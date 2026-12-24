@@ -1,6 +1,7 @@
 import { Badge, Card, Group, Loader, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { useHealth, useInfo } from '../api/queries'
+import { PageTitle } from '../components/PageTitle'
 
 const CHECKS = ['database', 'redis'] as const
 
@@ -12,7 +13,7 @@ export function HomePage() {
   return (
     <Stack>
       <div>
-        <Title order={2}>{t('home.title')}</Title>
+        <PageTitle>{t('home.title')}</PageTitle>
         <Text c="dimmed">{t('home.welcome')}</Text>
         {info.data && (
           <Text size="sm" c="dimmed" data-testid="app-version">
@@ -24,7 +25,7 @@ export function HomePage() {
         )}
       </div>
 
-      <Title order={3} size="h4">
+      <Title order={2} size="h4">
         {t('home.status')}
       </Title>
       {health.isPending ? (

@@ -9,7 +9,6 @@ import {
   Stack,
   Table,
   Text,
-  Title,
 } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
@@ -22,6 +21,7 @@ import { type TableSummary, useDeleteTable, useSaveTable, useTables } from '../.
 import { errorMessage } from '../../app/errorMessage'
 import { ShareModal } from '../../components/ShareModal'
 import { TableDefinitionForm } from './TableDefinitionForm'
+import { PageTitle } from '../../components/PageTitle'
 
 export function TablesPage() {
   const { t, i18n } = useTranslation()
@@ -41,7 +41,7 @@ export function TablesPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>{t('tables.title')}</Title>
+        <PageTitle>{t('tables.title')}</PageTitle>
         {can('tables.manage') && (
           <Button
             leftSection={<IconPlus size={16} />}

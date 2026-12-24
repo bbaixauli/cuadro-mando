@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test'
 test('la página de inicio muestra la cabecera, el menú y el usuario', async ({ page }) => {
   await page.goto('/')
 
-  await expect(page).toHaveTitle('Cuadro de mando')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cuadro de mando')
+  await expect(page).toHaveTitle('Inicio – Cuadro de mando')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inicio')
   const menu = page.getByRole('navigation', { name: 'Menú principal' })
   await expect(menu.getByRole('link', { name: 'Inicio' })).toBeVisible()
   await expect(menu.getByRole('link', { name: 'Usuarios' })).toBeVisible()

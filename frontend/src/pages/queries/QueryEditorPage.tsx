@@ -51,6 +51,7 @@ import { SqlAssistant } from './SqlAssistant'
 import { VersionsPanel } from './VersionsPanel'
 import { useLlmStatus } from '../../api/llm'
 import { REST_TEMPLATE, RestHelp } from './RestHelp'
+import { PageTitle } from '../../components/PageTitle'
 
 /** Crear (``/consultas/nueva``) o editar (``/consultas/:id``) una consulta. */
 export function QueryEditorPage() {
@@ -199,7 +200,7 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
           <Anchor component={Link} to="/consultas" aria-label={t('queries.back')}>
             <IconArrowLeft size={18} />
           </Anchor>
-          <Title order={2}>{initial?.name ?? t('queries.new')}</Title>
+          <PageTitle>{initial?.name ?? t('queries.new')}</PageTitle>
         </Group>
         <Group>
           {initial && canRunQuery(initial) && (
@@ -435,7 +436,7 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
 
       {canEdit && (
         <Card withBorder>
-          <Title order={4} mb="sm">
+          <Title order={2} size="h3" mb="sm">
             {t('queries.preview.title')}
           </Title>
           <PreviewPanel

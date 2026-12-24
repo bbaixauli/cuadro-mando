@@ -80,7 +80,7 @@ export function SchedulePanel({ query }: Props) {
     <Stack>
       {canEdit && <OnDemandForm key={query.updated_at} query={query} />}
       <Card withBorder>
-        <Title order={4} mb="sm">
+        <Title order={2} size="h3" mb="sm">
           {t('schedule.title')}
         </Title>
         {schedule.isPending ? (
@@ -111,7 +111,7 @@ function OnDemandForm({ query }: Props) {
   const changed = enabled !== query.on_demand || seconds !== query.on_demand_interval
   return (
     <Card withBorder>
-      <Title order={4} mb="xs">
+      <Title order={2} size="h3" mb="xs">
         {t('schedule.onDemand.title')}
       </Title>
       <Text size="sm" c="dimmed" mb="sm">
@@ -187,7 +187,7 @@ function RetentionForm({ query, canEdit }: Props & { canEdit: boolean }) {
     )
   return (
     <Card withBorder>
-      <Title order={4} mb="xs">
+      <Title order={2} size="h3" mb="xs">
         {t('schedule.retention.title')}
       </Title>
       <Text size="sm" c="dimmed" mb="sm">
@@ -424,7 +424,9 @@ function RunHistory({ query, canEdit }: HistoryProps) {
   return (
     <Card withBorder>
       <Group justify="space-between" mb="sm">
-        <Title order={4}>{t('schedule.history')}</Title>
+        <Title order={2} size="h3">
+          {t('schedule.history')}
+        </Title>
         {canRunQuery(query) && <RunQueryButton query={query} label={t('schedule.runNow')} />}
       </Group>
       {cancel.error && (
