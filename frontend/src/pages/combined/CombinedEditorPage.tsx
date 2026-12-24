@@ -48,6 +48,7 @@ import {
   updateSource,
 } from './combinedForm'
 import { PageTitle } from '../../components/PageTitle'
+import { FavoriteButton } from '../../components/Favorites'
 
 /** Alta (`/combinados/nuevo`) o detalle de un dataset combinado. */
 export function CombinedEditorPage() {
@@ -108,7 +109,10 @@ function Editor({ dataset, datasets }: { dataset: Dataset | null; datasets: Data
     <Stack>
       <Group justify="space-between" align="flex-start">
         <div>
-          <PageTitle>{dataset?.name ?? t('combined.new')}</PageTitle>
+          <Group gap="xs">
+            <PageTitle>{dataset?.name ?? t('combined.new')}</PageTitle>
+            {dataset && <FavoriteButton type="dataset" id={dataset.id} name={dataset.name} />}
+          </Group>
           {dataset?.description && (
             <Text size="sm" c="dimmed">
               {dataset.description}

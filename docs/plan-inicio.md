@@ -8,7 +8,8 @@ cambia nada de la aplicación. La issue pide:
    favoritos, para lo que hace falta poder marcar favoritos.
 3. Para algunos roles, un resumen de las consultas planificadas ejecutadas.
 
-**Progreso**: decidido (ver [Decisiones](#decisiones)); fases 1 a 3 pendientes.
+**Progreso**: decidido (ver [Decisiones](#decisiones)). Fase 1 (favoritos) hecha; fases 2 y 3
+pendientes.
 
 ## Estado actual
 
@@ -73,7 +74,7 @@ que mostrar o si el usuario puede actuar sobre él.
   poder verlo, no se le muestra (se filtra con `accessible_object_ids`), pero la marca se conserva
   por si recupera el acceso.
 - **API**: `GET /api/v1/favorites`, `PUT` y `DELETE /api/v1/favorites/{tipo}/{id}`. Los listados
-  devuelven `favorite: true/false` en cada elemento.
+  no cambian: la estrella y el filtro usan la lista de favoritos, que se pide una vez.
 - No se audita: es una preferencia personal, como el idioma.
 
 ### Usados recientemente

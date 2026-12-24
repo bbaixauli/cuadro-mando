@@ -41,6 +41,8 @@ import { ShareModal } from '../../components/ShareModal'
 import { useLlmStatus } from '../../api/llm'
 import { DashboardAssistant } from './DashboardAssistant'
 import { PageTitle } from '../../components/PageTitle'
+import { FavoriteButton, FavoritesSwitch, FavoriteTh } from '../../components/Favorites'
+import { useFavoriteFilter } from '../../api/favorites'
 
 export function DashboardsPage() {
   const { t, i18n } = useTranslation()
@@ -58,6 +60,7 @@ export function DashboardsPage() {
     timeStyle: 'short',
   })
   const canCreate = can('dashboards.create')
+  const favorites = useFavoriteFilter('dashboard', dashboards.data)
 
   return (
     <Stack>
@@ -90,9 +93,17 @@ export function DashboardsPage() {
         </Text>
       )}
       {dashboards.data && dashboards.data.length > 0 && (
+        <FavoritesSwitch
+          only={favorites.only}
+          setOnly={favorites.setOnly}
+          empty={favorites.shown?.length === 0}
+        />
+      )}
+      {favorites.shown && favorites.shown.length > 0 && (
         <Table striped highlightOnHover>
           <Table.Thead>
             <Table.Tr>
+              <FavoriteTh />
               <Table.Th>{t('dashboards.name')}</Table.Th>
               <Table.Th>{t('dashboards.status')}</Table.Th>
               <Table.Th>{t('dashboards.owner')}</Table.Th>
@@ -101,10 +112,13 @@ export function DashboardsPage() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {dashboards.data.map((dashboard) => {
+            {favorites.shown.map((dashboard) => {
               const canEdit = dashboard.permissions.includes('edit')
               return (
                 <Table.Tr key={dashboard.id}>
+                  <Table.Td>
+                    <FavoriteButton type="dashboard" id={dashboard.id} name={dashboard.name} />
+                  </Table.Td>
                   <Table.Td>
                     <Anchor component={Link} to={`/cuadros/${dashboard.id}`}>
                       {dashboard.name}

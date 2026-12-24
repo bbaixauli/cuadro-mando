@@ -212,3 +212,41 @@ describe('cuadros de mando', () => {
     expect(screen.queryByRole('button', { name: 'Publicar' })).not.toBeInTheDocument()
   })
 })
+
+describe('favoritos', () => {
+  it('marca un cuadro con la estrella y filtra los favoritos', async () => {
+    let favoritos: { object_type: string; object_id: number; name: string }[] = []
+    const otro: DashboardSummary = { ...resumen, id: 5, name: 'Padrón', description: null }
+    const requests = mockFetch({
+      ...sessionHandlers(makeUser(), []),
+      'GET /api/v1/dashboards': () => jsonResponse([resumen, otro]),
+      'GET /api/v1/favorites': () =>
+        jsonResponse(
+          favoritos.map((f) => ({ ...f, description: null, created_at: '2026-12-24T10:00:00Z' })),
+        ),
+      'PUT /api/v1/favorites/dashboard/5': () => {
+        favoritos = [{ object_type: 'dashboard', object_id: 5, name: 'Padrón' }]
+        return new Response(null, { status: 204 })
+      },
+    })
+    renderApp({ path: '/cuadros' })
+    const user = userEvent.setup()
+
+    const estrella = await screen.findByRole('button', { name: 'Añadir a favoritos: Padrón' })
+    expect(estrella).toHaveAttribute('aria-pressed', 'false')
+    await user.click(screen.getByRole('switch', { name: 'Solo favoritos' }))
+    expect(await screen.findByText(/No tienes favoritos en esta lista/)).toBeInTheDocument()
+    await user.click(screen.getByRole('switch', { name: 'Solo favoritos' }))
+
+    await user.click(await screen.findByRole('button', { name: 'Añadir a favoritos: Padrón' }))
+    const marcada = await screen.findByRole('button', { name: 'Quitar de favoritos: Padrón' })
+    expect(marcada).toHaveAttribute('aria-pressed', 'true')
+    expect(requests.some((r) => r.method === 'PUT')).toBe(true)
+
+    await user.click(screen.getByRole('switch', { name: 'Solo favoritos' }))
+    const filas = within(screen.getByRole('table')).getAllByRole('row')
+    expect(filas).toHaveLength(2) // cabecera y Padrón
+    expect(screen.queryByRole('link', { name: 'Comercial' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Padrón' })).toBeInTheDocument()
+  })
+})

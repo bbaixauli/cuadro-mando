@@ -16,6 +16,7 @@ import { RowsGrid } from './RowsGrid'
 import { TableDefinitionForm } from './TableDefinitionForm'
 import { DeleteTableModal } from './TablesPage'
 import { PageTitle } from '../../components/PageTitle'
+import { FavoriteButton } from '../../components/Favorites'
 
 export function TableDetailPage() {
   const { t } = useTranslation()
@@ -42,7 +43,10 @@ function TableView({ table }: { table: TableDetail }) {
     <Stack>
       <Group justify="space-between" align="flex-start">
         <div>
-          <PageTitle>{table.name}</PageTitle>
+          <Group gap="xs">
+            <PageTitle>{table.name}</PageTitle>
+            <FavoriteButton type="table" id={table.id} name={table.name} />
+          </Group>
           {table.description && (
             <Text size="sm" c="dimmed">
               {table.description}

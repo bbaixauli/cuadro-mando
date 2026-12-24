@@ -20,6 +20,8 @@ import { type Dataset, useDeleteCombined, useDatasets } from '../../api/datasets
 import { errorMessage } from '../../app/errorMessage'
 import { ShareModal } from '../../components/ShareModal'
 import { PageTitle } from '../../components/PageTitle'
+import { FavoriteButton, FavoritesSwitch, FavoriteTh } from '../../components/Favorites'
+import { useFavoriteFilter } from '../../api/favorites'
 
 /** Datasets combinados que el usuario puede ver. */
 export function CombinedPage() {
@@ -29,6 +31,7 @@ export function CombinedPage() {
   const [sharing, setSharing] = useState<Dataset | null>(null)
   const [deleting, setDeleting] = useState<Dataset | null>(null)
   const combined = datasets.data?.filter((d) => d.kind === 'combined')
+  const favorites = useFavoriteFilter('dataset', combined)
   const names = new Map((datasets.data ?? []).map((d) => [d.id, d.name]))
   const dateFormat = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'short',
@@ -55,9 +58,17 @@ export function CombinedPage() {
         </Text>
       )}
       {combined && combined.length > 0 && (
+        <FavoritesSwitch
+          only={favorites.only}
+          setOnly={favorites.setOnly}
+          empty={favorites.shown?.length === 0}
+        />
+      )}
+      {favorites.shown && favorites.shown.length > 0 && (
         <Table striped highlightOnHover>
           <Table.Thead>
             <Table.Tr>
+              <FavoriteTh />
               <Table.Th>{t('combined.name')}</Table.Th>
               <Table.Th>{t('combined.sources')}</Table.Th>
               <Table.Th>{t('combined.dataAt')}</Table.Th>
@@ -65,8 +76,11 @@ export function CombinedPage() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {combined.map((dataset) => (
+            {favorites.shown.map((dataset) => (
               <Table.Tr key={dataset.id}>
+                <Table.Td>
+                  <FavoriteButton type="dataset" id={dataset.id} name={dataset.name} />
+                </Table.Td>
                 <Table.Td>
                   <Anchor component={Link} to={`/combinados/${dataset.id}`}>
                     {dataset.name}

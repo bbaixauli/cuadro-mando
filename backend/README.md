@@ -197,7 +197,8 @@ _: Annotated[Principal, require_object(ObjectType.QUERY, ObjectPermission.DOWNLO
 ```
 
 Para filtrar listados se usa `accessible_object_ids()`; al borrar un objeto, hay que borrar también
-sus permisos con `delete_object_grants()` (no hay clave foránea, porque apuntan a tablas distintas).
+sus permisos con `delete_object_grants()` (no hay clave foránea, porque apuntan a tablas distintas),
+que borra también los favoritos de todos los usuarios sobre él.
 
 Los objetos con propietario (columna `owner_id`, registrados en `authz.OWNED_MODELS`) dan todos los
 permisos a su propietario, y `require_object` responde 404 si el objeto no existe.
@@ -206,6 +207,13 @@ permisos a su propietario, y `require_object` responde 404 si el objeto no exist
 sin necesitar `roles.manage`. Lo hace con `GET /api/v1/sharing/{tipo}/{id}` y
 `PUT /api/v1/sharing/{tipo}/{id}/roles/{rol}` (diálogo «Compartir» de la UI), siempre sin conceder
 más de lo que tiene.
+
+**Favoritos** (`cuadro_mando.favorites`, tabla `user_favorite`): cada usuario marca cuadros,
+consultas, tablas internas y datos combinados (`dashboard`, `query`, `table` y `dataset`, este solo
+de tipo `combined`) con `PUT` y `DELETE /api/v1/favorites/{tipo}/{id}` (204, idempotentes) y los
+lista con `GET /api/v1/favorites`. Solo se puede marcar y solo se lista lo que el usuario puede ver
+ahora (`visible_objects`, con las mismas reglas que los listados: un cuadro sin publicar, solo quien
+lo edita); si pierde el acceso, la marca se conserva. No se audita.
 
 ## Conexiones a fuentes de datos
 

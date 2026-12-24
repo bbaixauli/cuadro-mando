@@ -25,6 +25,7 @@ from cuadro_mando.db.models import (
     ObjectGrant,
     Role,
     SavedQuery,
+    UserFavorite,
 )
 
 OWNED_MODELS: dict[ObjectType, Any] = {
@@ -167,10 +168,16 @@ def set_object_grant(
 
 
 def delete_object_grants(db: Session, object_type: ObjectType, object_id: int) -> None:
-    """Borra los permisos de todos los roles sobre un objeto (al borrar el objeto)."""
+    """Borra los permisos de todos los roles sobre un objeto, y los favoritos de todos los
+    usuarios (al borrar el objeto)."""
     db.execute(
         delete(ObjectGrant).where(
             ObjectGrant.object_type == object_type, ObjectGrant.object_id == object_id
+        )
+    )
+    db.execute(
+        delete(UserFavorite).where(
+            UserFavorite.object_type == object_type, UserFavorite.object_id == object_id
         )
     )
 

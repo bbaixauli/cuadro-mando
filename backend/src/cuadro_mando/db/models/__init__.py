@@ -24,6 +24,7 @@ from cuadro_mando.db.models.delivery import (
     QueryDelivery,
 )
 from cuadro_mando.db.models.export import DatasetExport
+from cuadro_mando.db.models.favorite import UserFavorite
 from cuadro_mando.db.models.query import SavedQuery, SavedQueryVersion
 from cuadro_mando.db.models.role import (
     ObjectGrant,
@@ -79,6 +80,7 @@ __all__ = [
     "SnapshotStatus",
     "TlsMode",
     "User",
+    "UserFavorite",
     "UserSession",
     "dataset_row_exempt",
     "user_role",

@@ -21,6 +21,13 @@ export const es = {
     loading: 'Cargando…',
     close: 'Cerrar',
   },
+  favorites: {
+    add: 'Añadir a favoritos: {{name}}',
+    remove: 'Quitar de favoritos: {{name}}',
+    only: 'Solo favoritos',
+    none: 'No tienes favoritos en esta lista. Márcalos con la estrella.',
+    column: 'Favorito',
+  },
   viewAs: {
     banner: 'Estás viendo la aplicación como {{name}} ({{username}}), en solo lectura.',
     exit: 'Salir de «ver como»',
