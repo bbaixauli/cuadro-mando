@@ -265,7 +265,8 @@ objeto.
 
 Un **dataset** son datos materializados que consumen cuadros de mando, descargas y la API, sin
 volver a la fuente. Hay uno por consulta (sus snapshots), uno por tabla interna y los del sistema
-(el del cuadro de uso). Un dataset tiene los permisos de su consulta o tabla.
+(el del cuadro de uso), además de los **combinados**. Un dataset tiene los permisos de su consulta o
+tabla; los combinados, los suyos propios (`ObjectType.DATASET`, con propietario).
 
 - **Snapshots** (`cuadro_mando/datasets/snapshots.py`, `materialize()`):
   - ejecutan la consulta y escriben el resultado en **Parquet** (zstd) lote a lote, sin cargarlo
@@ -308,6 +309,24 @@ volver a la fuente. Hay uno por consulta (sus snapshots), uno por tabla interna 
   404. Las columnas (y sus etiquetas) son las de ese snapshot. Los cuadros de mando y el análisis
   con el LLM usan siempre el actual.
 - Al borrar una consulta se borran su dataset, sus snapshots y sus ficheros.
+- **Datasets combinados** (`cuadro_mando/datasets/combined.py`): cruzan de 2 a 6 datasets de
+  consultas o tablas internas (`dataset.definition`: componentes con alias, `inner`/`left` join por
+  igualdad de columnas con los componentes anteriores y las columnas del resultado con su nombre).
+  - No se materializan: DuckDB hace el cruce al consultar sobre el **último snapshot** de cada
+    componente; no admiten `snapshot_id` (422 `combined_snapshot`).
+  - La seguridad de fila de cada componente se aplica en una subconsulta **antes** del cruce, con
+    la del usuario que lee. Si algún componente exige agregación, el resultado también, agrupando
+    solo por las columnas que ese componente permite; el tamaño mínimo de grupo es el mayor.
+  - Leerlo o descargarlo exige el permiso sobre el combinado y sobre cada componente (403 que
+    nombra el que falta); el listado oculta los combinados con algún componente no visible.
+  - `POST /datasets/preview` (prueba una definición sin guardarla), `POST /datasets` (exige
+    `queries.create` y ver cada componente; el creador es el propietario), `PUT`/`DELETE
+    /datasets/{id}` (solo combinados, con permiso de edición). Auditoría `dataset.create`,
+    `dataset.update` y `dataset.delete`.
+  - No se puede borrar una consulta o tabla cuyo dataset use un combinado (409 `in_use`); si un
+    componente desaparece, leer el combinado da 409 `component_missing`.
+  - Las descargas en segundo plano guardan la definición y la política de cada componente en el
+    momento de pedirla. El análisis con el LLM no los admite.
 
 ## Tablas internas
 

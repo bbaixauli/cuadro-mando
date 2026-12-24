@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from cuadro_mando.auth.authz import accessible_object_ids, delete_object_grants
 from cuadro_mando.auth.deps import require_object
 from cuadro_mando.auth.permissions import ObjectPermission, ObjectType, Permission, Principal
-from cuadro_mando.db.models import User
+from cuadro_mando.db.models import Dataset, DatasetKind, User
 from tests.integration.api.conftest import USER_PASSWORD, login
 
 AddUser = Callable[..., int]
@@ -282,11 +282,22 @@ def objects_client(objects_app: FastAPI) -> Iterator[TestClient]:
         yield c
 
 
+@pytest.fixture
+def ds(migrated_engine: Engine) -> list[int]:
+    """Datasets reales: los permisos sobre un objeto que no existe son siempre ninguno."""
+    with Session(migrated_engine) as db, db.begin():
+        datasets = [Dataset(kind=DatasetKind.COMBINED, name=f"D{i}") for i in range(4)]
+        db.add_all(datasets)
+        db.flush()
+        return [d.id for d in datasets]
+
+
 def test_permisos_por_objeto(
     objects_client: TestClient,
     new_client: Callable[[], TestClient],
     add_user: AddUser,
     add_role: AddRole,
+    ds: list[int],
 ) -> None:
     admin = objects_client
     _as(admin, add_user, "jefa", is_superuser=True)
@@ -296,27 +307,31 @@ def test_permisos_por_objeto(
     ana = new_client()
     login(ana, "ana", USER_PASSWORD)
 
-    assert ana.get("/api/test/datasets/1").status_code == 404  # sin permisos: no se revela
-    assert admin.get("/api/test/datasets/1").status_code == 200  # superusuario
+    assert ana.get(f"/api/test/datasets/{ds[0]}").status_code == 404  # sin permisos: no se revela
+    assert admin.get(f"/api/test/datasets/{ds[0]}").status_code == 200  # superusuario
 
     respuesta = admin.put(
-        f"/api/v1/roles/{lectores}/grants/dataset/1", json={"permissions": ["view", "view"]}
+        f"/api/v1/roles/{lectores}/grants/dataset/{ds[0]}", json={"permissions": ["view", "view"]}
     )
-    assert respuesta.json() == {"object_type": "dataset", "object_id": 1, "permissions": ["view"]}
-    assert ana.get("/api/test/datasets/1").status_code == 200
-    assert ana.get("/api/test/datasets/1/download").status_code == 403
-    assert ana.get("/api/test/datasets/2").status_code == 404
+    assert respuesta.json() == {
+        "object_type": "dataset",
+        "object_id": ds[0],
+        "permissions": ["view"],
+    }
+    assert ana.get(f"/api/test/datasets/{ds[0]}").status_code == 200
+    assert ana.get(f"/api/test/datasets/{ds[0]}/download").status_code == 403
+    assert ana.get(f"/api/test/datasets/{ds[1]}").status_code == 404
 
-    admin.put(f"/api/v1/roles/{editores}/grants/dataset/2", json={"permissions": ["edit"]})
-    assert ana.get("/api/test/datasets/2/download").status_code == 200  # edit ⇒ download
+    admin.put(f"/api/v1/roles/{editores}/grants/dataset/{ds[1]}", json={"permissions": ["edit"]})
+    assert ana.get(f"/api/test/datasets/{ds[1]}/download").status_code == 200  # edit ⇒ download
 
     detalle = admin.get(f"/api/v1/roles/{editores}").json()
     assert detalle["grants"] == [
-        {"object_type": "dataset", "object_id": 2, "permissions": ["edit"]}
+        {"object_type": "dataset", "object_id": ds[1], "permissions": ["edit"]}
     ]
 
-    admin.put(f"/api/v1/roles/{lectores}/grants/dataset/1", json={"permissions": []})
-    assert ana.get("/api/test/datasets/1").status_code == 404
+    admin.put(f"/api/v1/roles/{lectores}/grants/dataset/{ds[0]}", json={"permissions": []})
+    assert ana.get(f"/api/test/datasets/{ds[0]}").status_code == 404
     assert (
         admin.put(
             f"/api/v1/roles/{lectores}/grants/informe/1", json={"permissions": ["view"]}
@@ -326,20 +341,28 @@ def test_permisos_por_objeto(
 
 
 def test_solo_concede_permisos_que_tiene_sobre_el_objeto(
-    client: TestClient, new_client: Callable[[], TestClient], add_user: AddUser, add_role: AddRole
+    client: TestClient,
+    new_client: Callable[[], TestClient],
+    add_user: AddUser,
+    add_role: AddRole,
+    ds: list[int],
 ) -> None:
     ana = add_user("ana")
     propio = add_role("Admins de roles", ["roles.manage"], users=[ana])
     otro = add_role("Lectores")
     jefa = new_client()
     _as(jefa, add_user, "jefa", is_superuser=True)
-    jefa.put(f"/api/v1/roles/{propio}/grants/dataset/5", json={"permissions": ["download"]})
+    jefa.put(f"/api/v1/roles/{propio}/grants/dataset/{ds[2]}", json={"permissions": ["download"]})
     login(client, "ana", USER_PASSWORD)
 
-    dar_view = client.put(f"/api/v1/roles/{otro}/grants/dataset/5", json={"permissions": ["view"]})
-    dar_edit = client.put(f"/api/v1/roles/{otro}/grants/dataset/5", json={"permissions": ["edit"]})
+    dar_view = client.put(
+        f"/api/v1/roles/{otro}/grants/dataset/{ds[2]}", json={"permissions": ["view"]}
+    )
+    dar_edit = client.put(
+        f"/api/v1/roles/{otro}/grants/dataset/{ds[2]}", json={"permissions": ["edit"]}
+    )
     otro_objeto = client.put(
-        f"/api/v1/roles/{otro}/grants/dataset/6", json={"permissions": ["view"]}
+        f"/api/v1/roles/{otro}/grants/dataset/{ds[3]}", json={"permissions": ["view"]}
     )
 
     assert dar_view.status_code == 200

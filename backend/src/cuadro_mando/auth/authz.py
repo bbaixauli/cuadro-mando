@@ -29,6 +29,7 @@ from cuadro_mando.db.models import (
 
 OWNED_MODELS: dict[ObjectType, Any] = {
     ObjectType.QUERY: SavedQuery,
+    ObjectType.DATASET: Dataset,
     ObjectType.TABLE: InternalTable,
     ObjectType.DASHBOARD: Dashboard,
 }

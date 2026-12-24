@@ -948,7 +948,11 @@ export interface paths {
         /** Listar datasets */
         get: operations["list_datasets_api_v1_datasets_get"];
         put?: never;
-        post?: never;
+        /**
+         * Crear un dataset combinado
+         * @description Cruce de datasets de consultas o tablas internas. Exige `queries.create` y permiso de lectura sobre cada dataset que cruza, que deben tener datos.
+         */
+        post: operations["create_combined_api_v1_datasets_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -964,9 +968,14 @@ export interface paths {
         };
         /** Obtener un dataset */
         get: operations["get_dataset_api_v1_datasets__dataset_id__get"];
-        put?: never;
+        /** Modificar un dataset combinado */
+        put: operations["update_combined_api_v1_datasets__dataset_id__put"];
         post?: never;
-        delete?: never;
+        /**
+         * Borrar un dataset combinado
+         * @description Solo los combinados (los demás se borran con su consulta o tabla). Se borran también los permisos de los roles sobre él.
+         */
+        delete: operations["delete_combined_api_v1_datasets__dataset_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1006,6 +1015,26 @@ export interface paths {
          * @description Filtros, agrupación, agregaciones, orden y paginación sobre el último snapshot (o el indicado en `snapshot_id`). Todos los valores se enlazan como parámetros.
          */
         post: operations["query_dataset_api_v1_datasets__dataset_id__query_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vista previa de un dataset combinado
+         * @description Cruza los datasets de la definición (sin guardarla) con la seguridad de datos del usuario y devuelve las primeras filas.
+         */
+        post: operations["preview_combined_api_v1_datasets_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1841,7 +1870,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.restore" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request" | "ldap.test";
+        AuditAction: "auth.login" | "auth.logout" | "auth.password_change" | "user.create" | "user.update" | "user.password_reset" | "user.unlock" | "security.view_as" | "user.service_account_create" | "role.create" | "role.update" | "role.delete" | "role.object_grant" | "token.create" | "token.revoke" | "db_server.create" | "db_server.update" | "db_server.test" | "db_server.delete" | "db_credential.create" | "db_credential.update" | "db_credential.delete" | "connection.create" | "connection.update" | "connection.delete" | "connection.test" | "query.create" | "query.update" | "query.delete" | "query.restore" | "query.preview" | "query.run" | "dataset.download" | "dataset.export" | "dataset.security" | "dataset.create" | "dataset.update" | "dataset.delete" | "query.cancel" | "query.schedule" | "table.create" | "table.update" | "table.delete" | "table.rows" | "table.import" | "dashboard.create" | "dashboard.update" | "dashboard.delete" | "dashboard.publish" | "dashboard.unpublish" | "dashboard.view" | "dashboard.export" | "object.share" | "query.execute" | "api.call" | "audit.export" | "audit.purge" | "llm.request" | "ldap.test";
         /** AuditCatalog */
         AuditCatalog: {
             /** Actions */
@@ -1990,6 +2019,44 @@ export interface components {
          * @enum {string}
          */
         ColumnType: "string" | "integer" | "number" | "decimal" | "boolean" | "date" | "datetime" | "time" | "duration" | "binary";
+        /** CombinedDefinition */
+        CombinedDefinition: {
+            /** Sources */
+            sources: components["schemas"]["CombinedSourceDef"][];
+            /** Columns */
+            columns: components["schemas"]["OutputColumn"][];
+        };
+        /** CombinedIn */
+        CombinedIn: {
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            definition: components["schemas"]["CombinedDefinition"];
+        };
+        /** CombinedPreviewIn */
+        CombinedPreviewIn: {
+            definition: components["schemas"]["CombinedDefinition"];
+            /**
+             * Limit
+             * @default 100
+             */
+            limit: number;
+        };
+        /** CombinedSourceDef */
+        CombinedSourceDef: {
+            /**
+             * Alias
+             * @description Nombre corto del componente (minúsculas, números y _).
+             */
+            alias: string;
+            /** Dataset Id */
+            dataset_id: number;
+            /** @description Vacío en el primero (la base). */
+            join?: components["schemas"]["JoinType"] | null;
+            /** On */
+            on?: components["schemas"]["JoinCondition"][];
+        };
         /** Component */
         Component: {
             /** Id */
@@ -2542,7 +2609,7 @@ export interface components {
          * DatasetKind
          * @enum {string}
          */
-        DatasetKind: "query" | "table" | "upload" | "system";
+        DatasetKind: "query" | "table" | "upload" | "system" | "combined";
         /** DatasetOut */
         DatasetOut: {
             /** Id */
@@ -2550,11 +2617,16 @@ export interface components {
             kind: components["schemas"]["DatasetKind"];
             /** Name */
             name: string;
+            /** Description */
+            description?: string | null;
             /** Query Id */
             query_id: number | null;
             /** Table Id */
             table_id?: number | null;
             current_snapshot: components["schemas"]["SnapshotOut"] | null;
+            /** Data At */
+            data_at?: string | null;
+            definition?: components["schemas"]["CombinedDefinition"] | null;
             /** Columns */
             columns: components["schemas"]["DatasetColumn"][];
             /** Permissions */
@@ -2623,7 +2695,7 @@ export interface components {
             /** Offset */
             offset: number;
             /** Snapshot Id */
-            snapshot_id: number;
+            snapshot_id: number | null;
             /** Snapshot Finished At */
             snapshot_finished_at: string | null;
         };
@@ -2879,6 +2951,29 @@ export interface components {
             /** Ldap Enabled */
             ldap_enabled: boolean;
         };
+        /** JoinCondition */
+        JoinCondition: {
+            /**
+             * Source
+             * @description Alias de un componente anterior.
+             */
+            source: string;
+            /**
+             * Column
+             * @description Columna de ese componente.
+             */
+            column: string;
+            /**
+             * Other Column
+             * @description Columna de este componente que debe ser igual.
+             */
+            other_column: string;
+        };
+        /**
+         * JoinType
+         * @enum {string}
+         */
+        JoinType: "inner" | "left";
         /** LdapTest */
         LdapTest: {
             /**
@@ -3103,6 +3198,24 @@ export interface components {
              * @default false
              */
             desc: boolean;
+        };
+        /** OutputColumn */
+        OutputColumn: {
+            /**
+             * Source
+             * @description Alias del componente.
+             */
+            source: string;
+            /**
+             * Column
+             * @description Columna del componente.
+             */
+            column: string;
+            /**
+             * Name
+             * @description Nombre en el resultado.
+             */
+            name: string;
         };
         /** OwnerRef */
         OwnerRef: {
@@ -9363,6 +9476,93 @@ export interface operations {
             };
         };
     };
+    create_combined_api_v1_datasets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CombinedIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_dataset_api_v1_datasets__dataset_id__get: {
         parameters: {
             query?: never;
@@ -9382,6 +9582,169 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DatasetOut"];
                 };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_combined_api_v1_datasets__dataset_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CombinedIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_combined_api_v1_datasets__dataset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {
@@ -9532,6 +9895,93 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DatasetQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetResultOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_combined_api_v1_datasets_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CombinedPreviewIn"];
             };
         };
         responses: {

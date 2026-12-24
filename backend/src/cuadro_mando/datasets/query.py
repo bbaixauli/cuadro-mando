@@ -15,7 +15,7 @@ import tempfile
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Protocol, Self
 
 import duckdb
 import pyarrow as pa
@@ -212,9 +212,10 @@ def _cast_type(arrow_type: pa.DataType) -> str:
 
 
 class _Builder:
-    def __init__(self, schema: pa.Schema) -> None:
+    def __init__(self, schema: pa.Schema, params: list[Any] | None = None) -> None:
         self.types = {f.name: f.type for f in schema}
-        self.params: list[Any] = []
+        self.params: list[Any] = [] if params is None else params
+        """Valores enlazados ($1, $2…); se comparte entre constructores de la misma sentencia."""
 
     def column(self, name: str) -> str:
         if name not in self.types:
@@ -262,12 +263,40 @@ class _Builder:
         return f"{expr} AS {quote(a.name)}"
 
 
+def row_filter_sql(b: _Builder, row_filter: Sequence[Sequence[Filter]] | None) -> str | None:
+    """Condición de la seguridad de fila (``None`` sin seguridad; ``FALSE`` si no ve nada)."""
+    if row_filter is None:
+        return None
+    groups = [" AND ".join(f"({b.condition(f)})" for f in g) or "TRUE" for g in row_filter]
+    return " OR ".join(f"({g})" for g in groups) if groups else "FALSE"
+
+
+class Source(Protocol):
+    """Origen que no es un único snapshot (p. ej. un dataset combinado)."""
+
+    schema: pa.Schema
+
+    def register(self, con: duckdb.DuckDBPyConnection) -> None: ...
+
+    def from_sql(self, params: list[Any]) -> str: ...
+
+
+type AnySource = pads.Dataset | Source
+
+
 def build(
-    spec: DatasetQuery, schema: pa.Schema, *, max_rows: int, policy: DataPolicy | None = None
+    spec: DatasetQuery,
+    schema: pa.Schema,
+    *,
+    max_rows: int,
+    policy: DataPolicy | None = None,
+    source: Source | None = None,
 ) -> BuiltQuery:
-    """SQL de DuckDB sobre la tabla ``src`` (el dataset) para ``spec``."""
+    """SQL de DuckDB sobre la tabla ``src`` (el dataset), o sobre ``source``, para ``spec``."""
     policy = policy or DataPolicy()
-    b = _Builder(schema)
+    params: list[Any] = []
+    from_sql = source.from_sql(params) if source is not None else "src"
+    b = _Builder(schema, params)
     grouped = bool(spec.group_by or spec.aggregates)
     if policy.allowed_group_by is not None:
         denied = [c for c in spec.group_by if c not in policy.allowed_group_by]
@@ -290,11 +319,8 @@ def build(
     if len(set(outputs)) != len(outputs):
         raise DatasetQueryError("Hay columnas de salida repetidas: usa «alias»")
     conditions = [b.condition(f) for f in [*policy.mandatory_filters, *spec.filters]]
-    if policy.row_filter is not None:
-        groups = [
-            " AND ".join(f"({b.condition(f)})" for f in g) or "TRUE" for g in policy.row_filter
-        ]
-        conditions.insert(0, " OR ".join(f"({g})" for g in groups) if groups else "FALSE")
+    if (rows := row_filter_sql(b, policy.row_filter)) is not None:
+        conditions.insert(0, rows)
     where = f" WHERE {' AND '.join(f'({c})' for c in conditions)}" if conditions else ""
     group = f" GROUP BY {', '.join(b.column(c) for c in spec.group_by)}" if spec.group_by else ""
     having = (
@@ -302,7 +328,7 @@ def build(
         if policy.min_group_size and grouped
         else ""
     )
-    base = f"SELECT {', '.join(select)} FROM src{where}{group}{having}"
+    base = f"SELECT {', '.join(select)} FROM {from_sql}{where}{group}{having}"
     for o in spec.order_by:
         if o.column not in outputs:
             raise DatasetQueryError(
@@ -343,17 +369,35 @@ def _connect(settings: DatasetsSettings) -> duckdb.DuckDBPyConnection:
     )
 
 
+def _register(con: duckdb.DuckDBPyConnection, source: AnySource) -> None:
+    if isinstance(source, pads.Dataset):
+        con.register("src", source)
+    else:
+        source.register(con)
+
+
+def _combined(source: AnySource) -> Source | None:
+    return None if isinstance(source, pads.Dataset) else source
+
+
 def run(
-    source: pads.Dataset,
+    source: AnySource,
     spec: DatasetQuery,
     settings: DatasetsSettings,
     policy: DataPolicy | None = None,
 ) -> DatasetResult:
-    """Ejecuta ``spec`` sobre un dataset de Arrow (p. ej. un snapshot Parquet)."""
-    built = build(spec, source.schema, max_rows=settings.query_max_rows, policy=policy)
+    """Ejecuta ``spec`` sobre un dataset de Arrow (p. ej. un snapshot Parquet) o un origen
+    combinado."""
+    built = build(
+        spec,
+        source.schema,
+        max_rows=settings.query_max_rows,
+        policy=policy,
+        source=_combined(source),
+    )
     con = _connect(settings)
     try:
-        con.register("src", source)
+        _register(con, source)
         try:
             table = con.sql(built.sql, params=built.params).to_arrow_table()
             total = None
@@ -362,7 +406,7 @@ def run(
                 total = int(row[0]) if row else 0
         except duckdb.ConversionException as exc:
             raise DatasetQueryError(f"Valor no válido para la columna: {exc}") from exc
-        except duckdb.InvalidInputException as exc:
+        except (duckdb.InvalidInputException, duckdb.BinderException) as exc:
             raise DatasetQueryError(str(exc).splitlines()[0]) from exc
     finally:
         con.close()
@@ -402,19 +446,23 @@ def _export_spec(spec: DatasetQuery, max_rows: int, offset: int = 0) -> DatasetQ
 
 
 def count(
-    source: pads.Dataset,
+    source: AnySource,
     spec: DatasetQuery,
     settings: DatasetsSettings,
     policy: DataPolicy | None = None,
 ) -> int:
     """Filas que devolvería ``spec`` sin paginar."""
     built = build(
-        spec.model_copy(update={"with_total": True}), source.schema, max_rows=1, policy=policy
+        spec.model_copy(update={"with_total": True}),
+        source.schema,
+        max_rows=1,
+        policy=policy,
+        source=_combined(source),
     )
     assert built.count_sql is not None  # noqa: S101
     con = _connect(settings)
     try:
-        con.register("src", source)
+        _register(con, source)
         row = _execute(con, built.count_sql, built.count_params).fetchone()
     finally:
         con.close()
@@ -422,7 +470,7 @@ def count(
 
 
 def open_stream(
-    source: pads.Dataset,
+    source: AnySource,
     spec: DatasetQuery,
     settings: DatasetsSettings,
     *,
@@ -437,16 +485,20 @@ def open_stream(
     Los errores de la especificación (``DatasetQueryError``) saltan aquí, antes de leer nada.
     """
     built = build(
-        _export_spec(spec, max_rows, offset), source.schema, max_rows=max_rows, policy=policy
+        _export_spec(spec, max_rows, offset),
+        source.schema,
+        max_rows=max_rows,
+        policy=policy,
+        source=_combined(source),
     )
     con = _connect(settings)
     try:
-        con.register("src", source)
+        _register(con, source)
         try:
             reader = con.sql(built.sql, params=built.params).to_arrow_reader(batch_rows)
         except duckdb.ConversionException as exc:
             raise DatasetQueryError(f"Valor no válido para la columna: {exc}") from exc
-        except duckdb.InvalidInputException as exc:
+        except (duckdb.InvalidInputException, duckdb.BinderException) as exc:
             raise DatasetQueryError(str(exc).splitlines()[0]) from exc
     except BaseException:
         con.close()
@@ -461,5 +513,5 @@ def _execute(
         return con.execute(sql, params)
     except duckdb.ConversionException as exc:
         raise DatasetQueryError(f"Valor no válido para la columna: {exc}") from exc
-    except duckdb.InvalidInputException as exc:
+    except (duckdb.InvalidInputException, duckdb.BinderException) as exc:
         raise DatasetQueryError(str(exc).splitlines()[0]) from exc

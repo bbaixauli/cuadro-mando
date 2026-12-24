@@ -31,8 +31,9 @@ A diciembre de 2026:
 - **Abiertas**: estilos configurables (#96), cambios en la administración (#98) y nuevos
   mecanismos de exportación (#100).
 - **Futuro**: #39 hecha (versiones de las consultas con diferencias y restauración, retención
-  Abuelo‑Padre‑Hijo de los resultados y consulta de resultados anteriores). #38, #40 y #41 sin
-  planificar.
+  Abuelo‑Padre‑Hijo de los resultados y consulta de resultados anteriores). #40 en curso: hecha
+  la parte del servidor (datasets combinados, cruzados en DuckDB al consultar, con la seguridad de
+  cada componente), falta la pantalla para definirlos. #38 y #41 sin planificar.
 
 ## Fases y backlog
 

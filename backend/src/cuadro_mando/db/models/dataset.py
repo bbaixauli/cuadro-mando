@@ -24,6 +24,8 @@ class DatasetKind(StrEnum):
     """Tabla cargada por la API (M3)."""
     SYSTEM = "system"
     """Dataset de la propia aplicación (p. ej., la auditoría): lo genera el planificador."""
+    COMBINED = "combined"
+    """Cruce de otros datasets (``definition``), sin materializar: ver ``datasets.combined``."""
 
 
 class SnapshotStatus(StrEnum):
@@ -66,6 +68,13 @@ class Dataset(IdMixin, TimestampMixin, Base):
 
     llm_masked_columns: Mapped[list[str] | None] = mapped_column(PortableJSON())
     """Columnas cuyos valores nunca se envían al LLM."""
+    description: Mapped[str | None] = mapped_column(String(1000))
+    definition: Mapped[dict[str, Any] | None] = mapped_column(PortableJSON())
+    """Definición de un dataset combinado (``CombinedDefinition``)."""
+    owner_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("app_user.id", ondelete="SET NULL"), index=True
+    )
+    """Propietario (datasets combinados): tiene todos los permisos sobre él."""
 
     query: Mapped[SavedQuery | None] = relationship()
     table: Mapped[InternalTable | None] = relationship()

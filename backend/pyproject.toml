@@ -77,7 +77,7 @@ ignore = [
 "tests/**" = ["S101", "S105", "S106", "S608", "PLR2004", "ARG001", "ARG002", "DTZ001"]  # datos y SQL de prueba
 "src/cuadro_mando/audit.py" = ["S105"]  # nombres de acciones («password_change», «token»…)
 # SQL construido con identificadores comprobados y citados, y valores enlazados como parámetros.
-"src/cuadro_mando/datasets/query.py" = ["S608"]
+"src/cuadro_mando/datasets/{query,combined}.py" = ["S608"]
 
 [tool.ruff.format]
 quote-style = "double"
