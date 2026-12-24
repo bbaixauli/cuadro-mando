@@ -14,9 +14,10 @@ from typing import Any
 
 import pyarrow as pa
 
-from cuadro_mando.connectors import DbApiConnection
+from cuadro_mando.connections import RestPool
+from cuadro_mando.connectors import DbApiConnection, rest
 from cuadro_mando.connectors.pool import ConnectionPool
-from cuadro_mando.connectors.query import QueryLimits, execute
+from cuadro_mando.connectors.query import QueryLimits, QueryStream, execute
 from cuadro_mando.db.models import ServerEngine
 from cuadro_mando.queries.params import ColumnType, ParameterDef, resolve_values
 from cuadro_mando.queries.sql import bind
@@ -93,7 +94,7 @@ def _limit_mysql(conn: DbApiConnection, rows: int | None) -> None:
 
 
 def preview(  # noqa: PLR0917 (consulta, valores y límites)
-    pool: ConnectionPool,
+    pool: ConnectionPool | RestPool,
     sql: str,
     parameters: Sequence[ParameterDef],
     values: Mapping[str, Any],
@@ -102,21 +103,27 @@ def preview(  # noqa: PLR0917 (consulta, valores y límites)
 ) -> PreviewResult:
     """Ejecuta la consulta contra la fuente leyendo como mucho ``max_rows`` filas."""
     engine = pool.params.engine
-    bound = bind(sql, engine, resolve_values(parameters, values, engine))
+    resolved = resolve_values(parameters, values, engine)
     limits = QueryLimits(
         max_rows=max_rows, batch_size=max_rows + 1, timeout_seconds=timeout_seconds
     )
     start = time.perf_counter()
-    with pool.connection() as conn:
-        if engine == ServerEngine.MYSQL:
-            _limit_mysql(conn, max_rows + 1)
-        try:
-            stream = execute(conn, engine, bound.sql, bound.params, limits)
-            table = stream.table()
-        finally:
+    stream: QueryStream
+    if isinstance(pool, RestPool):
+        stream = rest.execute(pool.source, rest.parse_request(sql), resolved, limits)
+        table = stream.table()
+    else:
+        bound = bind(sql, engine, resolved)
+        with pool.connection() as conn:
             if engine == ServerEngine.MYSQL:
-                with contextlib.suppress(Exception):
-                    _limit_mysql(conn, None)
+                _limit_mysql(conn, max_rows + 1)
+            try:
+                stream = execute(conn, engine, bound.sql, bound.params, limits)
+                table = stream.table()
+            finally:
+                if engine == ServerEngine.MYSQL:
+                    with contextlib.suppress(Exception):
+                        _limit_mysql(conn, None)
     columns = [
         ResultColumn(c.name, column_type(f.type), c.source_type)
         for c, f in zip(stream.columns, table.schema, strict=True)

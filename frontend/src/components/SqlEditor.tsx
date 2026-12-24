@@ -39,7 +39,10 @@ export function SqlEditor({
   const scheme = useComputedColorScheme('light')
   const extensions = useMemo(
     () => [
-      sql({ dialect: engine ? DIALECTS[engine] : undefined, upperCaseKeywords: true }),
+      sql({
+        dialect: engine && engine !== 'rest' ? DIALECTS[engine] : undefined,
+        upperCaseKeywords: true,
+      }),
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({ 'aria-label': label }),
     ],

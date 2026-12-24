@@ -19,8 +19,8 @@ from cuadro_mando.api.deps import SessionDep, SettingsDep
 from cuadro_mando.api.errors import AppError, ErrorResponse, NotFoundError
 from cuadro_mando.api.v1.connections import ConnectionsReader
 from cuadro_mando.config import Settings
-from cuadro_mando.connections import pool_for
-from cuadro_mando.connectors.errors import ConnectionInactiveError, SourceError
+from cuadro_mando.connections import RestPool, pool_for
+from cuadro_mando.connectors.errors import ConnectionInactiveError, RestSourceError, SourceError
 from cuadro_mando.connectors.introspect import list_schemas, list_tables
 from cuadro_mando.connectors.pool import fingerprint
 from cuadro_mando.db.models import DbConnection, ServerEngine
@@ -86,6 +86,8 @@ def _load(  # noqa: PLR0917 (petición, dependencias y qué se carga)
     pool = pool_for(
         request.app.state.pools, request.app.state.secret_box, connection, settings.connections
     )
+    if isinstance(pool, RestPool):
+        raise RestSourceError
     cache: SchemaCache = request.app.state.schema_cache
     # La huella cambia con el servidor o la credencial: nada de la configuración anterior.
     key = f"{connection.id}:{fingerprint(pool.params)[:16]}:{what}"

@@ -2203,8 +2203,11 @@ export interface components {
             description?: string | null;
             /** Server Id */
             server_id: number;
-            /** Credential Id */
-            credential_id: number;
+            /**
+             * Credential Id
+             * @description Solo vacía en REST sin autenticación.
+             */
+            credential_id?: number | null;
             /** Default Schema */
             default_schema?: string | null;
             /**
@@ -2228,7 +2231,7 @@ export interface components {
             /** Description */
             description: string | null;
             server: components["schemas"]["ServerRef"];
-            credential: components["schemas"]["CredentialRef"];
+            credential: components["schemas"]["CredentialRef"] | null;
             /** Default Schema */
             default_schema: string | null;
             /** Is Active */
@@ -2270,7 +2273,7 @@ export interface components {
             /** Server Id */
             server_id: number;
             /** Credential Id */
-            credential_id: number;
+            credential_id?: number | null;
             /** Default Schema */
             default_schema?: string | null;
         };
@@ -3499,6 +3502,56 @@ export interface components {
             /** Current */
             current: boolean;
         };
+        /**
+         * RestAuth
+         * @enum {string}
+         */
+        RestAuth: "none" | "basic" | "bearer" | "api_key" | "oauth2";
+        /**
+         * RestOptions
+         * @description Opciones de un servidor REST. La credencial de la conexión lleva el usuario (o client_id) y
+         *     el secreto (contraseña, token o clave).
+         */
+        RestOptions: {
+            /** @default none */
+            auth: components["schemas"]["RestAuth"];
+            /**
+             * Api Key Name
+             * @description Cabecera o parámetro con la clave (`api_key`).
+             */
+            api_key_name?: string | null;
+            /**
+             * Api Key In
+             * @default header
+             * @enum {string}
+             */
+            api_key_in: "header" | "query";
+            /**
+             * Token Url
+             * @description URL del token (`oauth2`).
+             */
+            token_url?: string | null;
+            /** Scope */
+            scope?: string | null;
+            /**
+             * Headers
+             * @description Cabeceras fijas de todas las peticiones.
+             */
+            headers?: {
+                [key: string]: string;
+            };
+            /**
+             * Proxy
+             * @description Proxy de esta fuente (sin él, el del entorno).
+             */
+            proxy?: string | null;
+            /**
+             * Check Path
+             * @description Ruta que se pide al probar la fuente.
+             * @default
+             */
+            check_path: string;
+        };
         /** ResultColumnOut */
         ResultColumnOut: {
             /** Name */
@@ -3897,8 +3950,11 @@ export interface components {
             /** Description */
             description?: string | null;
             engine: components["schemas"]["ServerEngine"];
-            /** Host */
-            host: string;
+            /**
+             * Host
+             * @description BBDD: obligatorio.
+             */
+            host?: string | null;
             /**
              * Port
              * @description Por defecto, el del motor.
@@ -3906,9 +3962,9 @@ export interface components {
             port?: number | null;
             /**
              * Database
-             * @description BBDD (PostgreSQL, MySQL) o nombre de servicio o SID (Oracle).
+             * @description BBDD (PostgreSQL, MySQL) o nombre de servicio o SID (Oracle). Obligatoria.
              */
-            database: string;
+            database?: string | null;
             /**
              * Use Sid
              * @description Oracle: «database» es un SID en lugar de un nombre de servicio.
@@ -3922,12 +3978,16 @@ export interface components {
              * @description CA en PEM; sin ella se usan las del sistema.
              */
             ca_cert?: string | null;
+            /** Base Url */
+            base_url?: string | null;
+            /** @description REST: autenticación y opciones. */
+            rest?: components["schemas"]["RestOptions"] | null;
         };
         /**
          * ServerEngine
          * @enum {string}
          */
-        ServerEngine: "postgresql" | "oracle" | "mysql";
+        ServerEngine: "postgresql" | "oracle" | "mysql" | "rest";
         /** ServerOut */
         ServerOut: {
             /** Id */
@@ -3948,6 +4008,9 @@ export interface components {
             tls_mode: components["schemas"]["TlsMode"];
             /** Ca Cert */
             ca_cert: string | null;
+            /** Base Url */
+            base_url?: string | null;
+            rest?: components["schemas"]["RestOptions"] | null;
             /**
              * Insecure
              * @description TLS sin verificar el certificado.
@@ -3975,6 +4038,8 @@ export interface components {
             /** Database */
             database: string;
             tls_mode: components["schemas"]["TlsMode"];
+            /** Base Url */
+            base_url?: string | null;
         };
         /**
          * ServerTest
@@ -3983,11 +4048,11 @@ export interface components {
         ServerTest: {
             engine: components["schemas"]["ServerEngine"];
             /** Host */
-            host: string;
+            host?: string | null;
             /** Port */
             port?: number | null;
             /** Database */
-            database: string;
+            database?: string | null;
             /**
              * Use Sid
              * @default false
@@ -3997,6 +4062,9 @@ export interface components {
             tls_mode: components["schemas"]["TlsMode"];
             /** Ca Cert */
             ca_cert?: string | null;
+            /** Base Url */
+            base_url?: string | null;
+            rest?: components["schemas"]["RestOptions"] | null;
         };
         /** ServerTestResult */
         ServerTestResult: {
@@ -4025,6 +4093,9 @@ export interface components {
             tls_mode?: components["schemas"]["TlsMode"] | null;
             /** Ca Cert */
             ca_cert?: string | null;
+            /** Base Url */
+            base_url?: string | null;
+            rest?: components["schemas"]["RestOptions"] | null;
         };
         /** ServiceAccountCreate */
         ServiceAccountCreate: {

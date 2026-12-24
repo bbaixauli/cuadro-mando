@@ -33,7 +33,9 @@ A diciembre de 2026:
 - **Futuro**: #39 hecha (versiones de las consultas con diferencias y restauración, retención
   Abuelo‑Padre‑Hijo de los resultados y consulta de resultados anteriores). #40 hecha (datasets
   combinados: cruces de consultas y tablas internas que DuckDB hace al consultar, con la seguridad
-  de cada componente, y su pantalla de definición). #38 y #41 sin planificar.
+  de cada componente, y su pantalla de definición). #38 en curso: hecha la parte del servidor
+  (fuentes REST con autenticación, paginación, mapeo de JSON, CSV o Excel a tabla, proxy y CA por
+  fuente); falta su pantalla. #41 sin planificar.
 
 ## Fases y backlog
 

@@ -36,7 +36,7 @@ from urllib.parse import quote, urljoin, urlsplit
 
 import httpx2
 import pyarrow as pa
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from cuadro_mando.connectors.query import QueryLimits, QueryStream
 from cuadro_mando.connectors.types import TIMESTAMP_TZ, Column
@@ -86,12 +86,16 @@ ColumnType = Literal["string", "integer", "number", "boolean", "date", "datetime
 
 
 class RestColumn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1, max_length=128)
     path: str = Field(min_length=1, max_length=500, description="Ruta en el registro: `a.b.c`.")
     type: ColumnType | None = Field(default=None, description="Vacío: se deduce de los valores.")
 
 
 class Pagination(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     type: Literal["none", "page", "offset", "cursor", "next_url", "link_header"] = "none"
     page_param: str = "page"
     first_page: int = 1
@@ -107,6 +111,8 @@ class Pagination(BaseModel):
 
 class RestRequest(BaseModel):
     """Definición de una consulta REST (se guarda como JSON en el texto de la consulta)."""
+
+    model_config = ConfigDict(extra="forbid")  # una clave mal escrita es un error, no se ignora
 
     method: Literal["GET", "POST"] = "GET"
     path: str = Field(default="", max_length=2000, description="Relativa a la URL de la fuente.")

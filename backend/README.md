@@ -211,6 +211,60 @@ conexión puede fijar los suyos en la UI.
 `connections.pool_for()` da el pool de una conexión (se sustituye si cambian sus parámetros y se
 descarta al modificarla) y `connections.query_limits()`, sus límites.
 
+### Fuentes REST
+
+Un servicio REST es un servidor más con `engine: "rest"` (`cuadro_mando/connectors/rest.py`). Así
+sus consultas tienen versiones, planificación, snapshots, seguridad de datos y todo lo demás.
+
+- **Servidor**:
+  - `base_url` (http o https; las credenciales nunca van en la URL). El host, el puerto y el modo
+    TLS salen de ella; con https se verifica el certificado, con la CA propia en `ca_cert` si la
+    hay, o no se verifica con `tls_mode: "require"`.
+  - `rest`:
+    - `auth`: `none`, `basic`, `bearer`, `api_key` (`api_key_name` y `api_key_in`: `header` o
+      `query`) u `oauth2` (*client credentials*: `token_url` y `scope`);
+    - `headers`: cabeceras fijas;
+    - `proxy`: proxy propio de la fuente (sin él, `HTTPS_PROXY`/`NO_PROXY` del entorno);
+    - `check_path`: ruta que se pide al probar la fuente.
+- **Credencial de la conexión**:
+  - el usuario es el de `basic` o el client_id de `oauth2`; con `bearer` y `api_key` basta un nombre
+    descriptivo;
+  - la contraseña es el secreto: contraseña, token, clave o client_secret;
+  - una fuente sin autenticación puede no tener credencial (`credential_id: null`); en las demás
+    falta da 409 `credential_required`.
+- **Consulta**: el texto de la consulta es la **petición en JSON** (`RestRequest`). Una clave
+  desconocida es un error.
+
+  ```json
+  {
+    "method": "GET",
+    "path": "ventas/{anio}",
+    "query": {"desde": "{desde}"},
+    "headers": {},
+    "format": "json",
+    "records_path": "data.items",
+    "pagination": {"type": "page", "page_param": "page", "size_param": "size", "page_size": 100},
+    "columns": [{"name": "importe", "path": "importe", "type": "number"}]
+  }
+  ```
+
+  - Los parámetros se escriben `{nombre}`, en la ruta, la URL, las cabeceras y el cuerpo (POST).
+    Un texto que es solo `{nombre}` conserva el tipo del valor.
+  - Formato `json`, `csv` (`csv_delimiter`) o `xlsx` (`sheet`).
+  - Sin `columns`, cada clave es una columna: los objetos se aplanan (`cliente_nombre`) y las
+    listas quedan como texto JSON. Los tipos se deducen (entero, número, sí/no; el resto, texto)
+    salvo los declarados (`string`, `integer`, `number`, `boolean`, `date`, `datetime`).
+  - Paginación `page`, `offset` (`limit_param`), `cursor` (`cursor_path`), `next_url`
+    (`next_url_path`) o `link_header`. Se para cuando no hay más, al llegar al límite de filas
+    de la conexión o a `max_pages` (100; entonces el resultado se marca como cortado).
+  - Solo se siguen URL del mismo servidor que la URL base, para no mandar las credenciales a
+    otro sitio.
+- La vista previa y los snapshots montan el resultado en memoria (acotado por el límite de filas).
+  El explorador de esquemas y el asistente de SQL no aplican (422 `rest_source`). Los errores de
+  la fuente responden 502 «Error de la fuente REST: …», con el código HTTP y una pista.
+- Prueba del servidor (sin credencial: un 401 es un aviso) y de la conexión, con el token OAuth2
+  como primer paso (`cuadro_mando/diagnostics/rest.py`).
+
 ### Explorador de esquemas
 
 `GET /api/v1/connections/{id}/schemas` y `…/schemas/{esquema}/tables` devuelven los esquemas y las

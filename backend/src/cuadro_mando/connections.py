@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,6 +11,7 @@ from cuadro_mando.config import ConnectionsSettings
 from cuadro_mando.connectors import ConnectionParams
 from cuadro_mando.connectors.pool import ConnectionPool, PoolRegistry
 from cuadro_mando.connectors.query import QueryLimits
+from cuadro_mando.connectors.rest import RestAuth, RestSource
 from cuadro_mando.crypto import SecretBox
 from cuadro_mando.db.models import DbConnection, DbCredential, DbServer, ServerEngine, TlsMode
 
@@ -44,9 +47,62 @@ def params_for(
     )
 
 
+class MissingCredentialError(ValueError):
+    def __init__(self) -> None:
+        super().__init__("La conexión no tiene credencial")
+
+
+def rest_source_for(
+    box: SecretBox,
+    server: DbServer,
+    credential: DbCredential | None,
+    *,
+    timeout_seconds: int,
+) -> RestSource:
+    """Fuente REST de un servidor ``rest`` con su credencial (usuario o client_id y secreto)."""
+    options = server.rest_options or {}
+    auth = RestAuth(options.get("auth", RestAuth.NONE))
+    if auth != RestAuth.NONE and credential is None:
+        raise MissingCredentialError
+    return RestSource(
+        base_url=server.base_url or "",
+        auth=auth,
+        username=credential.username if credential else None,
+        secret=box.decrypt(credential.password_encrypted, PASSWORD_PURPOSE) if credential else None,
+        api_key_name=options.get("api_key_name") or "X-API-Key",
+        api_key_in=options.get("api_key_in") or "header",
+        token_url=options.get("token_url"),
+        scope=options.get("scope"),
+        headers=options.get("headers") or {},
+        proxy=options.get("proxy"),
+        tls_verify=server.tls_mode != TlsMode.REQUIRE,
+        ca_cert=server.ca_cert,
+        timeout_seconds=timeout_seconds,
+    )
+
+
+@dataclass(frozen=True)
+class RestParams:
+    engine: ServerEngine
+    source: RestSource
+
+
+@dataclass(frozen=True)
+class RestPool:
+    """Equivalente al pool de una BBDD para una fuente REST (no hay conexiones que reutilizar)."""
+
+    params: RestParams
+
+    @property
+    def source(self) -> RestSource:
+        return self.params.source
+
+
 def connection_params(
     box: SecretBox, connection: DbConnection, settings: ConnectionsSettings
 ) -> ConnectionParams:
+    if connection.credential is None:
+        raise MissingCredentialError
     return params_for(
         box,
         connection.server,
@@ -70,8 +126,14 @@ def pool_for(
     box: SecretBox,
     connection: DbConnection,
     settings: ConnectionsSettings,
-) -> ConnectionPool:
+) -> ConnectionPool | RestPool:
     """Pool de ``connection`` (se sustituye si han cambiado sus parámetros)."""
+    if connection.server.engine == ServerEngine.REST:
+        timeout = connection.query_timeout_seconds or settings.query_timeout_seconds
+        source = rest_source_for(
+            box, connection.server, connection.credential, timeout_seconds=timeout
+        )
+        return RestPool(RestParams(ServerEngine.REST, source))
     return registry.pool(
         connection.id,
         connection_params(box, connection, settings),
