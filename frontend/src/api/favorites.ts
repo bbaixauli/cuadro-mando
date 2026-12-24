@@ -36,7 +36,10 @@ export function useToggleFavorite() {
           : await api.DELETE('/api/v1/favorites/{object_type}/{object_id}', params),
       )
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: KEY })
+      await queryClient.invalidateQueries({ queryKey: ['home'] })
+    },
   })
 }
 

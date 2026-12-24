@@ -24,7 +24,7 @@ import {
 } from '@tabler/icons-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useCan } from '../../api/auth'
 import type { ServerEngine } from '../../api/connections'
 import {
@@ -88,7 +88,10 @@ function QueryForm({ initial }: { initial: QueryDetail | undefined }) {
   const [limit, setLimit] = useState(100)
   const [sharing, setSharing] = useState(false)
   const [assisting, setAssisting] = useState(false)
-  const [tab, setTab] = useState<string | null>('sql')
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState<string | null>(
+    initial && searchParams.get('pestana') === 'planificacion' ? 'schedule' : 'sql',
+  )
   const llm = useLlmStatus()
 
   const canEdit = initial ? initial.permissions.includes('edit') : can('queries.create')

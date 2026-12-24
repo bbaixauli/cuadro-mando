@@ -16,7 +16,24 @@ que le haya dado la administración (ver [manual de administración](manual-admi
 - La sesión se cierra tras 2 horas sin actividad y, en cualquier caso, a las 12 horas.
 - Varios intentos fallidos seguidos bloquean la cuenta unos minutos.
 
+### Inicio
+
 ![Inicio](img/inicio.png)
+
+La página de inicio es un resumen para ti:
+
+- **Favoritos**: lo que has marcado con la estrella (ver [Favoritos](#favoritos)).
+- **Usados recientemente**: los últimos cuadros, consultas, tablas y datos combinados que has
+  abierto, ejecutado o descargado. Si aún no has usado nada, en su lugar salen los últimos cuadros
+  publicados que puedes ver.
+- **Consultas planificadas**: las que puedes editar, con su última ejecución (y el error, si
+  falló), la próxima y el resultado de sus envíos. Las que fallan, primero; arriba, cuántas han
+  tenido errores en los últimos 7 días. El nombre lleva a la pestaña *Planificación* de la
+  consulta. Si no puedes editar ninguna consulta planificada, este apartado no sale.
+- **Sistema**: solo si la administración te ha dado el permiso, el estado de la BBDD interna,
+  Redis, los workers y el planificador.
+
+Los botones de arriba crean una consulta o un cuadro de mando, si tienes permiso.
 
 El **menú lateral** muestra solo lo que puedes usar: *Cuadros de mando*, *Consultas*, *Tablas* y,
 si administras, *Administración*. En el menú de usuario están también *Mis exportaciones* y

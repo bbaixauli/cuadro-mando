@@ -427,8 +427,9 @@ test.beforeAll(async ({ baseURL }) => {
       data: { name: 'Informe semanal en Excel', scopes: ['read'], expires_in_days: 180 },
     }),
   )
-  // El cuadro, como favorito: la estrella de la cabecera sale marcada.
+  // Favoritos: la estrella de la cabecera del cuadro sale marcada y el inicio los muestra.
   expect((await api.put(`/api/v1/favorites/dashboard/${cuadro.id}`)).status()).toBe(204)
+  expect((await api.put(`/api/v1/favorites/table/${ventas.id}`)).status()).toBe(204)
   await api.dispose()
   datos = { ventas, cuadro: cuadro.id, consulta: consulta.id, combinado: combinado.id }
 })
@@ -446,9 +447,13 @@ test('acceso', async ({ browser }) => {
 })
 
 test('inicio y cuadros de mando', async ({ page }) => {
+  // Abrir el cuadro lo deja en «Usados recientemente».
+  await page.goto(`/cuadros/${datos.cuadro}`)
+  await expect(page.getByRole('figure', { name: 'Gráfico: Importe por provincia' })).toBeVisible()
   await page.goto('/')
-  await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeVisible()
-  await captura(page, 'inicio')
+  await expect(page.getByRole('region', { name: 'Usados recientemente' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Sistema' })).toBeVisible()
+  await captura(page, 'inicio', true)
 
   await page.goto(`/cuadros/${datos.cuadro}`)
   await expect(page.getByRole('figure', { name: 'Gráfico: Importe por provincia' })).toBeVisible()

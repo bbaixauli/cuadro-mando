@@ -8,8 +8,8 @@ cambia nada de la aplicación. La issue pide:
    favoritos, para lo que hace falta poder marcar favoritos.
 3. Para algunos roles, un resumen de las consultas planificadas ejecutadas.
 
-**Progreso**: decidido (ver [Decisiones](#decisiones)). Fase 1 (favoritos) hecha; fases 2 y 3
-pendientes.
+**Progreso**: decidido (ver [Decisiones](#decisiones)). Fases 1 (favoritos) y 2 (página de inicio)
+hechas; fase 3 pendiente.
 
 ## Estado actual
 

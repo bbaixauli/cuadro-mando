@@ -26,7 +26,7 @@ import {
 } from '@tabler/icons-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useCan } from '../../api/auth'
 import {
   type DashboardSummary,
@@ -49,7 +49,8 @@ export function DashboardsPage() {
   const can = useCan()
   const dashboards = useDashboards()
   const publish = usePublishDashboard()
-  const [creating, setCreating] = useState(false)
+  const [searchParams] = useSearchParams()
+  const [creating, setCreating] = useState(searchParams.has('nuevo'))
   const [assisting, setAssisting] = useState(false)
   const llm = useLlmStatus()
   const [duplicating, setDuplicating] = useState<DashboardSummary | null>(null)

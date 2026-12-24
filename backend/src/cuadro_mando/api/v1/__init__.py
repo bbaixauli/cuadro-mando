@@ -15,6 +15,7 @@ from cuadro_mando.api.v1 import (
     explorer,
     exports,
     favorites,
+    home,
     info,
     ldap,
     llm,
@@ -53,6 +54,7 @@ router.include_router(schedules.router)
 router.include_router(deliveries.router)
 router.include_router(tables.router)
 router.include_router(favorites.router)
+router.include_router(home.router)
 router.include_router(dashboards.router)
 router.include_router(llm.router)
 router.include_router(assistant.router)

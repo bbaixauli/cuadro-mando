@@ -93,6 +93,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   'appearance.manage',
   'settings.manage',
   'deliveries.manage',
+  'system.status',
 ]
 
 /**
@@ -112,6 +113,8 @@ export function sessionHandlers(
     '/api/v1/info': () =>
       jsonResponse({ name: 'cuadro-mando', version: '1.2.3', environment: 'test' }),
     'GET /api/v1/favorites': () => jsonResponse([]),
+    'GET /api/v1/me/home': () =>
+      jsonResponse({ favorites: [], recent: [], suggested: [], scheduled: null, status: null }),
     '/health/ready': () =>
       jsonResponse({
         status: 'ok',

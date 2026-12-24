@@ -1854,6 +1854,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Página de inicio
+         * @description Favoritos, usados recientemente (de la auditoría del usuario, 90 días), consultas planificadas que puede editar y, con `system.status`, el estado compacto del sistema (BBDD interna, Redis, workers y planificador).
+         */
+        get: operations["get_home_api_v1_me_home_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboards/schema": {
         parameters: {
             query?: never;
@@ -3583,6 +3603,17 @@ export interface components {
             parameters: string[];
             mail: components["schemas"]["MailInfo"];
         };
+        /** DeliveryCountsOut */
+        DeliveryCountsOut: {
+            /** Success */
+            success: number;
+            /** Failed */
+            failed: number;
+            /** Pending */
+            pending: number;
+            /** Skipped */
+            skipped: number;
+        };
         /** DeliveryIn */
         DeliveryIn: {
             /** Name */
@@ -4002,6 +4033,25 @@ export interface components {
                 [key: string]: components["schemas"]["CheckResult"];
             };
         };
+        /** HomeOut */
+        HomeOut: {
+            /** Favorites */
+            favorites: components["schemas"]["FavoriteOut"][];
+            /** Recent */
+            recent: components["schemas"]["RecentOut"][];
+            /**
+             * Suggested
+             * @description Si no hay usados recientemente: los cuadros publicados más recientes.
+             */
+            suggested: components["schemas"]["ObjectRef"][];
+            /** @description Consultas planificadas que puede editar; null si no tiene ninguna. */
+            scheduled: components["schemas"]["ScheduledOut"] | null;
+            /**
+             * Status
+             * @description Estado compacto del sistema; solo con el permiso `system.status`.
+             */
+            status: components["schemas"]["StatusCheckOut"][] | null;
+        };
         /** ImageData */
         ImageData: {
             /**
@@ -4068,6 +4118,20 @@ export interface components {
          * @enum {string}
          */
         JoinType: "inner" | "left";
+        /** LastRunOut */
+        LastRunOut: {
+            /** Status */
+            status: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Row Count */
+            row_count: number | null;
+            /** Error */
+            error: string | null;
+        };
         /**
          * LdapDraftTest
          * @description Valores sin guardar con los que probar, y opcionalmente un usuario.
@@ -4378,6 +4442,20 @@ export interface components {
          * @enum {string}
          */
         ObjectPermission: "view" | "edit" | "execute" | "download";
+        /** ObjectRef */
+        ObjectRef: {
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "dashboard" | "query" | "table" | "dataset";
+            /** Object Id */
+            object_id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+        };
         /**
          * ObjectType
          * @enum {string}
@@ -4548,7 +4626,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "users.manage" | "roles.manage" | "connections.manage" | "queries.create" | "dashboards.create" | "tables.manage" | "audit.view" | "appearance.manage" | "settings.manage" | "deliveries.manage";
+        Permission: "users.manage" | "roles.manage" | "connections.manage" | "queries.create" | "dashboards.create" | "tables.manage" | "audit.view" | "appearance.manage" | "settings.manage" | "deliveries.manage" | "system.status";
         /**
          * PolicyOut
          * @description Seguridad de datos que se aplica al usuario actual.
@@ -4771,6 +4849,25 @@ export interface components {
              * @default 8
              */
             cards: number;
+        };
+        /** RecentOut */
+        RecentOut: {
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "dashboard" | "query" | "table" | "dataset";
+            /** Object Id */
+            object_id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /**
+             * Used At
+             * Format: date-time
+             */
+            used_at: string;
         };
         /**
          * RestAuth
@@ -5142,6 +5239,35 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** ScheduledOut */
+        ScheduledOut: {
+            /** Total */
+            total: number;
+            /**
+             * Failed Recently
+             * @description Consultas con alguna ejecución planificada o entrega fallida en 7 días.
+             */
+            failed_recently: number;
+            /**
+             * Items
+             * @description Las que fallan primero y luego por próxima ejecución; como mucho 10.
+             */
+            items: components["schemas"]["ScheduledQueryOut"][];
+        };
+        /** ScheduledQueryOut */
+        ScheduledQueryOut: {
+            /** Query Id */
+            query_id: number;
+            /** Name */
+            name: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Next Run At */
+            next_run_at: string | null;
+            last_run: components["schemas"]["LastRunOut"] | null;
+            /** @description Entregas de la última ejecución planificada. */
+            deliveries: components["schemas"]["DeliveryCountsOut"] | null;
         };
         /** SchemaList */
         SchemaList: {
@@ -5620,6 +5746,21 @@ export interface components {
             line: number | null;
             /** Column */
             column: number | null;
+        };
+        /** StatusCheckOut */
+        StatusCheckOut: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "database" | "redis" | "workers" | "scheduler";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "warning" | "error";
+            /** Detail */
+            detail?: string | null;
         };
         /**
          * StepOut
@@ -15806,6 +15947,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_home_api_v1_me_home_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeOut"];
+                };
             };
             /** @description Bad Request */
             400: {

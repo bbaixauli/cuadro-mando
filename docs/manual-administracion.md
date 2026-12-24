@@ -78,6 +78,7 @@ Los permisos se dan a **roles** y los roles a usuarios. Hay dos clases de permis
 | Configurar la apariencia | Colores, logos, tipografía, pie y aviso de la pantalla de acceso |
 | Configurar la aplicación | Políticas de contraseñas y sesiones, LDAP, LLM, correo, límites, retenciones, planificador y auditoría, sin reiniciar. En la práctica es casi como ser superusuario: dalo solo a quien administra la aplicación |
 | Programar envíos | Enviar por correo o a una carpeta de red el resultado de las consultas planificadas que puede editar (ver [Envíos de resultados](#envíos-de-resultados)). Saca datos de la aplicación: dalo a pocos |
+| Ver el estado del sistema en el inicio | Una línea en la página de inicio con el estado de la BBDD interna, Redis, workers y planificador (ver [Página de inicio](#página-de-inicio)). El detalle, en *Estado del sistema*, sigue pidiendo *Gestionar conexiones* |
 
 **Sobre cada objeto** (consultas, datasets, tablas internas y cuadros de mando), desde el diálogo
 *Compartir* del propio objeto:
@@ -507,6 +508,22 @@ arranca o no se puede entrar, la misma comprobación está en la línea de coman
 cada modelo configurado, también con las funciones desactivadas. Con LiteLLM revisa además si la
 clave está bloqueada, caducada o sin presupuesto, y si `max_tokens` y el contexto del análisis
 caben en los límites de cada modelo.
+
+### Página de inicio
+
+Cada usuario ve en *Inicio* sus favoritos, lo que ha usado recientemente y las consultas
+planificadas que puede editar (ver el [manual de usuario](manual-usuario.md#inicio)). Para la
+administración:
+
+- **Estado compacto**: con el permiso *Ver el estado del sistema en el inicio*, una línea con la
+  BBDD interna, Redis, los workers y el planificador. Son comprobaciones ligeras (las de
+  `/health/ready` y los latidos de los procesos), sin probar conexiones ni destinos. Ningún rol lo
+  tiene al instalar: dalo a quien vigile la aplicación. El enlace a *Estado del sistema* solo sale a
+  quien tiene *Gestionar conexiones*.
+- **Planificador «Parado»**: no late, pero no hay consultas planificadas activas, así que no hace
+  falta. Con alguna activa sale *No disponible*.
+- **Usados recientemente** sale de la auditoría (90 días como mucho): si se conserva menos tiempo
+  (`CM_AUDIT__RETENTION_DAYS`), se ve menos historia.
 
 ## Apariencia
 

@@ -215,6 +215,15 @@ lista con `GET /api/v1/favorites`. Solo se puede marcar y solo se lista lo que e
 ahora (`visible_objects`, con las mismas reglas que los listados: un cuadro sin publicar, solo quien
 lo edita); si pierde el acceso, la marca se conserva. No se audita.
 
+**Página de inicio** (`cuadro_mando.home`): `GET /api/v1/me/home` devuelve en una llamada los
+favoritos, los **usados recientemente** (los 8 últimos objetos distintos de la auditoría del
+usuario en 90 días: `dashboard.view`, `query.run`, `query.preview` y `dataset.download`, que se
+atribuye a la consulta, la tabla o el dato combinado del dataset), las **sugerencias** (si no hay
+usados: los cuadros publicados más recientes), las **consultas planificadas que puede editar**
+(última ejecución planificada, próxima, entregas de esa ejecución y cuántas han fallado en 7 días;
+las que fallan, primero; 10 como mucho) y, con el permiso `system.status`, el **estado compacto**
+(las comprobaciones de `/health/ready` y los latidos de workers y planificador).
+
 ## Conexiones a fuentes de datos
 
 Con el permiso `connections.manage` se gestionan **servidores** (motor PostgreSQL, Oracle o
