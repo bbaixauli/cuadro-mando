@@ -44,7 +44,8 @@ A diciembre de 2026:
   combinados: cruces de consultas y tablas internas que DuckDB hace al consultar, con la seguridad
   de cada componente, y su pantalla de definición). #38 hecha (fuentes REST con autenticación,
   paginación, mapeo de JSON, CSV o Excel a tabla, proxy y CA por fuente, con su alta en
-  *Conexiones* y el editor de peticiones). #41 sin planificar.
+  *Conexiones* y el editor de peticiones). #41 en análisis: inicio de sesión único con OIDC como
+  alternativa a LDAP ([plan](plan-sso.md)).
 
 ## Fases y backlog
 
