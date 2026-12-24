@@ -2,25 +2,59 @@ import {
   Card,
   createTheme,
   type CSSVariablesResolver,
+  darken,
   defaultVariantColorsResolver,
+  DEFAULT_THEME,
+  lighten,
+  type MantineColorsTuple,
   type MantineTheme,
+  type MantineThemeOverride,
   Modal,
   Pagination,
   Paper,
   parseThemeColor,
+  rem,
   type VariantColorsResolver,
 } from '@mantine/core'
+import type { Appearance, Palette } from '../api/appearance'
+import { DEFAULT_APPEARANCE } from '../api/appearance'
 import i18n from '../i18n'
 import { readableOn, textOnFill } from './contrast'
 
+/**
+ * Tema de Mantine a partir de la apariencia configurada (#96, docs/plan-estilos.md).
+ *
+ * - El color principal (`brand`) se construye con la `marca` de cada modo en el tono que Mantine
+ *   usa para los rellenos (8 en claro, 4 en oscuro) y `marca-oscuro` en el siguiente (hover).
+ * - Los tokens del manual se aplican como variables CSS (`cssVariablesResolver`): texto, texto
+ *   secundario, enlaces, fondos, bordes, foco y colores de estado.
+ * - Todo texto sobre un relleno o sobre las variantes `light`/`outline` se calcula con la
+ *   fórmula de WCAG (`contrast.ts`), así cualquier color configurado cumple AA.
+ */
+
 const LIGHT_SHADE = 8
 const DARK_SHADE = 4
-const DARK_SURFACE = '#242424' // fondo de tarjetas y campos en oscuro (dark-7)
+
+function brandColors(appearance: Appearance): MantineColorsTuple {
+  const light = appearance.colors.light
+  const dark = appearance.colors.dark
+  return [
+    lighten(light.marca, 0.92),
+    lighten(light.marca, 0.82),
+    lighten(light.marca, 0.65),
+    lighten(light.marca, 0.45),
+    dark.marca,
+    dark['marca-oscuro'],
+    lighten(light.marca, 0.2),
+    lighten(light.marca, 0.1),
+    light.marca,
+    light['marca-oscuro'],
+  ]
+}
 
 /**
- * Mantine elige el texto de los rellenos (blanco o negro) una sola vez, con el tono claro, y
- * en oscuro deja texto blanco sobre tonos claros. Aquí el texto sale de una variable por color
- * y por modo (`--cm-color-<color>-contrast`).
+ * Mantine elige el texto de los rellenos (blanco o negro) una sola vez, con el tono claro, y en
+ * oscuro deja texto blanco sobre tonos claros. Aquí sale de una variable por color y por modo.
  */
 const variantColorResolver: VariantColorsResolver = (input) => {
   const result = defaultVariantColorsResolver(input)
@@ -34,90 +68,129 @@ const variantColorResolver: VariantColorsResolver = (input) => {
   return result
 }
 
-/**
- * Tema por defecto: los azules y grises de Mantine, ajustados para cumplir WCAG 2.1 AA
- * (docs/plan-estilos.md). El botón principal usa el tono 8 (blanco sobre #1971C2: 5,02:1) en
- * lugar del 6 (3,56:1), y `autoContrast` elige texto blanco o negro según el fondo.
- */
-export const theme = createTheme({
-  primaryColor: 'blue',
-  primaryShade: { light: LIGHT_SHADE, dark: DARK_SHADE },
-  variantColorResolver,
-  autoContrast: true,
-  // Con luminancia ≤ 0,18 el blanco da ≥ 4,5:1 y por encima el negro también: así cualquier
-  // color de relleno (insignias, botones) tiene un texto que cumple AA. Mantine usa 0,3.
-  luminanceThreshold: 0.18,
-  respectReducedMotion: true,
-  // 4 px en controles y 8 px en tarjetas y diálogos.
-  defaultRadius: 'sm',
-  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-  fontFamilyMonospace: 'ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace',
-  headings: {
-    sizes: {
-      h1: { fontSize: '1.75rem', lineHeight: '1.25' },
-      h2: { fontSize: '1.375rem', lineHeight: '1.3' },
-      h3: { fontSize: '1.125rem', lineHeight: '1.35' },
-      h4: { fontSize: '1rem', lineHeight: '1.4' },
-      h5: { fontSize: '0.875rem', lineHeight: '1.45' },
+export function buildTheme(appearance: Appearance = DEFAULT_APPEARANCE): MantineThemeOverride {
+  return createTheme({
+    colors: { brand: brandColors(appearance) },
+    primaryColor: 'brand',
+    primaryShade: { light: LIGHT_SHADE, dark: DARK_SHADE },
+    variantColorResolver,
+    autoContrast: true,
+    // Con luminancia ≤ 0,18 el blanco da ≥ 4,5:1 y por encima el negro también. Mantine usa 0,3.
+    luminanceThreshold: 0.18,
+    respectReducedMotion: true,
+    // Controles (sm) y tarjetas y diálogos (md).
+    defaultRadius: 'sm',
+    radius: {
+      ...DEFAULT_THEME.radius,
+      sm: rem(appearance.radius.controls),
+      md: rem(appearance.radius.cards),
     },
-  },
-  components: {
-    Card: Card.extend({ defaultProps: { radius: 'md' } }),
-    Paper: Paper.extend({ defaultProps: { radius: 'md' } }),
-    Modal: Modal.extend({ defaultProps: { radius: 'md' } }),
-    // Los botones de anterior, siguiente, primera y última solo llevan un icono.
-    Pagination: Pagination.extend({
-      defaultProps: {
-        getControlProps: (control: 'first' | 'previous' | 'next' | 'last') => ({
-          'aria-label': i18n.t(`pagination.${control}`),
-        }),
+    fontFamily: appearance.font_family,
+    fontFamilyMonospace: appearance.font_family_mono,
+    headings: {
+      fontFamily: appearance.font_family,
+      sizes: {
+        h1: { fontSize: '1.75rem', lineHeight: '1.25' },
+        h2: { fontSize: '1.375rem', lineHeight: '1.3' },
+        h3: { fontSize: '1.125rem', lineHeight: '1.35' },
+        h4: { fontSize: '1rem', lineHeight: '1.4' },
+        h5: { fontSize: '0.875rem', lineHeight: '1.45' },
       },
-    }),
-  },
-})
+    },
+    components: {
+      Card: Card.extend({ defaultProps: { radius: 'md' } }),
+      Paper: Paper.extend({ defaultProps: { radius: 'md' } }),
+      Modal: Modal.extend({ defaultProps: { radius: 'md' } }),
+      // Los botones de anterior, siguiente, primera y última solo llevan un icono.
+      Pagination: Pagination.extend({
+        defaultProps: {
+          getControlProps: (control: 'first' | 'previous' | 'next' | 'last') => ({
+            'aria-label': i18n.t(`pagination.${control}`),
+          }),
+        },
+      }),
+    },
+  })
+}
 
-/**
- * Colores de la paleta que Mantine deja por debajo de 4,5:1 en claro (el texto de las variantes
- * `light` y `outline` y el de `c="red"`…) y el texto de cada relleno, calculados con la fórmula
- * de WCAG para cualquier color del tema.
- */
-function paletteVariables(
+/** El tema por defecto (pruebas y arranque). */
+export const theme = buildTheme()
+
+/** Colores de Mantine que hacen de colores de estado del manual. */
+const STATUS: [string, keyof Palette][] = [
+  ['red', 'error'],
+  ['green', 'exito'],
+  ['teal', 'exito'],
+  ['yellow', 'aviso'],
+  ['orange', 'aviso'],
+  ['blue', 'info'],
+  ['cyan', 'info'],
+]
+
+function schemeVariables(
   mantineTheme: MantineTheme,
+  appearance: Appearance,
   scheme: 'light' | 'dark',
 ): Record<string, string> {
+  const p = appearance.colors[scheme]
   const variables: Record<string, string> = {}
+
+  // Texto de rellenos y de las variantes light/outline de toda la paleta, con contraste AA.
   for (const [name, shades] of Object.entries(mantineTheme.colors)) {
     if (scheme === 'light') {
       const fill = shades[LIGHT_SHADE]
       variables[`--cm-color-${name}-contrast`] = textOnFill(fill)
       variables[`--mantine-color-${name}-light-color`] = readableOn(shades[9], shades[1])
-      variables[`--mantine-color-${name}-text`] = readableOn(fill, '#ffffff')
-      variables[`--mantine-color-${name}-outline`] = readableOn(fill, '#ffffff')
+      variables[`--mantine-color-${name}-text`] = readableOn(fill, p.fondo)
+      variables[`--mantine-color-${name}-outline`] = readableOn(fill, p.fondo)
     } else {
       variables[`--cm-color-${name}-contrast`] = textOnFill(shades[DARK_SHADE])
-      variables[`--mantine-color-${name}-text`] = readableOn(shades[DARK_SHADE], DARK_SURFACE)
+      variables[`--mantine-color-${name}-text`] = readableOn(shades[DARK_SHADE], p.fondo)
     }
   }
-  return variables
+
+  // Colores de estado del manual (avisos, insignias, texto de color, botón de borrar).
+  for (const [name, token] of STATUS) {
+    const shades = mantineTheme.colors[name]!
+    const color = p[token]
+    variables[`--mantine-color-${name}-text`] = readableOn(color, p.fondo)
+    variables[`--mantine-color-${name}-light-color`] =
+      scheme === 'light' ? readableOn(color, shades[1]) : readableOn(color, darken(shades[9], 0.5))
+    if (scheme === 'light')
+      variables[`--mantine-color-${name}-outline`] = readableOn(color, p.fondo)
+  }
+  variables['--mantine-color-red-filled'] = p.error
+  variables['--mantine-color-red-filled-hover'] =
+    scheme === 'light' ? darken(p.error, 0.1) : lighten(p.error, 0.1)
+  variables['--cm-color-red-contrast'] = textOnFill(p.error)
+
+  const brandHeader = appearance.header === 'brand'
+  return {
+    ...variables,
+    '--mantine-color-body': p.fondo,
+    '--mantine-color-text': p.texto,
+    '--mantine-color-dimmed': p['texto-secundario'],
+    '--mantine-color-anchor': p.enlace,
+    '--mantine-color-error': p.error,
+    '--cm-color-border-control': p['borde-control'],
+    '--cm-color-focus': p.foco,
+    '--cm-color-brand': p.marca,
+    '--cm-color-brand-soft': p['marca-suave'],
+    '--cm-color-surface-alt': p['fondo-alt'],
+    // Cabecera de color: siempre la marca clara (el manual no prevé otra) con su texto.
+    '--cm-header-bg': brandHeader ? appearance.colors.light.marca : p.fondo,
+    '--cm-header-text': brandHeader ? textOnFill(appearance.colors.light.marca) : p.texto,
+  }
 }
 
-/** Tokens que Mantine no expone en el tema (colores de texto secundario, bordes y foco). */
-export const cssVariablesResolver: CSSVariablesResolver = (mantineTheme) => ({
-  variables: {},
-  light: {
-    ...paletteVariables(mantineTheme, 'light'),
-    '--mantine-color-dimmed': '#5c636a', // 6,09:1 sobre blanco (gray-6 da 3,32:1)
-    '--mantine-color-error': 'var(--mantine-color-red-9)', // 5,46:1 (red-6 da 3,28:1)
-    '--cm-color-border-control': '#868e96', // 3,32:1 (gray-4 da 1,49:1)
-    '--cm-color-focus': '#005fcc',
-    '--cm-color-brand-soft': 'var(--mantine-color-blue-0)',
-  },
-  dark: {
-    ...paletteVariables(mantineTheme, 'dark'),
-    '--mantine-color-dimmed': '#a6a7ab', // 6,46:1 sobre #242424 (dark-2 da 4,04:1)
-    '--mantine-color-error': 'var(--mantine-color-red-4)', // 6,7:1 (red-8 da 3,43:1)
-    '--cm-color-border-control': '#6b7078', // 3,11:1 sobre #242424
-    '--cm-color-focus': '#74c0fc',
-    '--cm-color-brand-soft': 'rgba(77, 171, 247, 0.15)',
-  },
-})
+export function buildCssVariablesResolver(
+  appearance: Appearance = DEFAULT_APPEARANCE,
+): CSSVariablesResolver {
+  return (mantineTheme) => ({
+    variables: {},
+    light: schemeVariables(mantineTheme, appearance, 'light'),
+    dark: schemeVariables(mantineTheme, appearance, 'dark'),
+  })
+}
+
+export const cssVariablesResolver = buildCssVariablesResolver()

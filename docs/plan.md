@@ -28,9 +28,10 @@ A diciembre de 2026:
   por SID (#90), diagnóstico de integraciones externas (#92), ejecución con parámetros desde la
   cabecera de la consulta (#95), documentación (#87) y volumen de datasets del planificador
   (#105).
-- **Abiertas**: estilos configurables (#96, en curso: [plan](plan-estilos.md); hechas la
-  revisión de estilos con axe-core en E2E y la configuración en el servidor; falta su pantalla), cambios en la administración (#98) y nuevos
-  mecanismos de exportación (#100).
+- **Abiertas**: cambios en la administración (#98) y nuevos mecanismos de exportación (#100).
+- **#96 hecha**: estilos configurables ([plan](plan-estilos.md)): revisión de estilos frente al
+  manual con axe-core en E2E, apariencia en el servidor y su pantalla en *Administración →
+  Apariencia*.
 - **Futuro**: #39 hecha (versiones de las consultas con diferencias y restauración, retención
   Abuelo‑Padre‑Hijo de los resultados y consulta de resultados anteriores). #40 hecha (datasets
   combinados: cruces de consultas y tablas internas que DuckDB hace al consultar, con la seguridad

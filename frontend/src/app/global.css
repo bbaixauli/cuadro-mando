@@ -60,6 +60,29 @@ button:focus-visible,
   box-shadow: inset 4px 0 0 var(--mantine-primary-color-filled);
 }
 
+/* Cabecera: clara o con el color de marca (texto calculado para 4,5:1). */
+.cm-header {
+  background: var(--cm-header-bg);
+  color: var(--cm-header-text);
+}
+.cm-header[data-brand] {
+  border-bottom: 0;
+}
+.cm-header[data-brand] .mantine-Burger-burger {
+  --burger-color: var(--cm-header-text);
+}
+
+.cm-logo {
+  display: block;
+  height: 2.5rem;
+  width: auto;
+}
+
+/* Cabecera de tabla en el fondo alternativo. */
+.mantine-Table-thead {
+  background: var(--cm-color-surface-alt);
+}
+
 .cm-footer {
   border-top: 1px solid var(--mantine-color-default-border);
 }
@@ -74,4 +97,19 @@ table {
   :focus-visible {
     outline: 2px solid Highlight !important;
   }
+}
+
+/* Vista previa de las imágenes en Administración → Apariencia. */
+.cm-image-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 4rem;
+  padding: 0.5rem;
+  border: 1px solid var(--cm-color-border-control);
+  border-radius: var(--mantine-radius-sm);
+}
+.cm-image-preview img {
+  max-height: 100%;
+  max-width: 100%;
 }

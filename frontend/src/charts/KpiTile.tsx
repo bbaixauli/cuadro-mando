@@ -2,7 +2,7 @@ import { Group, Stack, Text } from '@mantine/core'
 import { IconArrowDownRight, IconArrowRight, IconArrowUpRight } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { formatChange, formatValue, relativeChange } from './format'
-import { CATEGORICAL, CHROME, type Scheme } from './palette'
+import { CATEGORICAL, chromeFor, type Scheme } from './palette'
 import type { Kpi } from './shape'
 
 export interface KpiOptions {
@@ -24,7 +24,7 @@ export function KpiTile({
   options?: KpiOptions
 }) {
   const { t } = useTranslation()
-  const chrome = CHROME[scheme]
+  const chrome = chromeFor(scheme)
   const { valueColumn } = data
   const change = relativeChange(data.value, data.previous)
   const upIsGood = options.upIsGood ?? true
@@ -78,7 +78,7 @@ const PAD = 5
 
 /** Línea de tendencia mínima (decorativa: el valor y la variación ya están en texto). */
 export function Sparkline({ values, scheme }: { values: (number | null)[]; scheme: Scheme }) {
-  const chrome = CHROME[scheme]
+  const chrome = chromeFor(scheme)
   const present = values.filter((v): v is number => v !== null)
   if (present.length < 2) return null
   const min = Math.min(...present)

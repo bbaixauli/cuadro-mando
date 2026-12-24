@@ -1,30 +1,18 @@
-import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
-import { ADMIN_STATE, ANONYMOUS, adminApi, createStackConnection, unique } from './support'
+import { expect, test } from '@playwright/test'
+import {
+  ADMIN_STATE,
+  ANONYMOUS,
+  adminApi,
+  createStackConnection,
+  expectAccessible,
+  unique,
+} from './support'
 
 /**
  * Accesibilidad automática (manual de estilos 5.4 y 8.6): axe-core con las reglas de WCAG 2.1 A
  * y AA en las pantallas principales, en modo claro y oscuro. Falla con incidencias graves
  * («serious») o críticas («critical»).
  */
-
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
-
-async function expectAccessible(page: Page, screen: string) {
-  // Tras pintar: animaciones de Mantine y cargas de datos.
-  await page.waitForLoadState('networkidle')
-  await page.waitForTimeout(300)
-  const result = await new AxeBuilder({ page }).withTags(WCAG).analyze()
-  const graves = result.violations
-    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .map((v) => ({
-      regla: v.id,
-      impacto: v.impact,
-      descripcion: v.help,
-      nodos: v.nodes.slice(0, 5).map((n) => `${n.html.slice(0, 160)} → ${n.failureSummary}`),
-    }))
-  expect(graves, `${screen}: ${JSON.stringify(graves, null, 2)}`).toEqual([])
-}
 
 const PANTALLAS: [string, string, RegExp | string][] = [
   ['/', 'inicio', 'Inicio'],
@@ -39,6 +27,7 @@ const PANTALLAS: [string, string, RegExp | string][] = [
   ['/admin/conexiones', 'conexiones', 'Conexiones'],
   ['/admin/auditoria', 'auditoría', /Auditoría/],
   ['/admin/estado', 'estado', /Estado del sistema/],
+  ['/admin/apariencia', 'apariencia', 'Apariencia'],
 ]
 
 for (const scheme of ['light', 'dark'] as const) {

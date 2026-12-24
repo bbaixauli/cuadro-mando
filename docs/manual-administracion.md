@@ -1,12 +1,13 @@
 # Manual de administración
 
 Para quien gestiona la aplicación desde dentro: usuarios, roles y permisos, conexiones a las
-fuentes de datos, seguridad de los datos, ejecuciones, tokens y auditoría. La instalación y la
+fuentes de datos, seguridad de los datos, ejecuciones, tokens, auditoría y apariencia. La instalación y la
 configuración del servidor están en el [manual de despliegue](manual-despliegue.md) y en la
 [referencia de configuración](configuracion.md).
 
 Las opciones de administración aparecen en el menú lateral, en *Administración*, según los permisos
-de cada uno: *Usuarios*, *Roles*, *Conexiones*, *Auditoría* y *Estado del sistema*.
+de cada uno: *Usuarios*, *Roles*, *Conexiones*, *Auditoría*, *Estado del sistema* y
+*Apariencia*.
 
 ## Primeros pasos
 
@@ -416,3 +417,38 @@ arranca o no se puede entrar, la misma comprobación está en la línea de coman
 
 **Probar LLM** (en *Conexiones*) revisa la configuración del LLM, la red, la clave y que responde
 cada modelo configurado, también con las funciones desactivadas.
+
+## Apariencia
+
+*Administración → Apariencia* (permiso *Configurar la apariencia*) cambia la identidad de la
+aplicación para todos los usuarios: nombre, organización, logotipos, colores, tipografía, cabecera,
+pie y un aviso en la pantalla de acceso. La vista previa de la derecha muestra el resultado antes de
+guardar.
+
+![Apariencia](img/apariencia.png)
+
+| Grupo | Qué se configura |
+| --- | --- |
+| Identidad | Nombre (cabecera, pie y título de las pestañas), subtítulo, organización (texto alternativo del logo y título de las pestañas), logotipo para fondo claro, logotipo para fondo de color (cabecera de color y modo oscuro) e icono de la pestaña |
+| Colores | 14 colores para el modo claro y otros 14 para el oscuro: marca, enlace, texto, fondos, foco y colores de estado |
+| Tipografía | Pila de fuentes CSS (solo fuentes instaladas en los equipos, terminada en una genérica) y la de ancho fijo |
+| Forma y cabecera | Cabecera clara o de color de marca; claro y oscuro (lo elige cada usuario) o solo claro; redondeo de controles y tarjetas |
+| Pie y avisos | Unidad responsable, enlace a la declaración de accesibilidad, texto y enlace de soporte; aviso bajo el botón de entrar |
+
+**Contraste.** Cada color muestra su contraste con el fondo que le corresponde, y la pantalla lista
+los pares que no llegan al mínimo de WCAG 2.1 AA (4,5:1 para texto, 3:1 para bordes, foco y
+marca). El servidor hace la misma comprobación y no guarda una configuración que no cumpla. El texto
+de los botones (blanco o negro) se elige solo según el color de marca.
+
+**Imágenes.** SVG, PNG o WebP de hasta 256 KB (el icono, SVG o PNG). Se guardan al subirlas, sin
+pulsar *Guardar*. Los SVG con scripts, enlaces externos o manejadores de eventos se rechazan: sube
+el SVG oficial tal cual, sin redibujarlo. Sobre la cabecera de color y en modo oscuro solo se
+muestra el logotipo para fondo de color: si no se ha subido, no se pone ninguno.
+
+**Exportar e importar.** *Exportar* descarga un JSON con la configuración y las imágenes, para
+copiarla a otra instalación con *Importar*. También se puede importar solo la configuración, sin la
+clave `images` (las imágenes no se tocan). *Restaurar valores por defecto* recupera la apariencia
+genérica y conserva las imágenes. Todos los cambios quedan en la auditoría.
+
+Los valores del Ayuntamiento de Valladolid, con su JSON listo para importar, están en el
+[plan de estilos](plan-estilos.md#valores-para-el-ayuntamiento-de-valladolid).

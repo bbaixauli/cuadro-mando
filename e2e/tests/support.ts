@@ -1,4 +1,10 @@
-import { request as playwrightRequest, type APIRequestContext } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import {
+  expect,
+  request as playwrightRequest,
+  type APIRequestContext,
+  type Page,
+} from '@playwright/test'
 
 /** Sesión del administrador guardada por el proyecto `setup`. */
 export const ADMIN_STATE = '.auth/admin.json'
@@ -51,4 +57,23 @@ export async function createStackConnection(
   })
   if (created.status() !== 201) throw new Error(await created.text())
   return { id: (await created.json()).id, name }
+}
+
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+
+/** axe-core con WCAG 2.1 A y AA: falla con incidencias graves o críticas. */
+export async function expectAccessible(page: Page, screen: string) {
+  // Tras pintar: animaciones de Mantine y cargas de datos.
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(300)
+  const result = await new AxeBuilder({ page }).withTags(WCAG).analyze()
+  const graves = result.violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => ({
+      regla: v.id,
+      impacto: v.impact,
+      descripcion: v.help,
+      nodos: v.nodes.slice(0, 5).map((n) => `${n.html.slice(0, 160)} → ${n.failureSummary}`),
+    }))
+  expect(graves, `${screen}: ${JSON.stringify(graves, null, 2)}`).toEqual([])
 }

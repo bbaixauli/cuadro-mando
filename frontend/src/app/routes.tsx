@@ -6,6 +6,7 @@ import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { TokensPage } from '../pages/TokensPage'
 import { ExportsPage } from '../pages/exports/ExportsPage'
+import { AppearancePage } from '../pages/admin/AppearancePage'
 import { AuditPage } from '../pages/admin/AuditPage'
 import { SystemStatusPage } from '../pages/admin/SystemStatusPage'
 import { ConnectionsPage } from '../pages/admin/ConnectionsPage'
@@ -108,6 +109,14 @@ export const routes: RouteObject[] = [
         element: (
           <RequireAuth permission="connections.manage">
             <SystemStatusPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'admin/apariencia',
+        element: (
+          <RequireAuth permission="appearance.manage">
+            <AppearancePage />
           </RequireAuth>
         ),
       },
