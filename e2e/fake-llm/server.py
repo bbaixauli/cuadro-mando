@@ -111,6 +111,12 @@ def _content(use_case: str, body: dict[str, Any]) -> str:
     return "OK"
 
 
+_MODELS = {
+    "e2e": {"max_input_tokens": 128_000, "max_output_tokens": 8_192},
+    "e2e-grande": {"max_input_tokens": 1_000_000, "max_output_tokens": 32_000},
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 (firma de la clase base)
         pass
@@ -136,7 +142,14 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path == "/rest/ventas":
             self._ventas()
         elif self.path.rstrip("/") == "/v1/models":
-            self._send(200, {"object": "list", "data": [{"id": "e2e", "object": "model"}]})
+            data = [{"id": m, "object": "model"} for m in _MODELS]
+            self._send(200, {"object": "list", "data": data})
+        elif self.path.rstrip("/") == "/model/info":
+            # Como LiteLLM: límites de cada modelo, para el selector de la configuración.
+            self._send(
+                200,
+                {"data": [{"model_name": m, "model_info": info} for m, info in _MODELS.items()]},
+            )
         else:
             self._send(200, {"status": "ok"})
 

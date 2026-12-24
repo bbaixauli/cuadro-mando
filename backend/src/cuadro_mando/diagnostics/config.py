@@ -14,6 +14,7 @@ from enum import StrEnum
 import structlog
 
 from cuadro_mando.config import Environment, Settings
+from cuadro_mando.crypto import SecretBox
 from cuadro_mando.diagnostics import Done, StepFailed
 from cuadro_mando.diagnostics.ldap import check_config as check_ldap
 from cuadro_mando.diagnostics.llm import check_config as check_llm
@@ -37,7 +38,11 @@ class ConfigIssue:
 
 
 def config_issues(
-    settings: Settings, *, env: Settings | None = None, stored: Stored | None = None
+    settings: Settings,
+    *,
+    env: Settings | None = None,
+    stored: Stored | None = None,
+    box: SecretBox | None = None,
 ) -> list[ConfigIssue]:
     """Problemas de ``settings`` (la configuración efectiva).
 
@@ -51,7 +56,7 @@ def config_issues(
             f"{ignored.variable} está en el entorno, pero manda el valor de la administración.",
             "Cámbialo en Administración → Configuración y quita la variable del entorno.",
         )
-        for ignored in ignored_env(env or settings, stored or {})
+        for ignored in ignored_env(env or settings, stored or {}, box)
     ]
     integrations: list[tuple[str, bool, Callable[[], Done]]] = [
         ("ldap", settings.ldap.enabled, lambda: check_ldap(settings.ldap)),
@@ -100,10 +105,14 @@ def config_issues(
 
 
 def log_config_issues(
-    settings: Settings, *, env: Settings | None = None, stored: Stored | None = None
+    settings: Settings,
+    *,
+    env: Settings | None = None,
+    stored: Stored | None = None,
+    box: SecretBox | None = None,
 ) -> list[ConfigIssue]:
     """Registra cada problema de configuración (al arrancar) y los devuelve."""
-    issues = config_issues(settings, env=env, stored=stored)
+    issues = config_issues(settings, env=env, stored=stored, box=box)
     for issue in issues:
         emit = log.error if issue.level == Level.ERROR else log.warning
         emit("configuracion_revisable", area=issue.area, aviso=issue.message, pista=issue.hint)

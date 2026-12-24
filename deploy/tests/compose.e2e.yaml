@@ -10,6 +10,12 @@ x-e2e-env: &e2e-env
   NO_PROXY: ${NO_PROXY:-localhost},127.0.0.1,localhost,postgres,redis,oracle,ldap,api,frontend,fake-llm
 
 services:
+  # Todos los procesos del backend con el mismo entorno, como con el .env (migrate copia la
+  # configuración editable a la BBDD la primera vez).
+  migrate:
+    environment: *e2e-env
+  scheduler:
+    environment: *e2e-env
   api:
     environment: *e2e-env
     depends_on:

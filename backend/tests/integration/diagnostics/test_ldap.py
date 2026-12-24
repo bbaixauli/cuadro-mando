@@ -57,7 +57,9 @@ def test_todo_correcto_con_usuario_contrasena_y_grupos(ldap_server: LdapParams) 
         "ldap",
         "service",
         "user_base",
+        "users",
         "group_base",
+        "group_filter",
         "user",
         "password",
         "groups",
@@ -233,4 +235,50 @@ def test_configuracion_sin_servidores() -> None:
         "config": StepStatus.FAILED,
         "service": StepStatus.SKIPPED,
         "user_base": StepStatus.SKIPPED,
+        "users": StepStatus.SKIPPED,
     }
+
+
+def test_sin_usuario_revisa_filtros_atributos_y_grupos_configurados(
+    ldap_server: LdapParams,
+) -> None:
+    result = diagnose_ldap(
+        _settings(ldap_server, extra_attributes=["employeeNumber"]),
+        role_groups={"comerciales": ["Ventas"], "no-existe": ["Fantasma"]},
+    )
+
+    assert result.diagnosis.ok
+    status, message, hint, _ = _step(result, "users")
+    assert status == StepStatus.WARNING  # nadie tiene employeeNumber
+    assert "uid=" in message
+    assert hint is not None
+    assert "employeeNumber" in hint
+    assert _status(result)["group_filter"] == StepStatus.OK
+    status, message, hint, _ = _step(result, "known_groups")
+    assert status == StepStatus.WARNING
+    assert message == "Existen 1 de 2."
+    assert hint is not None
+    assert "«no-existe» (rol «Fantasma»)" in hint
+
+
+def test_grupo_requerido_que_no_existe(ldap_server: LdapParams) -> None:
+    result = diagnose_ldap(_settings(ldap_server, required_group="no-existe"))
+
+    status, _, _, code = _step(result, "known_groups")
+    assert status == StepStatus.FAILED
+    assert code == "LDAP-grupo"
+
+
+def test_grupo_requerido_por_dn(ldap_server: LdapParams) -> None:
+    dn = f"cn=comerciales,ou=grupos,{ldap_server.base_dn}"
+    result = diagnose_ldap(_settings(ldap_server, required_group=dn))
+
+    assert _status(result)["known_groups"] == StepStatus.OK
+
+
+def test_filtro_de_usuarios_no_valido(ldap_server: LdapParams) -> None:
+    result = diagnose_ldap(_settings(ldap_server, user_search_filter="(uid={username}"))
+
+    status, _, _, code = _step(result, "users")
+    assert status == StepStatus.FAILED
+    assert code == "LDAP-filtro"

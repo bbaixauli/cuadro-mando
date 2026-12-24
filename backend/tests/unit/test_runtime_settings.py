@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
 from sqlalchemy.orm import Session
 
 from cuadro_mando import runtime_settings as rs
-from cuadro_mando.config import Settings
+from cuadro_mando.config import LlmSettings, SecretsSettings, Settings, check_pem, tls_context
+from cuadro_mando.crypto import SecretBox, generate_key
 from cuadro_mando.diagnostics.config import Level, config_issues
 from cuadro_mando.jobs.scheduler import Scheduler
 from cuadro_mando.jobs.tasks import Jobs
+from tests.support.tls import create_server_cert
 from tests.unit.api.conftest import make_settings
 
 
@@ -184,3 +187,71 @@ def test_el_planificador_vuelve_a_planificar_la_purga_al_cambiar_la_configuracio
     finally:
         assert scheduler._scheduler is not None
         scheduler._scheduler.shutdown(wait=False)
+
+
+# --- Secretos (#98, LDAP y LLM) ---------------------------------------------------------
+
+
+def _box(key: str | None = None) -> SecretBox:
+    return SecretBox.from_settings(
+        SecretsSettings.model_validate({"master_key": key or generate_key()})
+    )
+
+
+def _ca_pem(tmp_path: Path) -> str:
+    return create_server_cert(tmp_path, ["localhost"]).ca_file.read_text(encoding="utf-8")
+
+
+def test_los_secretos_de_la_fila_van_cifrados_y_no_se_muestran() -> None:
+    env = make_settings(llm={"base_url": "http://llm", "api_key": "sk-entorno"})
+    box = _box()
+    token = box.encrypt("sk-fila", rs.purpose("llm", "api_key"))
+
+    llm = rs.build_group(env, "llm", {"api_key": token, "base_url": "http://otro"}, box)
+
+    assert isinstance(llm, LlmSettings)
+    assert llm.api_key is not None
+    assert llm.api_key.get_secret_value() == "sk-fila"
+    shown = rs.public_values(llm, "llm", rs.EDITABLE["llm"])
+    assert shown["api_key"] is True
+    assert "sk-fila" not in str(shown)
+    # Con la clave de otro propósito no se descifra: el grupo se queda como en el entorno.
+    wrong = box.encrypt("sk-fila", rs.purpose("ldap", "bind_password"))
+    settings = rs.effective(env, {"llm": {"api_key": wrong}}, box)
+    assert settings.llm.base_url == "http://llm"
+    assert rs.is_secret("ldap", "bind_password")
+    assert not rs.is_secret("ldap", "bind_dn")
+
+
+def test_sin_clave_maestra_no_se_leen_los_secretos_guardados() -> None:
+    env = make_settings()
+    token = _box().encrypt("sk", rs.purpose("llm", "api_key"))
+
+    with pytest.raises(rs.InvalidSettingsError):
+        rs.build_group(env, "llm", {"api_key": token})
+
+
+def test_la_ca_en_pem_se_valida(tmp_path: Path) -> None:
+    pem = _ca_pem(tmp_path)
+
+    assert check_pem(f"  {pem}  ") == pem.strip() + "\n"
+    assert check_pem("") is None
+    with pytest.raises(ValueError, match="PEM"):
+        check_pem("no es un certificado")
+    with pytest.raises(rs.InvalidSettingsError) as exc:
+        rs.build_group(make_settings(), "ldap", {"ca_pem": "-----BEGIN CERTIFICATE-----\nxx"})
+    assert exc.value.problems[0]["field"] == "ca_pem"
+    context = tls_context(None, pem, verify=True)
+    assert context.get_ca_certs()
+
+
+def test_el_aviso_de_variables_ignoradas_no_muestra_secretos() -> None:
+    env = make_settings(llm={"base_url": "http://llm", "api_key": "sk-entorno"})
+    box = _box()
+    stored = {"llm": {"api_key": box.encrypt("sk-otra", rs.purpose("llm", "api_key"))}}
+
+    ignored = rs.ignored_env(env, stored, box)
+
+    variables = {i.variable for i in ignored}
+    assert {"CM_LLM__API_KEY", "CM_LLM__BASE_URL"} <= variables
+    assert "sk-" not in repr(ignored)

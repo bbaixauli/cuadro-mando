@@ -87,6 +87,8 @@ def ssl_context(settings: LlmSettings) -> ssl.SSLContext | bool:
     context = ssl.create_default_context()
     if settings.ca_file:
         context.load_verify_locations(cafile=str(settings.ca_file))
+    if settings.ca_pem:
+        context.load_verify_locations(cadata=settings.ca_pem)
     return context
 
 
@@ -173,11 +175,10 @@ class LlmClient:
             )
         return _reply(response, model, duration_ms)
 
-    def models(self) -> list[str]:
-        """Modelos que la clave puede usar (``GET /v1/models``); lanza :class:`LlmError`."""
+    def _get(self, path: str) -> httpx2.Response:
         try:
             with self._client() as client:
-                response = client.get("/v1/models")
+                response = client.get(path)
         except httpx2.TimeoutException as exc:
             raise LlmTimeoutError("El LLM no ha respondido a tiempo.") from exc
         except httpx2.HTTPError as exc:
@@ -187,6 +188,11 @@ class LlmClient:
                 f"El LLM ha rechazado la petición ({response.status_code}).",
                 detail={"status": response.status_code, "error": _error_text(response)},
             )
+        return response
+
+    def models(self) -> list[str]:
+        """Modelos que la clave puede usar (``GET /v1/models``); lanza :class:`LlmError`."""
+        response = self._get("/v1/models")
         try:
             data = response.json()["data"]
             return [str(item["id"]) for item in data]
@@ -199,6 +205,75 @@ class LlmClient:
                     "error": response.text[:_ERROR_TEXT_MAX],
                 },
             ) from exc
+
+    def _optional(self, path: str) -> Any:
+        """JSON de un endpoint propio de LiteLLM; ``None`` si no lo hay o no responde."""
+        try:
+            return self._get(path).json()
+        except (LlmError, ValueError):
+            return None
+
+    def model_info(self) -> dict[str, ModelInfo] | None:
+        """Límites de cada modelo (``GET /model/info`` de LiteLLM); ``None`` si no lo hay."""
+        payload = self._optional("/model/info")
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, list):
+            return None
+        found: dict[str, ModelInfo] = {}
+        for item in data:
+            if not isinstance(item, dict) or not item.get("model_name"):
+                continue
+            raw = item.get("model_info")
+            info: dict[str, Any] = raw if isinstance(raw, dict) else {}
+            name = str(item["model_name"])
+            output = _int(info.get("max_output_tokens")) or _int(info.get("max_tokens"))
+            found.setdefault(
+                name,
+                ModelInfo(
+                    name,
+                    max_input_tokens=_int(info.get("max_input_tokens")),
+                    max_output_tokens=output,
+                ),
+            )
+        return found or None
+
+    def key_info(self) -> KeyInfo | None:
+        """Datos de la clave virtual (``GET /key/info`` de LiteLLM); ``None`` si no lo hay."""
+        payload = self._optional("/key/info")
+        info = payload.get("info") if isinstance(payload, dict) else None
+        if not isinstance(info, dict):
+            return None
+        models = info.get("models")
+        return KeyInfo(
+            models=[str(m) for m in models] if isinstance(models, list) else [],
+            spend=_number(info.get("spend")),
+            max_budget=_number(info.get("max_budget")),
+            expires=str(info["expires"]) if info.get("expires") else None,
+            blocked=bool(info.get("blocked")),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ModelInfo:
+    name: str
+    max_input_tokens: int | None = None
+    max_output_tokens: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class KeyInfo:
+    models: list[str]
+    """Modelos permitidos (vacía: todos)."""
+    spend: float | None
+    max_budget: float | None
+    expires: str | None
+    blocked: bool
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
 
 
 def _error_text(response: httpx2.Response) -> str:

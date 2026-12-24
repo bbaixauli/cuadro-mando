@@ -716,7 +716,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SettingsUpdate"
+                "$ref": "#/components/schemas/SettingsSave"
               }
             }
           }
@@ -821,6 +821,192 @@
               }
             },
             "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/settings/ldap/test": {
+      "post": {
+        "tags": [
+          "configuración"
+        ],
+        "summary": "Probar LDAP con valores sin guardar",
+        "description": "Como ``POST /ldap/test``, pero con la configuración que quedaría al aplicar `values` y `reset` (sin guardarla). Los secretos que no vengan conservan el valor guardado.",
+        "operationId": "test_ldap_draft_api_v1_settings_ldap_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LdapDraftTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdapTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/llm/test": {
+      "post": {
+        "tags": [
+          "configuración"
+        ],
+        "summary": "Probar el LLM con valores sin guardar",
+        "description": "Como ``POST /llm/test``, pero con la configuración que quedaría al aplicar `values` y `reset` (sin guardarla). Los secretos que no vengan conservan el valor guardado.",
+        "operationId": "test_llm_draft_api_v1_settings_llm_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/llm/models": {
+      "post": {
+        "tags": [
+          "configuración"
+        ],
+        "summary": "Modelos del servidor LLM",
+        "description": "Modelos que el servidor ofrece a la clave (``GET /v1/models``), con sus límites si es LiteLLM (``/model/info``), usando la configuración que quedaría con `values` y `reset`. Si no se pueden obtener, `error` y `hint` dicen por qué.",
+        "operationId": "llm_models_api_v1_settings_llm_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerModelsOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2662,7 +2848,7 @@
           "ldap"
         ],
         "summary": "Probar LDAP",
-        "description": "Revisa por pasos la configuración LDAP (``CM_LDAP__*``): servidores (DNS, TCP, TLS, LDAP), cuenta de servicio, bases de búsqueda y, con un usuario, su DN, contraseña, grupos, grupo requerido y los roles que recibiría. Cada paso trae, si falla, una pista de qué revisar. No inicia sesión ni crea el usuario. Queda auditado (sin la contraseña).",
+        "description": "Revisa por pasos la configuración LDAP (``CM_LDAP__*``): servidores (DNS, TCP, TLS, LDAP), cuenta de servicio, bases y filtros de búsqueda, grupos de los roles y, con un usuario, su DN, contraseña, grupos, grupo requerido y los roles que recibiría. Cada paso trae, si falla, una pista de qué revisar. No inicia sesión ni crea el usuario. Queda auditado (sin la contraseña).",
         "operationId": "test_ldap_api_v1_ldap_test_post",
         "requestBody": {
           "content": {
@@ -11979,7 +12165,7 @@
           "llm"
         ],
         "summary": "Probar el LLM",
-        "description": "Revisa por pasos la configuración (``CM_LLM__*``), la ruta (directa o por proxy), DNS, TCP, TLS, la API (``GET /v1/models`` con la clave), que los modelos configurados existan y una respuesta mínima de cada uno. Cada paso trae, si falla, una pista de qué revisar. Se prueba aunque las funciones con LLM estén desactivadas. Queda auditado como petición al LLM (sin el contenido).",
+        "description": "Revisa por pasos la configuración (``CM_LLM__*``), la ruta (directa o por proxy), DNS, TCP, TLS, la API (``GET /v1/models`` con la clave), que los modelos configurados existan, la clave y los límites de los modelos (con LiteLLM) y una respuesta mínima de cada uno. Cada paso trae, si falla, una pista de qué revisar. Se prueba aunque las funciones con LLM estén desactivadas. Queda auditado como petición al LLM (sin el contenido).",
         "operationId": "test_api_v1_llm_test_post",
         "responses": {
           "200": {
@@ -16092,7 +16278,9 @@
               "number",
               "boolean",
               "string",
-              "choice"
+              "choice",
+              "list",
+              "secret"
             ],
             "title": "Kind"
           },
@@ -16146,6 +16334,12 @@
           "nullable": {
             "type": "boolean",
             "title": "Nullable",
+            "default": false
+          },
+          "multiline": {
+            "type": "boolean",
+            "title": "Multiline",
+            "description": "Texto largo (p. ej. un certificado PEM).",
             "default": false
           }
         },
@@ -16633,6 +16827,54 @@
           "left"
         ],
         "title": "JoinType"
+      },
+      "LdapDraftTest": {
+        "properties": {
+          "username": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username",
+            "description": "Usuario que buscar en el directorio (opcional)."
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password",
+            "description": "Contraseña del usuario (opcional): sin ella no se comprueba. No se guarda."
+          },
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values",
+            "description": "Campos que se fijan."
+          },
+          "reset": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reset",
+            "description": "Campos que vuelven a su valor por defecto."
+          }
+        },
+        "type": "object",
+        "title": "LdapDraftTest",
+        "description": "Valores sin guardar con los que probar, y opcionalmente un usuario."
       },
       "LdapTest": {
         "properties": {
@@ -17149,6 +17391,43 @@
           "func"
         ],
         "title": "Measure"
+      },
+      "ModelOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "max_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Input Tokens"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "max_input_tokens",
+          "max_output_tokens"
+        ],
+        "title": "ModelOut"
       },
       "ObjectGrantOut": {
         "properties": {
@@ -19597,6 +19876,47 @@
         ],
         "title": "ServerEngine"
       },
+      "ServerModelsOut": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelOut"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Si no se han podido obtener, por qué."
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models",
+          "error",
+          "hint"
+        ],
+        "title": "ServerModelsOut"
+      },
       "ServerOut": {
         "properties": {
           "id": {
@@ -20078,10 +20398,29 @@
             "title": "Description"
           },
           "value": {
-            "title": "Value"
+            "title": "Value",
+            "description": "Valor efectivo; en los secretos, siempre null."
           },
           "default": {
             "title": "Default"
+          },
+          "secret": {
+            "type": "boolean",
+            "title": "Secret",
+            "description": "Se guarda cifrado y no se devuelve.",
+            "default": false
+          },
+          "is_set": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Set",
+            "description": "En los secretos: si tiene valor."
           },
           "source": {
             "type": "string",
@@ -20123,7 +20462,9 @@
           "datasets",
           "tables",
           "worker",
-          "audit"
+          "audit",
+          "ldap",
+          "llm"
         ],
         "title": "SettingsGroup",
         "description": "Grupos editables (las claves de :data:`EDITABLE`)."
@@ -20158,6 +20499,32 @@
           "fields"
         ],
         "title": "SettingsGroupOut"
+      },
+      "SettingsSave": {
+        "properties": {
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values",
+            "description": "Campos que se fijan."
+          },
+          "reset": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reset",
+            "description": "Campos que vuelven a su valor por defecto."
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "description": "Guardar aunque el usuario (de LDAP) pueda quedarse sin poder entrar.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "SettingsSave"
       },
       "SettingsUpdate": {
         "properties": {

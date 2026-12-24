@@ -70,7 +70,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         checks: dict[str, HealthCheck] = {"database": check_database, "redis": check_redis}
         app.state.health_checks = checks
         log.info("arranque", version=cuadro_mando.__version__, environment=settings.environment)
-        log_config_issues(provider.current(), env=settings, stored=provider.stored)
+        log_config_issues(
+            provider.current(), env=settings, stored=provider.stored, box=provider.box
+        )
         try:
             yield
         finally:
@@ -97,6 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         },
     )
     app.state.settings = settings
+    app.state.ldap_settings = settings.ldap
     app.state.ldap = LdapAuthenticator(settings.ldap) if settings.ldap.enabled else None
     app.state.secret_box = SecretBox.from_settings(settings.secrets)
     app.state.pools = PoolRegistry(
@@ -114,6 +117,10 @@ def _apply_runtime(app: FastAPI, settings: Settings) -> None:
     """Lo que se construyó al arrancar sigue a la configuración de la administración."""
     app.state.pools.set_acquire_timeout(settings.connections.pool_acquire_timeout_seconds)
     app.state.schema_cache.ttl_seconds = settings.connections.schema_cache_seconds
+    if settings.ldap != app.state.ldap_settings:
+        app.state.ldap_settings = settings.ldap
+        app.state.ldap = LdapAuthenticator(settings.ldap) if settings.ldap.enabled else None
+        log.info("ldap_reconfigurado", activado=settings.ldap.enabled)
 
 
 def run() -> None:

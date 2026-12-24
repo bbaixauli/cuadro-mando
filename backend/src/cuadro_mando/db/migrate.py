@@ -85,33 +85,31 @@ def _seed_settings() -> None:
     from sqlalchemy.orm import Session  # noqa: PLC0415
 
     from cuadro_mando import runtime_settings  # noqa: PLC0415
-    from cuadro_mando.audit import AuditAction, AuditContext, record  # noqa: PLC0415
     from cuadro_mando.config import get_settings  # noqa: PLC0415
+    from cuadro_mando.crypto import SecretBox  # noqa: PLC0415
     from cuadro_mando.db.engine import engine_from_settings  # noqa: PLC0415
 
     settings = get_settings()
+    box = SecretBox.from_settings(settings.secrets)
     engine = engine_from_settings(settings.database)
     try:
         with Session(engine) as db, db.begin():
-            copied = runtime_settings.seed(db, settings)
-            if copied:
-                record(
-                    db,
-                    AuditAction.SETTINGS_SEED,
-                    AuditContext(),
-                    username="cuadro-mando-db",
-                    detail={"groups": copied},
-                )
+            result = runtime_settings.seed_and_audit(db, settings, box, username="cuadro-mando-db")
     finally:
         engine.dispose()
-    for group, variables in copied.items():
-        shown = ", ".join(variables) if variables else "ninguna variable (valores por defecto)"
-        print(f"Configuración «{group}» copiada del entorno: {shown}")  # noqa: T201
+    for group, variables in result.copied.items():
+        print(f"Configuración «{group}» copiada del entorno: {', '.join(variables)}")  # noqa: T201
+    for group, variables in result.skipped.items():
+        print(  # noqa: T201
+            f"AVISO: la configuración «{group}» no se copia: {', '.join(variables)} necesita la "
+            "clave maestra (CM_SECRETS__MASTER_KEY). Sigue saliendo del entorno."
+        )
 
 
 def _rotate_secrets() -> None:
     from sqlalchemy.orm import Session  # noqa: PLC0415
 
+    from cuadro_mando import runtime_settings  # noqa: PLC0415
     from cuadro_mando.config import get_settings  # noqa: PLC0415
     from cuadro_mando.connections import rotate_secrets  # noqa: PLC0415
     from cuadro_mando.crypto import SecretBox  # noqa: PLC0415
@@ -124,7 +122,7 @@ def _rotate_secrets() -> None:
     engine = engine_from_settings(settings.database)
     try:
         with Session(engine) as db, db.begin():
-            rotated = rotate_secrets(db, box)
+            rotated = rotate_secrets(db, box) + runtime_settings.rotate(db, box)
     finally:
         engine.dispose()
     print(f"Secretos cifrados de nuevo con la clave {box.current_key_id}: {rotated}")  # noqa: T201

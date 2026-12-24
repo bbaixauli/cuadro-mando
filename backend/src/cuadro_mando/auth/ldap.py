@@ -99,6 +99,7 @@ def ldap_server(url: str, settings: LdapSettings) -> Server:
     tls = Tls(
         validate=ssl.CERT_REQUIRED if settings.tls_verify else ssl.CERT_NONE,
         ca_certs_file=str(settings.ca_file) if settings.ca_file else None,
+        ca_certs_data=settings.ca_pem,
         version=ssl.PROTOCOL_TLS_CLIENT,
     )
     return Server(
@@ -267,6 +268,20 @@ class LdapAuthenticator:
         if self.settings.bind_mode == LdapBindMode.DIRECT:
             return self._authenticate_direct(username, password)
         return self._authenticate_search(username, password)
+
+    def lookup(self, username: str) -> LdapUser | None:
+        """Usuario del directorio leído con la cuenta de servicio (sin su contraseña).
+
+        ``None`` si no aparece. Sin cuenta de servicio, ``RuntimeError``; sin servidor,
+        :class:`LdapUnavailableError`.
+        """
+        username = username.strip().lower()
+        with self._service() as service:
+            found = self.find_user(service, username)
+            if found is None:
+                return None
+            dn, attrs = found
+            return self.make_user(username, dn, attrs, self.groups(service, dn))
 
     def _authenticate_search(self, username: str, password: str) -> LdapUser | None:
         with self._service() as service:

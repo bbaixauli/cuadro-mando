@@ -69,6 +69,10 @@ class FakeLlm:
     models: list[str] = field(default_factory=lambda: ["general", "sql-coder", "modelo-de-pruebas"])
     """Modelos de ``GET /v1/models``."""
     planned_get: deque[Planned] = field(default_factory=deque)
+    model_info: list[dict[str, Any]] | None = None
+    """Respuesta de ``GET /model/info`` (LiteLLM); ``None``: 404, como una API de OpenAI."""
+    key_info: dict[str, Any] | None = None
+    """Respuesta de ``GET /key/info`` (LiteLLM); ``None``: 404."""
 
     def reply(self, body: Any, *, status: int = 200, delay: float = 0) -> None:
         """Programa la próxima respuesta (después, ``completion("OK")``)."""
@@ -96,6 +100,17 @@ def fake_llm(tls: ServerCert | None = None) -> Iterator[FakeLlm]:
 
         def do_GET(self) -> None:
             state.requests.append(Recorded(self.path, dict(self.headers.items()), None))
+            litellm = {"/model/info": state.model_info, "/key/info": state.key_info}
+            path = self.path.split("?")[0]
+            if path in litellm:
+                found = litellm[path]
+                key = "data" if path == "/model/info" else "info"
+                self._answer(
+                    Planned(404, {"detail": "Not Found"})
+                    if found is None
+                    else Planned(200, {key: found})
+                )
+                return
             planned = (
                 state.planned_get.popleft()
                 if state.planned_get

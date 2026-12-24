@@ -10,7 +10,7 @@ import pytest
 
 from cuadro_mando.config import LlmSettings
 from cuadro_mando.diagnostics import Step, StepStatus
-from cuadro_mando.diagnostics.llm import LlmDiagnosis, diagnose_llm
+from cuadro_mando.diagnostics.llm import LlmDiagnosis, diagnose_llm, list_models
 from tests.support.fake_llm import FakeLlm, completion, fake_llm
 from tests.support.tls import create_server_cert
 
@@ -66,16 +66,22 @@ def test_todo_correcto_con_modelo_por_caso_de_uso(llm: FakeLlm) -> None:
         "tls",
         "api",
         "models",
+        "key",
+        "limits",
         "chat",
         "chat_sql",
     ]
     assert _status(result)["tls"] == StepStatus.SKIPPED  # http://
+    # Sin /key/info ni /model/info (no es LiteLLM) se omiten.
+    assert _status(result)["key"] == StepStatus.SKIPPED
+    assert _status(result)["limits"] == StepStatus.SKIPPED
     assert "general, sql-coder" in _steps(result)["api"].message
     assert result.reply is not None
     assert result.reply.model == "general-2026"
     assert llm.requests[0].path == "/v1/models"
     assert llm.requests[0].headers["Authorization"] == "Bearer sk-prueba"
-    assert llm.requests[1].body["user"] == "ana"
+    assert [r.path for r in llm.requests[1:3]] == ["/key/info", "/model/info"]
+    assert llm.requests[3].body["user"] == "ana"
     assert llm.last.body["model"] == "sql-coder"
 
 
@@ -191,3 +197,70 @@ def test_desactivado_se_prueba_igualmente(llm: FakeLlm) -> None:
     config = _steps(result)["config"]
     assert config.status == StepStatus.WARNING
     assert result.diagnosis.ok
+
+
+def _litellm(llm: FakeLlm, **key: Any) -> None:
+    llm.model_info = [
+        {"model_name": "general", "model_info": {"max_input_tokens": 8000, "max_tokens": 1000}},
+        {"model_name": "sql-coder", "model_info": {"max_input_tokens": 128000}},
+    ]
+    llm.key_info = {"models": ["general", "sql-coder"], "spend": 1.5, "max_budget": 10} | key
+
+
+def test_con_litellm_revisa_la_clave_y_los_limites(llm: FakeLlm) -> None:
+    _litellm(llm, expires="2099-01-01T00:00:00Z")
+    result = diagnose_llm(_settings(llm.url, model_sql="sql-coder"))
+
+    assert result.diagnosis.ok
+    key = _steps(result)["key"]
+    assert key.status == StepStatus.OK
+    assert "gasto 1.50 de 10.00" in key.message
+    assert "caduca el 2099-01-01" in key.message
+    limits = _steps(result)["limits"]
+    # max_tokens 2000 > salida 1000 de «general»; el contexto (30 000 / 4) + 2000 > 8000.
+    assert limits.status == StepStatus.WARNING
+    assert limits.hint is not None
+    assert "general: max_tokens (2000) supera su salida (1000)" in limits.hint
+    assert "supera su entrada (8000)" in limits.hint
+    assert "sql-coder" not in limits.hint
+
+
+@pytest.mark.parametrize(
+    ("key", "message"),
+    [
+        ({"blocked": True}, "bloqueada"),
+        ({"expires": "2000-01-01T00:00:00"}, "caducó el 2000-01-01"),
+        ({"spend": 10}, "Presupuesto agotado"),
+    ],
+)
+def test_clave_que_no_sirve(llm: FakeLlm, key: dict[str, Any], message: str) -> None:
+    _litellm(llm, **key)
+    result = diagnose_llm(_settings(llm.url))
+
+    failure = result.diagnosis.failure
+    assert failure is not None
+    assert failure.key == "key"
+    assert message in failure.message
+    # No se llega a pedir respuesta al modelo.
+    assert not any(r.path == "/v1/chat/completions" for r in llm.requests)
+
+
+def test_modelos_del_servidor_con_sus_limites(llm: FakeLlm) -> None:
+    _litellm(llm)
+    found = list_models(_settings(llm.url))
+
+    assert found.error is None
+    assert [(m.name, m.max_input_tokens, m.max_output_tokens) for m in found.models] == [
+        ("general", 8000, 1000),
+        ("modelo-de-pruebas", None, None),
+        ("sql-coder", 128000, None),
+    ]
+
+
+def test_modelos_del_servidor_con_clave_no_valida(llm: FakeLlm) -> None:
+    llm.reply_get({"error": {"message": "Invalid key"}}, status=401)
+    found = list_models(_settings(llm.url))
+
+    assert found.models == []
+    assert found.error is not None
+    assert found.hint is not None

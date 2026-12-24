@@ -29,7 +29,8 @@ A diciembre de 2026:
   cabecera de la consulta (#95), documentación (#87) y volumen de datasets del planificador
   (#105).
 - **Abiertas**: configuración desde la administración (#98, en curso:
-  [plan](plan-administracion.md); hecha la configuración en el servidor) y nuevos mecanismos de
+  [plan](plan-administracion.md); hecha la configuración en el servidor, con LDAP y LLM) y nuevos
+  mecanismos de
   exportación (#100).
 - **#96 hecha**: estilos configurables ([plan](plan-estilos.md)): revisión de estilos frente al
   manual con axe-core en E2E, apariencia en el servidor y su pantalla en *Administración →

@@ -29,9 +29,11 @@ import structlog
 from apscheduler.triggers.cron import CronTrigger
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from cuadro_mando.config import Settings
+from cuadro_mando.crypto import SecretBox, SecretDecryptionError, SecretsNotConfiguredError
 from cuadro_mando.db.models import AppConfig
 
 log = structlog.get_logger(__name__)
@@ -88,6 +90,58 @@ EDITABLE: dict[str, tuple[str, ...]] = {
         "dataset_days",
         "dataset_cron",
     ),
+    # La CA va como PEM (ca_pem); la ruta (ca_file) sigue en el entorno.
+    "ldap": (
+        "enabled",
+        "urls",
+        "start_tls",
+        "ca_pem",
+        "tls_verify",
+        "timeout_seconds",
+        "bind_mode",
+        "user_dn_template",
+        "bind_dn",
+        "bind_password",
+        "user_search_base",
+        "user_search_filter",
+        "display_name_attribute",
+        "email_attribute",
+        "extra_attributes",
+        "group_search_base",
+        "group_filter",
+        "group_member_attribute",
+        "group_name_attribute",
+        "nested_groups",
+        "ad_matching_rule_in_chain",
+        "required_group",
+        "auto_create_users",
+    ),
+    "llm": (
+        "enabled",
+        "base_url",
+        "api_key",
+        "model",
+        "model_sql",
+        "model_dashboard",
+        "model_analysis",
+        "timeout_seconds",
+        "max_tokens",
+        "temperature",
+        "proxy",
+        "ca_pem",
+        "tls_verify",
+        "data_policy",
+        "sample_rows",
+        "component_rows",
+        "example_values",
+        "context_chars",
+    ),
+}
+
+#: Campos secretos: se guardan cifrados con la clave maestra y la API nunca los devuelve.
+SECRETS: dict[str, frozenset[str]] = {
+    "ldap": frozenset({"bind_password"}),
+    "llm": frozenset({"api_key"}),
 }
 
 
@@ -100,6 +154,8 @@ class SettingsGroup(StrEnum):
     TABLES = "tables"
     WORKER = "worker"
     AUDIT = "audit"
+    LDAP = "ldap"
+    LLM = "llm"
 
 
 Source = Literal["default", "env", "admin"]
@@ -121,8 +177,32 @@ def default_value(group: str, name: str) -> Any:
     return group_model(group).model_fields[name].get_default(call_default_factory=True)
 
 
-def _json(model: BaseModel, names: tuple[str, ...] | set[str]) -> dict[str, Any]:
-    return model.model_dump(mode="json", include=set(names))
+def is_secret(group: str, name: str) -> bool:
+    return name in SECRETS.get(group, frozenset())
+
+
+def purpose(group: str, name: str) -> str:
+    """Propósito del cifrado: un secreto no se puede descifrar como si fuera otro."""
+    return f"settings.{group}.{name}"
+
+
+def _plain(model: BaseModel, group: str, names: tuple[str, ...] | set[str]) -> dict[str, Any]:
+    """Valores en JSON, con los secretos en claro (solo para comparar y cifrar)."""
+    values = model.model_dump(mode="json", include=set(names))
+    for name in set(names) & SECRETS.get(group, frozenset()):
+        secret = getattr(model, name)
+        values[name] = secret.get_secret_value() if secret is not None else None
+    return values
+
+
+def public_values(
+    model: BaseModel, group: str, names: tuple[str, ...] | set[str]
+) -> dict[str, Any]:
+    """Valores en JSON con los secretos ocultos (``True`` si tienen valor, ``False`` si no)."""
+    values = model.model_dump(mode="json", include=set(names))
+    for name in set(names) & SECRETS.get(group, frozenset()):
+        values[name] = getattr(model, name) is not None
+    return values
 
 
 class InvalidSettingsError(ValueError):
@@ -165,17 +245,54 @@ def _extra_checks(group: str, model: BaseModel) -> list[dict[str, str]]:
     return problems
 
 
-def build_group(env: Settings, group: str, row: dict[str, Any] | None) -> BaseModel:
-    """El grupo efectivo: lo no editable del entorno y lo editable de la fila (o por defecto).
+def _decrypt(group: str, row: dict[str, Any], box: SecretBox | None) -> dict[str, Any]:
+    """La fila guardada con los secretos en claro."""
+    plain = dict(row)
+    for name in SECRETS.get(group, frozenset()) & set(row):
+        token = row[name]
+        if token is None:
+            continue
+        if box is None:
+            raise InvalidSettingsError(
+                [{"field": name, "message": "No se puede descifrar: falta la clave maestra"}]
+            )
+        try:
+            plain[name] = box.decrypt(str(token), purpose(group, name))
+        except (SecretsNotConfiguredError, SecretDecryptionError) as exc:
+            raise InvalidSettingsError(
+                [{"field": name, "message": f"No se puede descifrar: {exc}"}]
+            ) from exc
+    return plain
 
-    Sin fila, el grupo del entorno tal cual. Lanza :class:`InvalidSettingsError`.
-    """
+
+def _encrypt(group: str, plain: dict[str, Any], box: SecretBox | None) -> dict[str, Any]:
+    """Valores en claro listos para guardar: los secretos, cifrados."""
+    row = dict(plain)
+    for name in SECRETS.get(group, frozenset()) & set(plain):
+        if plain[name] is None:
+            continue
+        if box is None or not box.configured:
+            raise InvalidSettingsError(
+                [
+                    {
+                        "field": name,
+                        "message": "Para guardar secretos hace falta la clave maestra "
+                        "(CM_SECRETS__MASTER_KEY)",
+                    }
+                ]
+            )
+        row[name] = box.encrypt(str(plain[name]), purpose(group, name))
+    return row
+
+
+def _build(env: Settings, group: str, plain: dict[str, Any] | None) -> BaseModel:
+    """El grupo a partir de valores en claro (``None``: el del entorno tal cual)."""
     current: BaseModel = getattr(env, group)
-    if row is None:
+    if plain is None:
         return current
     data = current.model_dump()
     for name in EDITABLE[group]:
-        data[name] = row[name] if name in row else default_value(group, name)
+        data[name] = plain[name] if name in plain else default_value(group, name)
     try:
         model = group_model(group).model_validate(data)
     except ValidationError as exc:
@@ -193,14 +310,24 @@ def build_group(env: Settings, group: str, row: dict[str, Any] | None) -> BaseMo
     return model
 
 
-def effective(env: Settings, stored: Stored) -> Settings:
+def build_group(
+    env: Settings, group: str, row: dict[str, Any] | None, box: SecretBox | None = None
+) -> BaseModel:
+    """El grupo efectivo: lo no editable del entorno y lo editable de la fila (o por defecto).
+
+    Sin fila, el grupo del entorno tal cual. Lanza :class:`InvalidSettingsError`.
+    """
+    return _build(env, group, None if row is None else _decrypt(group, row, box))
+
+
+def effective(env: Settings, stored: Stored, box: SecretBox | None = None) -> Settings:
     """``env`` con los grupos guardados aplicados. Un grupo inválido se queda como en el entorno."""
     update: dict[str, BaseModel] = {}
     for group in EDITABLE:
         if group not in stored:
             continue
         try:
-            update[group] = build_group(env, group, stored[group])
+            update[group] = build_group(env, group, stored[group], box)
         except InvalidSettingsError as exc:
             log.error("configuracion_no_valida", grupo=group, error=str(exc))  # noqa: TRY400
     return env.model_copy(update=update) if update else env
@@ -230,26 +357,70 @@ def _write(db: Session, group: str, values: dict[str, Any]) -> None:
 
 
 def env_values(env: Settings, group: str) -> dict[str, Any]:
-    """Valores editables del grupo definidos en el entorno."""
+    """Valores editables del grupo definidos en el entorno (los secretos, en claro)."""
     current: BaseModel = getattr(env, group)
-    names = set(EDITABLE[group]) & current.model_fields_set
-    return _json(current, names)
+    return _plain(current, group, set(EDITABLE[group]) & current.model_fields_set)
 
 
-def seed(db: Session, env: Settings) -> dict[str, list[str]]:
+@dataclass(frozen=True, slots=True)
+class SeedResult:
+    copied: dict[str, list[str]]
+    """Variables copiadas por grupo (de los grupos creados ahora)."""
+    skipped: dict[str, list[str]]
+    """Grupos que no se han copiado porque tienen secretos y no hay clave maestra."""
+
+
+def seed(db: Session, env: Settings, box: SecretBox | None = None) -> SeedResult:
     """Primera vez: crea la fila de cada grupo que no la tiene con los valores del entorno.
 
-    Devuelve las variables copiadas por grupo (solo de los grupos creados ahora).
+    Solo los grupos con alguna variable definida: los demás no tienen nada que copiar y siguen
+    saliendo del entorno (sus valores por defecto). Así, un proceso que no ve todas las variables
+    (p. ej. ``migrate`` con otro entorno) no fija valores por defecto: ese grupo sigue saliendo
+    del entorno de cada proceso. Cada grupo va en su propio *savepoint*: si otro proceso lo crea a
+    la vez, se deja el suyo.
+
+    Un grupo con secretos en el entorno no se copia sin clave maestra (se perderían): sigue
+    saliendo del entorno, y se copiará en un arranque posterior con la clave.
     """
     stored = load(db)
-    copied: dict[str, list[str]] = {}
+    result = SeedResult({}, {})
     for group in EDITABLE:
         if group in stored:
             continue
         values = env_values(env, group)
-        _write(db, group, values)
-        copied[group] = [env_var(group, name) for name in values]
-    return copied
+        if not values:
+            continue
+        try:
+            row = _encrypt(group, values, box)
+        except InvalidSettingsError:
+            secrets = sorted(SECRETS.get(group, frozenset()) & set(values))
+            result.skipped[group] = [env_var(group, name) for name in secrets]
+            continue
+        try:
+            with db.begin_nested():
+                _write(db, group, row)
+        except IntegrityError:
+            continue
+        result.copied[group] = [env_var(group, name) for name in values]
+    return result
+
+
+def seed_and_audit(
+    db: Session, env: Settings, box: SecretBox | None, *, username: str
+) -> SeedResult:
+    """:func:`seed` y, si copia algo, el evento ``settings.seed`` en la auditoría."""
+    from cuadro_mando.audit import AuditAction, AuditContext, record  # noqa: PLC0415 (ciclo)
+
+    result = seed(db, env, box)
+    if result.copied:
+        record(
+            db,
+            AuditAction.SETTINGS_SEED,
+            AuditContext(),
+            username=username,
+            detail={"groups": result.copied},
+        )
+    return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,6 +428,58 @@ class Change:
     field: str
     before: Any
     after: Any
+    """Valores en JSON; en los secretos, si tienen valor (``True``/``False``)."""
+
+
+def _check_names(group: str, names: set[str]) -> None:
+    unknown = sorted(names - set(EDITABLE[group]))
+    if unknown:
+        raise InvalidSettingsError(
+            [{"field": name, "message": "No se puede cambiar aquí"} for name in unknown]
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Draft:
+    """El grupo como quedaría con unos cambios, sin guardar."""
+
+    group: str
+    before: BaseModel
+    after: BaseModel
+    plain: dict[str, Any]
+    """Valores fijados en claro (los que irían en la fila)."""
+
+    def changes(self) -> list[Change]:
+        names = EDITABLE[self.group]
+        before = _plain(self.before, self.group, names)
+        after = _plain(self.after, self.group, names)
+        shown_before = public_values(self.before, self.group, names)
+        shown_after = public_values(self.after, self.group, names)
+        return [Change(n, shown_before[n], shown_after[n]) for n in names if before[n] != after[n]]
+
+
+def draft(
+    db: Session,
+    env: Settings,
+    group: str,
+    values: dict[str, Any],
+    reset: list[str] | tuple[str, ...] = (),
+    *,
+    box: SecretBox | None = None,
+) -> Draft:
+    """Aplica ``values`` y ``reset`` a lo guardado y valida el grupo completo, sin guardar.
+
+    Un secreto que no viene en ``values`` conserva su valor.
+    """
+    _check_names(group, set(values) | set(reset))
+    row = load(db).get(group)
+    before = build_group(env, group, row, box)
+    plain = _decrypt(group, row, box) if row is not None else env_values(env, group)
+    for name in reset:
+        plain.pop(name, None)
+    plain.update(values)
+    after = _build(env, group, plain)
+    return Draft(group, before, after, _plain(after, group, set(plain)))
 
 
 def update(
@@ -265,34 +488,49 @@ def update(
     group: str,
     values: dict[str, Any],
     reset: list[str] | tuple[str, ...] = (),
+    *,
+    box: SecretBox | None = None,
 ) -> list[Change]:
     """Fija ``values`` y devuelve a su valor por defecto los campos de ``reset``.
 
     Valida el grupo completo antes de guardar. Devuelve los cambios efectivos.
     """
-    unknown = sorted((set(values) | set(reset)) - set(EDITABLE[group]))
-    if unknown:
-        raise InvalidSettingsError(
-            [{"field": name, "message": "No se puede cambiar aquí"} for name in unknown]
-        )
-    stored = load(db)
-    row = stored.get(group)
-    before_model = build_group(env, group, row)
-    new_row = dict(row) if row is not None else env_values(env, group)
-    for name in reset:
-        new_row.pop(name, None)
-    new_row.update(values)
-    after_model = build_group(env, group, new_row)
-    # Se guardan normalizados (tipos y formato JSON del modelo).
-    new_row = _json(after_model, set(new_row))
-    _write(db, group, new_row)
-    before, after = _json(before_model, EDITABLE[group]), _json(after_model, EDITABLE[group])
-    return [Change(n, before[n], after[n]) for n in EDITABLE[group] if before[n] != after[n]]
+    pending = draft(db, env, group, values, reset, box=box)
+    _write(db, group, _encrypt(group, pending.plain, box))
+    return pending.changes()
 
 
-def reset_group(db: Session, env: Settings, group: str) -> list[Change]:
+def reset_group(
+    db: Session, env: Settings, group: str, box: SecretBox | None = None
+) -> list[Change]:
     """Todos los campos del grupo a su valor por defecto (la fila queda vacía, no se borra)."""
-    return update(db, env, group, {}, reset=EDITABLE[group])
+    return update(db, env, group, {}, reset=EDITABLE[group], box=box)
+
+
+def rotate(db: Session, box: SecretBox) -> int:
+    """Vuelve a cifrar con la clave actual los secretos cifrados con otra. Devuelve cuántos."""
+    rotated = 0
+    for group, row in load(db).items():
+        changed = dict(row)
+        for name in SECRETS.get(group, frozenset()) & set(row):
+            token = row[name]
+            if token is not None and box.needs_rotation(str(token)):
+                plain = box.decrypt(str(token), purpose(group, name))
+                changed[name] = box.encrypt(plain, purpose(group, name))
+                rotated += 1
+        if changed != row:
+            _write(db, group, changed)
+    return rotated
+
+
+def secret_tokens(db: Session) -> list[tuple[str, str]]:
+    """Secretos guardados: ``(propósito, texto cifrado)`` (para el estado del cifrado)."""
+    return [
+        (purpose(group, name), str(row[name]))
+        for group, row in load(db).items()
+        for name in sorted(SECRETS.get(group, frozenset()) & set(row))
+        if row[name] is not None
+    ]
 
 
 # --- Origen de cada valor y avisos --------------------------------------------------------------
@@ -315,7 +553,7 @@ class IgnoredEnv:
     field: str
 
 
-def ignored_env(env: Settings, stored: Stored) -> list[IgnoredEnv]:
+def ignored_env(env: Settings, stored: Stored, box: SecretBox | None = None) -> list[IgnoredEnv]:
     found: list[IgnoredEnv] = []
     for group in EDITABLE:
         row = stored.get(group)
@@ -323,7 +561,7 @@ def ignored_env(env: Settings, stored: Stored) -> list[IgnoredEnv]:
             continue
         env_set = env_values(env, group)
         try:
-            current = _json(build_group(env, group, row), set(env_set))
+            current = _plain(build_group(env, group, row, box), group, set(env_set))
         except InvalidSettingsError:
             continue
         found.extend(
@@ -335,6 +573,14 @@ def ignored_env(env: Settings, stored: Stored) -> list[IgnoredEnv]:
 
 
 # --- Proveedor por proceso ----------------------------------------------------------------------
+
+
+def _box(env: Settings) -> SecretBox | None:
+    try:
+        return SecretBox.from_settings(env.secrets)
+    except Exception:  # una clave mal escrita la avisa el estado del sistema
+        return None
+
 
 SessionMaker = Callable[[], AbstractContextManager[Session]]
 
@@ -355,6 +601,7 @@ class SettingsProvider:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.env = env
+        self.box = _box(env)
         self._sessions = sessions
         self._ttl = ttl
         self._clock = clock
@@ -395,7 +642,7 @@ class SettingsProvider:
             if stored == self._stored:
                 return self._current
             self._stored = stored
-            self._current = effective(self.env, stored)
+            self._current = effective(self.env, stored, self.box)
             current = self._current
         for listener in self._listeners:
             try:
