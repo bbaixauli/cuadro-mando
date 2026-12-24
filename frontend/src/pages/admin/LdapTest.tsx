@@ -99,7 +99,7 @@ function LdapTestForm({ onClose }: { onClose: () => void }) {
   )
 }
 
-function LdapTestOutcome({ result }: { result: LdapTestResult }) {
+export function LdapTestOutcome({ result }: { result: LdapTestResult }) {
   const { t } = useTranslation()
   const warned = result.steps.some((s) => s.status === 'warning')
   const user = result.user

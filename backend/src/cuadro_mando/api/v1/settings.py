@@ -153,9 +153,21 @@ def _spec(group: str, name: str) -> FieldSpec:
     )
 
 
+_TITLES = {
+    rs.SettingsGroup.AUTH: "Autenticación y sesiones",
+    rs.SettingsGroup.LDAP: "LDAP / Active Directory",
+    rs.SettingsGroup.LLM: "LLM",
+    rs.SettingsGroup.CONNECTIONS: "Conexiones",
+    rs.SettingsGroup.DATASETS: "Datasets y descargas",
+    rs.SettingsGroup.TABLES: "Tablas internas",
+    rs.SettingsGroup.WORKER: "Planificador",
+    rs.SettingsGroup.AUDIT: "Auditoría",
+}
+
+
 def _title(group: str) -> str:
-    doc = rs.group_model(group).__doc__ or group
-    return doc.strip().splitlines()[0].rstrip(".")
+    """Título corto (el de la pestaña)."""
+    return _TITLES.get(rs.SettingsGroup(group), group)
 
 
 def _group_out(
@@ -217,7 +229,7 @@ def _changed(request: Request) -> None:
 )
 def list_settings(request: Request, db: SessionDep, _: SettingsAdmin) -> list[SettingsGroupOut]:
     env, stored, box = _env(request), rs.load(db), _box(request)
-    return [_group_out(env, stored, group, box) for group in rs.SettingsGroup]
+    return [_group_out(env, stored, group, box) for group in _TITLES]
 
 
 @router.put(

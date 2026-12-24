@@ -26,6 +26,8 @@ cuadros de mando con filtros, descargas y una API.
 - **Diagnóstico** de cada integración (BBDD, LDAP, LLM…) con errores explicados.
 - **Apariencia configurable** (nombre, logotipos, colores, tipografía, pie) con comprobación de
   contraste WCAG 2.1 AA; la interfaz se revisa con axe-core en las pruebas.
+- **Configuración desde la administración**: políticas, límites, LDAP y LLM se cambian sin
+  reiniciar, con prueba previa de LDAP y del LLM.
 
 ## Arranque rápido
 

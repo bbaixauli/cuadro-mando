@@ -588,3 +588,12 @@ test('apariencia', async ({ page }) => {
   await expect(page.getByLabel('Marca', { exact: true })).toBeVisible()
   await captura(page, 'apariencia', true)
 })
+
+test('configuración', async ({ page }) => {
+  await page.goto('/admin/configuracion?grupo=llm')
+  await expect(page.getByRole('heading', { level: 1, name: 'Configuración' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cargar modelos del servidor' }).click()
+  await expect(page.getByText(/modelos del servidor/)).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await captura(page, 'configuracion')
+})

@@ -7,6 +7,7 @@ import {
   IconHeartbeat,
   IconHome,
   IconPalette,
+  IconSettings,
   IconShieldLock,
   IconTable,
   IconUsers,
@@ -28,6 +29,7 @@ export interface NavItem {
     | 'nav.audit'
     | 'nav.system'
     | 'nav.appearance'
+    | 'nav.settings'
   to: string
   icon: ReactNode
   /** Permiso global necesario para ver la entrada. */
@@ -76,5 +78,11 @@ export const navItems: NavItem[] = [
     to: '/admin/apariencia',
     icon: <IconPalette size={18} />,
     permission: 'appearance.manage',
+  },
+  {
+    label: 'nav.settings',
+    to: '/admin/configuracion',
+    icon: <IconSettings size={18} />,
+    permission: 'settings.manage',
   },
 ]
