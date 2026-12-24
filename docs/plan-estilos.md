@@ -298,16 +298,12 @@ Tres PR, cada una con sus pruebas y su documentación:
 
    Cierra #96.
 
-## Decisiones abiertas
+## Decisiones
 
-Cada una lleva la propuesta del plan:
+Aprobadas el 24/12/2026:
 
-1. **Permiso**: uno nuevo, `appearance.manage`, frente a reutilizar el de roles o el de usuarios.
-   Propuesta: el nuevo.
-2. **Valores del Ayuntamiento**: como JSON importable en la documentación frente a un preajuste
-   dentro de la aplicación. Propuesta: el JSON en la documentación, para que el producto no lleve
-   nada de una organización concreta.
-3. **Azul por defecto**: pasar a blue-8 cambia un poco el aspecto actual, pero sin ese cambio el
-   botón principal no cumple AA. Propuesta: cambiarlo.
-4. **Fuentes web**: el manual prohíbe descargarlas (3.3, 8.4), así que solo se eligen pilas de
-   fuentes instaladas. Subir fuentes propias (woff2) queda fuera.
+1. **Permiso**: uno nuevo, `appearance.manage` («Configurar la apariencia»).
+2. **Valores del Ayuntamiento**: como JSON importable en la documentación, sin preajuste en la
+   aplicación.
+3. **Azul por defecto**: pasa a blue-8 de Mantine (#1971C2) para cumplir AA.
+4. **Fuentes**: solo pilas de fuentes instaladas; no se suben fuentes web.
